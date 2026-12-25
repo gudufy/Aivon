@@ -1,5 +1,6 @@
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
+using Aivon.ControlPlane.Capabilities;
 using Aivon.Crm;
 using Aivon.Crm.Application.Customers;
 using Aivon.Crm.Domain;
@@ -51,7 +52,8 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         var services = new ServiceCollection();
         services.AddAivonCapabilities();
         services.AddSingleton<ICapabilityAuthorizer>(new AllowAllCapabilityAuthorizer());
-        services.AddSingleton<ITenantDbContextFactory>(new TestTenantDbContextFactory(options));
+        services.AddScoped<ITenantDbContextFactory>(_ => new TestTenantDbContextFactory(options));
+        services.AddScoped<ICapabilityTransactionBehavior, TenantCapabilityTransactionBehavior>();
         services.AddSingleton<IIdentityReferenceResolver>(new AllowActiveTenantMembers());
         new CrmModule().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
@@ -153,12 +155,27 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         return await db.Set<Customer>().IgnoreQueryFilters().SingleAsync(x => x.Id == customerId);
     }
 
-    private sealed class TestTenantDbContextFactory(DbContextOptions<TenantDbContext> options) : ITenantDbContextFactory
+    private sealed class TestTenantDbContextFactory(DbContextOptions<TenantDbContext> options)
+        : ITenantDbContextFactory, IAsyncDisposable
     {
+        private readonly Dictionary<Guid, TenantDbContext> _contexts = [];
+
         public Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]));
+            if (!_contexts.TryGetValue(tenantId, out var db))
+            {
+                db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
+                _contexts.Add(tenantId, db);
+            }
+            return Task.FromResult(db);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            foreach (var db in _contexts.Values)
+                await db.DisposeAsync();
+            _contexts.Clear();
         }
     }
 
