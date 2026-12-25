@@ -7,6 +7,7 @@ namespace Aivon.Crm.Application.Customers;
 
 internal sealed class CreateCustomerHandler(
     ITenantDbContextFactory tenantDbContextFactory,
+    CustomerFieldPermissionPolicy fieldPermissionPolicy,
     TimeProvider timeProvider) : ICapabilityHandler<CreateCustomerInput, CustomerDetail>
 {
     public async ValueTask<CustomerDetail> HandleAsync(
@@ -29,9 +30,10 @@ internal sealed class CreateCustomerHandler(
             input.ShortName, input.ContactPhone, input.Email, input.Address, context.OrganizationId);
         db.Add(customer);
 
-        return new CustomerDetail(
+        var detail = new CustomerDetail(
             customer.Id, customer.Code, customer.Name, customer.ShortName, customer.Type,
             customer.Status, customer.ContactPhone, customer.Email, customer.Address,
             customer.OwnerUserId, customer.OrganizationId, customer.CreatedAt, customer.UpdatedAt, []);
+        return await fieldPermissionPolicy.FilterReadableFieldsAsync(context, detail, cancellationToken);
     }
 }
