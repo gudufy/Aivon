@@ -249,22 +249,26 @@ internal static class AuthEndpoints
         {
             if (!await ValidateAntiforgeryAsync(antiforgery, httpContext))
                 return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
-            if (request.OrganizationId == Guid.Empty ||
-                !Guid.TryParse(httpContext.User.FindFirstValue("tenant_id"), out var tenantId))
-                return Results.BadRequest(new { error = "INVALID_ORGANIZATION" });
+            if (!Guid.TryParse(httpContext.User.FindFirstValue("tenant_id"), out var tenantId))
+                return Results.BadRequest(new { error = "TENANT_NOT_SELECTED" });
 
             var user = await userManager.GetUserAsync(httpContext.User);
             if (user is null || !user.IsActive)
                 return Results.Unauthorized();
 
-            var isMember = await db.OrganizationMembers.AsNoTracking().AnyAsync(x =>
-                x.TenantId == tenantId && x.OrganizationId == request.OrganizationId &&
-                x.UserId == user.Id && x.Status == 1 && x.Organization.Status == 1 &&
-                x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active &&
-                x.Membership.Tenant.IsActive && x.Membership.User.IsActive,
-                cancellationToken);
-            if (!isMember)
-                return Results.Forbid();
+            if (request.OrganizationId is Guid requestedOrganizationId)
+            {
+                if (requestedOrganizationId == Guid.Empty)
+                    return Results.BadRequest(new { error = "INVALID_ORGANIZATION" });
+                var isMember = await db.OrganizationMembers.AsNoTracking().AnyAsync(x =>
+                    x.TenantId == tenantId && x.OrganizationId == requestedOrganizationId &&
+                    x.UserId == user.Id && x.Status == 1 && x.Organization.Status == 1 &&
+                    x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active &&
+                    x.Membership.Tenant.IsActive && x.Membership.User.IsActive,
+                    cancellationToken);
+                if (!isMember)
+                    return Results.Forbid();
+            }
 
             var sessionId = await GetActiveSessionIdAsync(db, httpContext.User, user.Id, cancellationToken);
             if (sessionId is null)
@@ -273,108 +277,20 @@ internal static class AuthEndpoints
             session.TenantId = tenantId;
             session.LastSeenAt = DateTimeOffset.UtcNow;
             db.SecurityAuditRecords.Add(CreateSecurityAudit(
-                httpContext, "Organization.Switched", user.Id, tenantId,
-                "Organization", request.OrganizationId));
+                httpContext,
+                request.OrganizationId is null ? "Organization.Cleared" : "Organization.Switched",
+                user.Id, tenantId, "Organization", request.OrganizationId));
             await db.SaveChangesAsync(cancellationToken);
 
-            await signInManager.SignInWithClaimsAsync(user, false,
-            [
-                new Claim("sid", session.Id.ToString()),
-                new Claim("tenant_id", tenantId.ToString()),
-                new Claim("organization_id", request.OrganizationId.ToString())
-            ]);
-            return Results.Ok(new { tenantId, organizationId = request.OrganizationId });
-        }).RequireAuthorization();
-
-        group.MapGet("/sessions", async (
-            ClaimsPrincipal principal,
-            UserManager<UserRecord> userManager,
-            ControlDbContext db,
-            CancellationToken cancellationToken) =>
-        {
-            var user = await userManager.GetUserAsync(principal);
-            if (user is null || !user.IsActive)
-                return Results.Unauthorized();
-
-            var now = DateTimeOffset.UtcNow;
-            var currentSessionId = principal.FindFirstValue("sid");
-            var sessions = await db.SessionRecords.AsNoTracking()
-                .Where(x => x.UserId == user.Id && x.RevokedAt == null && x.ExpiresAt > now)
-                .OrderByDescending(x => x.LastSeenAt)
-                .Select(x => new
-                {
-                    id = x.Id,
-                    tenantId = x.TenantId,
-                    createdAt = x.CreatedAt,
-                    lastSeenAt = x.LastSeenAt,
-                    expiresAt = x.ExpiresAt,
-                    ipAddress = x.IpAddress,
-                    userAgent = x.UserAgent,
-                    isCurrent = x.Id.ToString() == currentSessionId
-                })
-                .ToListAsync(cancellationToken);
-            return Results.Ok(sessions);
-        }).RequireAuthorization();
-
-        group.MapPost("/sessions/{sessionId:guid}/revoke", async (
-            Guid sessionId,
-            HttpContext httpContext,
-            IAntiforgery antiforgery,
-            UserManager<UserRecord> userManager,
-            SignInManager<UserRecord> signInManager,
-            ControlDbContext db,
-            CancellationToken cancellationToken) =>
-        {
-            if (!await ValidateAntiforgeryAsync(antiforgery, httpContext))
-                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
-            var user = await userManager.GetUserAsync(httpContext.User);
-            if (user is null || !user.IsActive)
-                return Results.Unauthorized();
-
-            var session = await db.SessionRecords.SingleOrDefaultAsync(
-                x => x.Id == sessionId && x.UserId == user.Id,
-                cancellationToken);
-            if (session is null)
-                return Results.NotFound();
-            if (session.RevokedAt is null)
+            var claims = new List<Claim>
             {
-                session.RevokedAt = DateTimeOffset.UtcNow;
-                db.SecurityAuditRecords.Add(CreateSecurityAudit(
-                    httpContext, "Session.Revoked", user.Id, session.TenantId, "Session", session.Id));
-                await db.SaveChangesAsync(cancellationToken);
-            }
-
-            if (string.Equals(httpContext.User.FindFirstValue("sid"), session.Id.ToString(), StringComparison.Ordinal))
-                await signInManager.SignOutAsync();
-            return Results.NoContent();
-        }).RequireAuthorization();
-
-        group.MapPost("/sessions/revoke-all", async (
-            HttpContext httpContext,
-            IAntiforgery antiforgery,
-            UserManager<UserRecord> userManager,
-            SignInManager<UserRecord> signInManager,
-            ControlDbContext db,
-            CancellationToken cancellationToken) =>
-        {
-            if (!await ValidateAntiforgeryAsync(antiforgery, httpContext))
-                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
-            var user = await userManager.GetUserAsync(httpContext.User);
-            if (user is null || !user.IsActive)
-                return Results.Unauthorized();
-
-            var now = DateTimeOffset.UtcNow;
-            var activeSessions = await db.SessionRecords.Where(x =>
-                x.UserId == user.Id && x.RevokedAt == null && x.ExpiresAt > now)
-                .ToListAsync(cancellationToken);
-            foreach (var session in activeSessions)
-                session.RevokedAt = now;
-            db.SecurityAuditRecords.Add(CreateSecurityAudit(
-                httpContext, "Session.RevokeAll", user.Id, null));
-            await db.SaveChangesAsync(cancellationToken);
-            await userManager.UpdateSecurityStampAsync(user);
-            await signInManager.SignOutAsync();
-            return Results.NoContent();
+                new("sid", session.Id.ToString()),
+                new("tenant_id", tenantId.ToString())
+            };
+            if (request.OrganizationId is Guid organizationId)
+                claims.Add(new Claim("organization_id", organizationId.ToString()));
+            await signInManager.SignInWithClaimsAsync(user, false, claims);
+            return Results.Ok(new { tenantId, organizationId = request.OrganizationId });
         }).RequireAuthorization();
 
         group.MapGet("/permissions", async (
@@ -645,5 +561,5 @@ internal static class AuthEndpoints
 
     private sealed record LoginRequest(string UserName, string Password, bool RememberMe = false);
     private sealed record SwitchTenantRequest(Guid TenantId);
-    private sealed record SwitchOrganizationRequest(Guid OrganizationId);
+    private sealed record SwitchOrganizationRequest(Guid? OrganizationId);
 }
