@@ -376,6 +376,13 @@
     private string? _error;
     private CustomerDetailDto? _selected;
     private readonly CustomerEditorModel _model = new();
+    private bool _showContactEditor;
+    private bool _showFollowUpEditor;
+    private bool _showTagEditor;
+    private bool _detailSaving;
+    private readonly ContactEditorModel _contactModel = new();
+    private readonly FollowUpEditorModel _followUpModel = new();
+    private readonly TagEditorModel _tagModel = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -596,9 +603,206 @@
         }
     }
 
+    private async Task ReloadSelectedAsync()
+    {
+        if (_selected is null) return;
+        var customerId = _selected.Id;
+        _selected = await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
+            "crm.customer.get", new { customerId });
+    }
+
+    private async Task CreateContactAsync()
+    {
+        if (_selected is null || _detailSaving) return;
+        _detailSaving = true;
+        try
+        {
+            await Api.ExecuteCapabilityAsync<CustomerContactDto>(
+                "crm.customer-contact.create",
+                new
+                {
+                    customerId = _selected.Id,
+                    name = _contactModel.Name,
+                    position = _contactModel.Position,
+                    phone = FieldReadOnly("Contacts.Phone") ? null : _contactModel.Phone,
+                    email = FieldReadOnly("Contacts.Email") ? null : _contactModel.Email,
+                    isPrimary = _contactModel.IsPrimary
+                },
+                requiresIdempotencyKey: true);
+            Notifications.Notify(NotificationSeverity.Success, "联系人已添加", "客户联系人资料已保存。");
+            _showContactEditor = false;
+            _contactModel.Reset();
+            await ReloadSelectedAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _detailSaving = false;
+        }
+    }
+
+    private async Task AddFollowUpAsync()
+    {
+        if (_selected is null || _detailSaving) return;
+        _detailSaving = true;
+        try
+        {
+            DateTimeOffset? nextFollowUpAt = _followUpModel.NextFollowUpAt is DateTime next
+                ? new DateTimeOffset(next, TimeZoneInfo.Local.GetUtcOffset(next)).ToUniversalTime()
+                : null;
+            await Api.ExecuteCapabilityAsync<Guid>(
+                "crm.customer.follow-up.add",
+                new
+                {
+                    customerId = _selected.Id,
+                    followUpType = _followUpModel.FollowUpType,
+                    content = FieldReadOnly("FollowUps.Content") ? null : _followUpModel.Content,
+                    followUpAt = DateTimeOffset.UtcNow,
+                    nextFollowUpAt
+                },
+                requiresIdempotencyKey: true);
+            Notifications.Notify(NotificationSeverity.Success, "跟进已记录", "客户跟进记录已保存。");
+            _showFollowUpEditor = false;
+            _followUpModel.Reset();
+            await ReloadSelectedAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _detailSaving = false;
+        }
+    }
+
+    private async Task CreateAndAttachTagAsync()
+    {
+        if (_selected is null || _detailSaving) return;
+        _detailSaving = true;
+        try
+        {
+            var tag = await Api.ExecuteCapabilityAsync<CustomerTagDto>(
+                "crm.customer-tag.create",
+                new { code = _tagModel.Code, name = _tagModel.Name },
+                requiresIdempotencyKey: true);
+            if (tag is null)
+                throw new AivonApiException(500, "标签创建失败。");
+
+            await Api.ExecuteCapabilityAsync<bool>(
+                "crm.customer-tag.change",
+                new { customerId = _selected.Id, tagId = tag.Id, attach = true },
+                requiresIdempotencyKey: true);
+            Notifications.Notify(NotificationSeverity.Success, "标签已添加", tag.Name);
+            _showTagEditor = false;
+            _tagModel.Reset();
+            await ReloadSelectedAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _detailSaving = false;
+        }
+    }
+
+    private async Task RemoveTagAsync(CustomerTagDto tag)
+    {
+        if (_selected is null || _detailSaving) return;
+        _detailSaving = true;
+        try
+        {
+            await Api.ExecuteCapabilityAsync<bool>(
+                "crm.customer-tag.change",
+                new { customerId = _selected.Id, tagId = tag.Id, attach = false },
+                requiresIdempotencyKey: true);
+            await ReloadSelectedAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _detailSaving = false;
+        }
+    }
+
+    private static string FollowUpTypeName(string value) => value switch
+    {
+        "Call" => "电话",
+        "Visit" => "拜访",
+        "Email" => "邮件",
+        "Meeting" => "会议",
+        _ => "其他"
+    };
+
     private static string TypeName(int type) => type switch { 1 => "企业客户", 2 => "个人客户", _ => "未知" };
     private static string StatusName(int status) => status == 1 ? "正常" : "已停用";
     private static string Value(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+
+    private sealed class ContactEditorModel
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "请输入联系人姓名。")]
+        [System.ComponentModel.DataAnnotations.StringLength(160)]
+        public string Name { get; set; } = string.Empty;
+        [System.ComponentModel.DataAnnotations.StringLength(100)]
+        public string? Position { get; set; }
+        [System.ComponentModel.DataAnnotations.Phone]
+        [System.ComponentModel.DataAnnotations.StringLength(50)]
+        public string? Phone { get; set; }
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        [System.ComponentModel.DataAnnotations.StringLength(254)]
+        public string? Email { get; set; }
+        public bool IsPrimary { get; set; }
+
+        public void Reset()
+        {
+            Name = string.Empty;
+            Position = null;
+            Phone = null;
+            Email = null;
+            IsPrimary = false;
+        }
+    }
+
+    private sealed class FollowUpEditorModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        public string FollowUpType { get; set; } = "Call";
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "请输入跟进内容。")]
+        [System.ComponentModel.DataAnnotations.StringLength(4000)]
+        public string Content { get; set; } = string.Empty;
+        public DateTime? NextFollowUpAt { get; set; }
+
+        public void Reset()
+        {
+            FollowUpType = "Call";
+            Content = string.Empty;
+            NextFollowUpAt = null;
+        }
+    }
+
+    private sealed class TagEditorModel
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "请输入标签编码。")]
+        [System.ComponentModel.DataAnnotations.StringLength(50)]
+        public string Code { get; set; } = string.Empty;
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "请输入标签名称。")]
+        [System.ComponentModel.DataAnnotations.StringLength(100)]
+        public string Name { get; set; } = string.Empty;
+
+        public void Reset()
+        {
+            Code = string.Empty;
+            Name = string.Empty;
+        }
+    }
 
     private sealed class CustomerEditorModel
     {
