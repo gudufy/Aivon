@@ -1,0 +1,79 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using Aivon.Agents;
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+
+namespace Aivon.Agents.Runtime;
+
+public sealed class MafAgentRuntime(
+    IAgentRegistry agentRegistry,
+    IAgentModelClientResolver modelClientResolver,
+    ILoggerFactory loggerFactory,
+    IServiceProvider services) : IAgentRuntime
+{
+    public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
+        AgentRunRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var definition = agentRegistry.GetVersion(request.AgentId, request.AgentVersion)
+            ?? throw new InvalidOperationException(
+                $"Agent '{request.AgentId}' version '{request.AgentVersion}' is not registered.");
+        if (!definition.IsEnabled)
+            throw new InvalidOperationException($"Agent '{definition.Id}' is disabled.");
+
+        var chatClient = modelClientResolver.GetClient(definition.ModelKey)
+            ?? throw new InvalidOperationException(
+                $"No IChatClient is registered for agent model key '{definition.ModelKey}'.");
+
+        var agent = new ChatClientAgent(
+            chatClient,
+            definition.Instructions,
+            definition.Id,
+            definition.Description,
+            tools: null,
+            loggerFactory,
+            services);
+
+        AgentSession session;
+        if (string.IsNullOrWhiteSpace(request.SessionStateJson))
+        {
+            session = await agent.CreateSessionAsync(cancellationToken);
+        }
+        else
+        {
+            using var state = JsonDocument.Parse(request.SessionStateJson);
+            session = await agent.DeserializeSessionAsync(
+                state.RootElement, cancellationToken: cancellationToken);
+        }
+
+        yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunStarted);
+
+        var text = new StringBuilder();
+        var messages = new[] { new ChatMessage(ChatRole.User, request.UserMessage) };
+        var runOptions = new ChatClientAgentRunOptions(new ChatOptions
+        {
+            MaxOutputTokens = definition.ExecutionPolicy.MaxOutputTokens
+        });
+
+        await foreach (var update in agent.RunStreamingAsync(
+            messages, session, runOptions, cancellationToken))
+        {
+            if (string.IsNullOrEmpty(update.Text))
+                continue;
+
+            text.Append(update.Text);
+            yield return new AgentRuntimeEvent(AgentRuntimeEventType.TextDelta, Text: update.Text);
+        }
+
+        var serializedSession = await agent.SerializeSessionAsync(
+            session, cancellationToken: cancellationToken);
+        var finalText = text.ToString();
+        yield return new AgentRuntimeEvent(AgentRuntimeEventType.MessageCompleted, Text: finalText);
+        yield return new AgentRuntimeEvent(
+            AgentRuntimeEventType.RunCompleted,
+            SessionStateJson: serializedSession.GetRawText());
+    }
+}
