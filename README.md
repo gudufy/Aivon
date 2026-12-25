@@ -66,8 +66,8 @@ The API currently exposes `/health/live`, `/health/ready` and `/api`.
 
 ## Current implementation status
 
-The repository has working SQL Server Control/Tenant persistence, Shared/Dedicated routing, explicit migrations, a bounded migration runner with leases/heartbeats, tenant RBAC, and a CRM vertical slice for customer records, contacts, follow-ups, tags and customer queries.
+The repository has working SQL Server Control/Tenant persistence, Shared/Dedicated routing, explicit migrations, a bounded migration runner with leases/heartbeats, tenant RBAC, a CRM vertical slice, and a tenant-local Capability transaction boundary with idempotency, audit, Outbox persistence and a leased/retrying Outbox dispatcher.
 
 The current CI suite includes SQL Server integration coverage and runs the migration runner across Shared and Dedicated storage groups. See [Phase 1 implementation status](docs/development/phase-1-foundation.md) for implemented boundaries and remaining work.
 
-This is not yet a complete production application framework: authentication/BFF, resource and data-scope authorization, the full Capability transaction/audit/idempotency pipeline, Dynamic UI/Form engines, Agent/Workflow/MCP adapters and plugin lifecycle remain to be implemented.
+This is not yet a complete production application framework: authentication/BFF, resource and data-scope authorization, approval coordination and row-level audit diffs, Dynamic UI/Form engines, Agent/Workflow/MCP adapters and plugin lifecycle remain to be implemented.
