@@ -355,7 +355,8 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
                     ["Address"] = new(true, true),
                     ["Contacts.Name"] = new(true, true),
                     ["Contacts.Phone"] = new(true, true),
-                    ["Contacts.Email"] = new(true, true)
+                    ["Contacts.Email"] = new(true, true),
+                    ["FollowUps.Content"] = new(true, true)
                 }));
     }
 
