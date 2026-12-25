@@ -1,0 +1,371 @@
+@page "/customers"
+@inject AivonApiClient Api
+@inject IJSRuntime JS
+@inject NotificationService Notifications
+
+<PageTitle>客户管理 - Aivon</PageTitle>
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">CRM / CUSTOMERS</div>
+        <h1>客户管理</h1>
+        <p>统一管理租户客户资料。列表、详情和操作均由服务端 Capability 提供。</p>
+    </div>
+    @if (Can("crm.customer.create"))
+    {
+        <RadzenButton Text="新增客户" Icon="add" ButtonStyle="ButtonStyle.Primary" Click="@OpenCreate" />
+    }
+</div>
+
+<div class="toolbar-card">
+    <div class="search-field">
+        <label>关键词</label>
+        <RadzenTextBox @bind-Value="_keyword" Placeholder="客户名称、编号或简称" Style="width:100%" />
+    </div>
+    <div class="filter-field">
+        <label>客户类型</label>
+        <select class="form-input" @bind="_typeFilter">
+            <option value="">全部类型</option>
+            <option value="1">企业客户</option>
+            <option value="2">个人客户</option>
+        </select>
+    </div>
+    <div class="toolbar-actions">
+        <RadzenButton Text="查询" Icon="search" Click="@SearchAsync" />
+        <RadzenButton Text="重置" ButtonStyle="ButtonStyle.Light" Click="@ResetAsync" />
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="form-error page-error">@_error</div>
+}
+
+@if (_showEditor)
+{
+    <section class="editor-card">
+        <div class="section-heading">
+            <div>
+                <h2>新增客户</h2>
+                <p>客户资料将通过 crm.customer.create 能力提交。</p>
+            </div>
+            <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Click="@CloseEditor" />
+        </div>
+        <EditForm Model="@_model" OnValidSubmit="@CreateAsync">
+            <DataAnnotationsValidator />
+            <div class="editor-grid">
+                <div class="form-field">
+                    <label>客户名称 <span class="required">*</span></label>
+                    <InputText class="form-input" @bind-Value="_model.Name" />
+                    <ValidationMessage For="@(() => _model.Name)" />
+                </div>
+                <div class="form-field">
+                    <label>客户简称</label>
+                    <InputText class="form-input" @bind-Value="_model.ShortName" />
+                </div>
+                <div class="form-field">
+                    <label>客户类型</label>
+                    <InputSelect class="form-input" @bind-Value="_model.Type">
+                        <option value="1">企业客户</option>
+                        <option value="2">个人客户</option>
+                    </InputSelect>
+                </div>
+                <div class="form-field">
+                    <label>联系电话</label>
+                    <InputText class="form-input" @bind-Value="_model.ContactPhone" />
+                    <ValidationMessage For="@(() => _model.ContactPhone)" />
+                </div>
+                <div class="form-field">
+                    <label>电子邮箱</label>
+                    <InputText class="form-input" @bind-Value="_model.Email" />
+                    <ValidationMessage For="@(() => _model.Email)" />
+                </div>
+                <div class="form-field full-field">
+                    <label>联系地址</label>
+                    <InputText class="form-input" @bind-Value="_model.Address" />
+                </div>
+            </div>
+            <div class="editor-actions">
+                <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@CloseEditor" />
+                <RadzenButton Text="保存客户" Icon="save" ButtonType="ButtonType.Submit"
+                              IsBusy="@_saving" Disabled="@_saving" />
+            </div>
+        </EditForm>
+    </section>
+}
+
+@if (_selected is not null)
+{
+    <section class="detail-card">
+        <div class="section-heading">
+            <div>
+                <div class="eyebrow">CUSTOMER DETAIL</div>
+                <h2>@_selected.Name</h2>
+                <p>@_selected.Code · @TypeName(_selected.Type)</p>
+            </div>
+            <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Click="@(() => _selected = null)" />
+        </div>
+        <div class="detail-grid">
+            <div><span>客户简称</span><strong>@Value(_selected.ShortName)</strong></div>
+            <div><span>联系电话</span><strong>@Value(_selected.ContactPhone)</strong></div>
+            <div><span>电子邮箱</span><strong>@Value(_selected.Email)</strong></div>
+            <div><span>联系地址</span><strong>@Value(_selected.Address)</strong></div>
+            <div><span>状态</span><strong>@StatusName(_selected.Status)</strong></div>
+            <div><span>创建时间</span><strong>@_selected.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</strong></div>
+        </div>
+        @if (_selected.Contacts.Count > 0)
+        {
+            <h3 class="detail-subtitle">联系人</h3>
+            <div class="contact-list">
+                @foreach (var contact in _selected.Contacts)
+                {
+                    <div class="contact-row">
+                        <strong>@contact.Name</strong>
+                        <span>@contact.Position</span>
+                        <span>@contact.Phone</span>
+                        <span>@contact.Email</span>
+                        @if (contact.IsPrimary) { <span class="primary-tag">主要联系人</span> }
+                    </div>
+                }
+            </div>
+        }
+    </section>
+}
+
+<section class="grid-card">
+    <div class="grid-heading">
+        <div>
+            <h2>客户列表</h2>
+            <p>共 @_count 条记录</p>
+        </div>
+        <span class="data-source">服务端分页 · 权限过滤</span>
+    </div>
+    <RadzenDataGrid @ref="_grid" TItem="CustomerListItemDto" Data="@_items" Count="@_count"
+                    LoadData="@LoadDataAsync" AllowPaging="true" PageSize="20"
+                    ShowPagingSummary="true" PagingSummaryFormat="第 {0} 页，共 {1} 页（{2} 条）"
+                    AllowSorting="false" IsLoading="@_loading" EmptyText="暂无客户数据">
+        <Columns>
+            <RadzenDataGridColumn TItem="CustomerListItemDto" Property="Code" Title="客户编号" Width="160px" />
+            <RadzenDataGridColumn TItem="CustomerListItemDto" Property="Name" Title="客户名称">
+                <Template Context="customer">
+                    <button class="text-link" @onclick="() => ShowDetailsAsync(customer)">@customer.Name</button>
+                    @if (!string.IsNullOrWhiteSpace(customer.ShortName))
+                    {
+                        <div class="sub-text">@customer.ShortName</div>
+                    }
+                </Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="CustomerListItemDto" Title="客户类型" Width="120px">
+                <Template Context="customer">@TypeName(customer.Type)</Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="CustomerListItemDto" Title="状态" Width="110px">
+                <Template Context="customer"><span class="status-pill @(customer.Status == 1 ? "active" : "disabled")">@StatusName(customer.Status)</span></Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="CustomerListItemDto" Property="CreatedAt" Title="创建时间" Width="180px">
+                <Template Context="customer">@customer.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="CustomerListItemDto" Title="操作" Width="180px">
+                <Template Context="customer">
+                    <div class="row-actions">
+                        <RadzenButton Text="详情" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light"
+                                      Click="@(() => ShowDetailsAsync(customer))" />
+                        @if (Can("crm.customer.disable") && customer.Status == 1)
+                        {
+                            <RadzenButton Text="停用" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Danger"
+                                          Click="@(() => DisableAsync(customer))" />
+                        }
+                    </div>
+                </Template>
+            </RadzenDataGridColumn>
+        </Columns>
+    </RadzenDataGrid>
+</section>
+
+@code {
+    private RadzenDataGrid<CustomerListItemDto>? _grid;
+    private List<CustomerListItemDto> _items = [];
+    private HashSet<string> _capabilities = new(StringComparer.Ordinal);
+    private int _count;
+    private bool _loading;
+    private bool _saving;
+    private bool _showEditor;
+    private string _keyword = string.Empty;
+    private string _typeFilter = string.Empty;
+    private string? _error;
+    private CustomerDetailDto? _selected;
+    private readonly CustomerEditorModel _model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var capabilities = await Api.GetAsync<List<CapabilityDescriptorDto>>("/api/bff/capabilities");
+            _capabilities = capabilities.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+            await Api.GetAsync<EntityDefinitionDto>("/api/bff/metadata/entities/crm.customer");
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private bool Can(string capabilityId) => _capabilities.Contains(capabilityId);
+
+    private async Task LoadDataAsync(LoadDataArgs args)
+    {
+        await LoadPageAsync(args.Skip ?? 0, args.Top ?? 20);
+    }
+
+    private async Task LoadPageAsync(int skip, int take)
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            int? type = int.TryParse(_typeFilter, out var parsedType) ? parsedType : null;
+            var result = await Api.ExecuteCapabilityAsync<CustomerSearchResultDto>(
+                "crm.customer.search",
+                new
+                {
+                    keyword = string.IsNullOrWhiteSpace(_keyword) ? null : _keyword.Trim(),
+                    type,
+                    status = (int?)null,
+                    ownerUserId = (Guid?)null,
+                    pageNumber = skip / Math.Max(take, 1) + 1,
+                    pageSize = take
+                });
+            _items = result?.Items.ToList() ?? [];
+            _count = result?.TotalCount ?? 0;
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+            _items = [];
+            _count = 0;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SearchAsync()
+    {
+        if (_grid is not null)
+            await _grid.FirstPage(true);
+        else
+            await LoadPageAsync(0, 20);
+    }
+
+    private async Task ResetAsync()
+    {
+        _keyword = string.Empty;
+        _typeFilter = string.Empty;
+        _selected = null;
+        await SearchAsync();
+    }
+
+    private void OpenCreate()
+    {
+        _model.Reset();
+        _selected = null;
+        _showEditor = true;
+    }
+
+    private void CloseEditor() => _showEditor = false;
+
+    private async Task CreateAsync()
+    {
+        _saving = true;
+        _error = null;
+        try
+        {
+            await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
+                "crm.customer.create",
+                new
+                {
+                    name = _model.Name,
+                    shortName = _model.ShortName,
+                    type = _model.Type,
+                    contactPhone = _model.ContactPhone,
+                    email = _model.Email,
+                    address = _model.Address
+                },
+                requiresIdempotencyKey: true);
+            _showEditor = false;
+            Notifications.Notify(NotificationSeverity.Success, "保存成功", "客户资料已创建。");
+            await SearchAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task ShowDetailsAsync(CustomerListItemDto customer)
+    {
+        _error = null;
+        try
+        {
+            _selected = await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
+                "crm.customer.get", new { customerId = customer.Id });
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private async Task DisableAsync(CustomerListItemDto customer)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"确定停用客户“{customer.Name}”吗？"))
+            return;
+        _error = null;
+        try
+        {
+            await Api.ExecuteCapabilityAsync<bool>("crm.customer.disable", new { customerId = customer.Id });
+            Notifications.Notify(NotificationSeverity.Success, "操作成功", "客户已停用。");
+            _selected = null;
+            await SearchAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private static string TypeName(int type) => type switch { 1 => "企业客户", 2 => "个人客户", _ => "未知" };
+    private static string StatusName(int status) => status == 1 ? "正常" : "已停用";
+    private static string Value(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+
+    private sealed class CustomerEditorModel
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "请输入客户名称。")]
+        [System.ComponentModel.DataAnnotations.StringLength(200)]
+        public string Name { get; set; } = string.Empty;
+        [System.ComponentModel.DataAnnotations.StringLength(100)]
+        public string? ShortName { get; set; }
+        public int Type { get; set; } = 1;
+        [System.ComponentModel.DataAnnotations.Phone(ErrorMessage = "请输入有效的联系电话。")]
+        [System.ComponentModel.DataAnnotations.StringLength(50)]
+        public string? ContactPhone { get; set; }
+        [System.ComponentModel.DataAnnotations.EmailAddress(ErrorMessage = "请输入有效的邮箱地址。")]
+        [System.ComponentModel.DataAnnotations.StringLength(254)]
+        public string? Email { get; set; }
+        [System.ComponentModel.DataAnnotations.StringLength(500)]
+        public string? Address { get; set; }
+
+        public void Reset()
+        {
+            Name = string.Empty;
+            ShortName = null;
+            Type = 1;
+            ContactPhone = null;
+            Email = null;
+            Address = null;
+        }
+    }
+}
