@@ -190,7 +190,7 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         // left behind by the failed command's DbContext change tracker.
         await executor.ExecuteAsync<AssignCustomerOwnerInput, bool>(
             "crm.customer.assign-owner",
-            new AssignCustomerOwnerInput(created.Id, Guid.CreateVersion7()),
+            new AssignCustomerOwnerInput(customerAId, Guid.CreateVersion7()),
             contextA);
         Assert.Equal(0, await ReadCustomerByNameCountAsync(options, tenantA, "Must Not Persist"));
 
