@@ -79,7 +79,7 @@
                 {
                     <div class="form-field">
                         <label>@FieldLabel("ContactPhone", "联系电话")</label>
-                        <InputText class="form-input" @bind-Value="_model.ContactPhone" disabled="@FieldReadOnly("ContactPhone")" />
+                        <InputText class="form-input" @bind-Value="_model.ContactPhone" disabled="@ContactPhoneReadOnly" />
                         <ValidationMessage For="@(() => _model.ContactPhone)" />
                     </div>
                 }
@@ -87,7 +87,7 @@
                 {
                     <div class="form-field">
                         <label>@FieldLabel("Email", "电子邮箱")</label>
-                        <InputText class="form-input" @bind-Value="_model.Email" disabled="@FieldReadOnly("Email")" />
+                        <InputText class="form-input" @bind-Value="_model.Email" disabled="@EmailReadOnly" />
                         <ValidationMessage For="@(() => _model.Email)" />
                     </div>
                 }
@@ -95,7 +95,7 @@
                 {
                     <div class="form-field full-field">
                         <label>@FieldLabel("Address", "联系地址")</label>
-                        <InputText class="form-input" @bind-Value="_model.Address" disabled="@FieldReadOnly("Address")" />
+                        <InputText class="form-input" @bind-Value="_model.Address" disabled="@AddressReadOnly" />
                     </div>
                 }
             </div>
@@ -246,6 +246,10 @@
 
     private bool FieldReadOnly(string name) =>
         _metadata?.Fields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.IsReadOnly != false;
+
+    private bool ContactPhoneReadOnly => FieldReadOnly("ContactPhone");
+    private bool EmailReadOnly => FieldReadOnly("Email");
+    private bool AddressReadOnly => FieldReadOnly("Address");
 
     private string FieldLabel(string name, string fallback) =>
         _metadata?.Fields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.DisplayName
