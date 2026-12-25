@@ -113,7 +113,8 @@ internal sealed class TenantOrganizationService(
             throw new ArgumentException("Tenant and organization IDs are required.");
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, cancellationToken);
         var organization = await db.Organizations.SingleOrDefaultAsync(
             x => x.TenantId == tenantId && x.Id == organizationId && x.Status == 1,
             cancellationToken)
@@ -218,6 +219,7 @@ internal sealed class TenantOrganizationService(
                 .ToListAsync(cancellationToken);
             foreach (var previous in previousPrimary)
                 previous.IsPrimary = false;
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         var member = await db.OrganizationMembers.SingleOrDefaultAsync(x =>
@@ -291,8 +293,10 @@ internal sealed class TenantOrganizationService(
             x.TenantId == tenantId && x.UserId == userId && x.Status == 1)
             .ToListAsync(cancellationToken);
         foreach (var membership in memberships)
-            membership.IsPrimary = membership.Id == selected.Id;
+            membership.IsPrimary = false;
+        await db.SaveChangesAsync(cancellationToken);
 
+        selected.IsPrimary = true;
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
