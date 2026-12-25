@@ -65,6 +65,12 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
                 Kind = CapabilityKind.Command,
                 RequiredPermission = null
             });
+        services.AddCapability<FailingBeforeSaveCommandInput, bool, FailingBeforeSaveCommandHandler>(
+            new CapabilityDescriptor("test.command.fail-before-save", "Fail before save", "Discards pending tracked changes.")
+            {
+                Kind = CapabilityKind.Command,
+                RequiredPermission = null
+            });
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var executor = scope.ServiceProvider.GetRequiredService<ICapabilityExecutor>();
@@ -176,6 +182,18 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             await executor.ExecuteAsync<FailingCommandInput, bool>(
                 "test.command.fail-after-save", new FailingCommandInput(), contextA));
 
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            executor.ExecuteAsync<FailingBeforeSaveCommandInput, bool>(
+                "test.command.fail-before-save", new FailingBeforeSaveCommandInput(), contextA).AsTask());
+
+        // A subsequent command in the same DI scope must not flush pending changes
+        // left behind by the failed command's DbContext change tracker.
+        await executor.ExecuteAsync<AssignCustomerOwnerInput, bool>(
+            "crm.customer.assign-owner",
+            new AssignCustomerOwnerInput(created.Id, Guid.CreateVersion7()),
+            contextA);
+        Assert.Equal(0, await ReadCustomerByNameCountAsync(options, tenantA, "Must Not Persist"));
+
         var (auditCount, outboxCount, idempotencyCount) = await ReadAuditOutboxCountsAsync(options, tenantA);
         Assert.Equal(9, auditCount);
         Assert.Equal(9, outboxCount);
@@ -244,6 +262,23 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
     }
 
     public sealed record FailingCommandInput;
+    public sealed record FailingBeforeSaveCommandInput;
+
+    public sealed class FailingBeforeSaveCommandHandler(ITenantDbContextFactory factory)
+        : ICapabilityHandler<FailingBeforeSaveCommandInput, bool>
+    {
+        public async ValueTask<bool> HandleAsync(
+            FailingBeforeSaveCommandInput input,
+            CapabilityExecutionContext context,
+            CancellationToken cancellationToken)
+        {
+            var db = await factory.CreateAsync(context.TenantId, cancellationToken);
+            db.Add(new Customer(
+                Guid.CreateVersion7(), context.TenantId, $"FAIL-{Guid.CreateVersion7():N}"[..13],
+                "Must Not Persist", CustomerType.Company, context.Actor.UserId!.Value, DateTimeOffset.UtcNow));
+            throw new InvalidOperationException("Expected test failure before SaveChanges.");
+        }
+    }
 
     public sealed class FailingCommandHandler(ITenantDbContextFactory factory)
         : ICapabilityHandler<FailingCommandInput, bool>
