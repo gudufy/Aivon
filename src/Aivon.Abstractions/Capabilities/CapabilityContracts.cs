@@ -18,10 +18,15 @@ public sealed record CapabilityDescriptor(
     public bool RequiresTenant { get; init; } = true;
     public bool RequiresAuthenticatedActor { get; init; } = true;
     public bool RequiresApproval { get; init; }
+    public ApprovalPolicyType ApprovalPolicy { get; init; } = ApprovalPolicyType.None;
+    public string ApprovalPermission { get; init; } = "capability.approval.approve";
+    public TimeSpan ApprovalExpiresAfter { get; init; } = TimeSpan.FromMinutes(30);
+    public bool AllowSelfApproval { get; init; }
     public bool RequiresIdempotencyKey { get; init; }
 }
 
 public enum CapabilityRiskLevel { Low, Medium, High, Critical }
+public enum ApprovalPolicyType { None, Always, Conditional }
 public enum CapabilityKind { Query, Command, Workflow, AgentTool }
 public enum CapabilityCallerType { UI, Agent, MCP, API, Workflow, System }
 
@@ -100,6 +105,66 @@ public sealed record CapabilityResult(
     IReadOnlyList<CapabilityError> Errors,
     Guid CorrelationId);
 
+public sealed record CapabilityApprovalRequestResult(Guid ApprovalId, DateTimeOffset ExpiresAt);
+
+public sealed record CapabilityApprovalSnapshot(
+    Guid ApprovalId,
+    string CapabilityId,
+    int ContractVersion,
+    string ParametersSnapshot,
+    string ParametersHash,
+    Guid OperationId,
+    Guid InitiatorId,
+    string? IdempotencyKey);
+
+public sealed class CapabilityApprovalRequiredException(Guid approvalId)
+    : Exception($"Capability execution requires approval '{approvalId}'.")
+{
+    public Guid ApprovalId { get; } = approvalId;
+}
+
+public interface ICapabilityApprovalPolicyEvaluator
+{
+    ValueTask<bool> RequiresApprovalAsync(
+        CapabilityDescriptor capability,
+        object input,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken);
+}
+
+public interface ICapabilityApprovalService
+{
+    ValueTask<CapabilityApprovalRequestResult> CreateRequestAsync(
+        CapabilityDescriptor capability,
+        object input,
+        CapabilityExecutionContext context,
+        Guid operationId,
+        CancellationToken cancellationToken);
+
+    ValueTask<CapabilityApprovalSnapshot> GetApprovedSnapshotAsync(
+        Guid approvalId,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken);
+
+    ValueTask ApproveAsync(
+        Guid approvalId,
+        string? comment,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken);
+
+    ValueTask RejectAsync(
+        Guid approvalId,
+        string? comment,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken);
+
+    ValueTask CancelAsync(
+        Guid approvalId,
+        string? comment,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken);
+}
+
 public interface ICapabilityHandler<in TInput, TOutput>
 {
     ValueTask<TOutput> HandleAsync(TInput input, CapabilityExecutionContext context, CancellationToken cancellationToken);
@@ -120,6 +185,11 @@ public interface ICapabilityExecutor
 
     ValueTask<CapabilityResult> ExecuteAsync(
         CapabilityInvocation invocation,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken = default);
+
+    ValueTask<CapabilityResult> ExecuteApprovedAsync(
+        Guid approvalId,
         CapabilityExecutionContext context,
         CancellationToken cancellationToken = default);
 }
