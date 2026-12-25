@@ -3,6 +3,7 @@ using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Crm.Infrastructure;
 using Aivon.Tenancy;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +25,7 @@ public sealed class TenantStorageRoutingSqlServerTests
             string.IsNullOrWhiteSpace(dedicatedConnection))
             return; // Local unit-test runs may omit SQL Server; CI always supplies all connections.
 
+        var routingControlConnection = WithDatabase(controlConnection, "AivonRoutingControlIntegration");
         var sharedTenantA = Guid.CreateVersion7();
         var sharedTenantB = Guid.CreateVersion7();
         var dedicatedTenant = Guid.CreateVersion7();
@@ -31,7 +33,7 @@ public sealed class TenantStorageRoutingSqlServerTests
         var dedicatedGroupId = Guid.CreateVersion7();
 
         var controlOptions = new DbContextOptionsBuilder<ControlDbContext>()
-            .UseSqlServer(controlConnection, sql => sql.MigrationsAssembly("Aivon.Migrations.Control"))
+            .UseSqlServer(routingControlConnection, sql => sql.MigrationsAssembly("Aivon.Migrations.Control"))
             .Options;
 
         await using (var setup = new ControlDbContext(controlOptions))
@@ -71,7 +73,7 @@ public sealed class TenantStorageRoutingSqlServerTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddAivonControlPlane(controlConnection);
+        services.AddAivonControlPlane(routingControlConnection);
         services.AddScoped<ITenantModelContributor, CrmTenantModelContributor>();
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -118,4 +120,10 @@ public sealed class TenantStorageRoutingSqlServerTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => resolver.ResolveAsync(dedicatedTenant, CancellationToken.None));
     }
+    private static string WithDatabase(string connectionString, string databaseName)
+    {
+        var builder = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = databaseName };
+        return builder.ConnectionString;
+    }
+
 }
