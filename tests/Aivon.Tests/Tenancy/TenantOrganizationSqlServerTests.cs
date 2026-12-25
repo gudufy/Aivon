@@ -83,6 +83,7 @@ public sealed class TenantOrganizationSqlServerTests
                 x.TenantId == tenantId && x.UserId == userId && x.IsPrimary && x.Status == 1));
             Assert.True(await organizations.SetPrimaryAsync(tenantId, child, userId));
 
+            await scope.ServiceProvider.GetRequiredService<IPermissionDefinitionSynchronizer>().SyncAsync();
             var roleManagement = scope.ServiceProvider.GetRequiredService<ITenantRoleManagementService>();
             var roleId = await roleManagement.CreateRoleAsync(
                 tenantId, "SalesLead", "Sales lead", ["crm.customer.view"]);
