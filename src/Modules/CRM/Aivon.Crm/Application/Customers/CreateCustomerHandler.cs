@@ -32,6 +32,6 @@ internal sealed class CreateCustomerHandler(
         return new CustomerDetail(
             customer.Id, customer.Code, customer.Name, customer.ShortName, customer.Type,
             customer.Status, customer.ContactPhone, customer.Email, customer.Address,
-            customer.OwnerUserId, customer.CreatedAt, customer.UpdatedAt, []);
+            customer.OwnerUserId, customer.OrganizationId, customer.CreatedAt, customer.UpdatedAt, []);
     }
 }
