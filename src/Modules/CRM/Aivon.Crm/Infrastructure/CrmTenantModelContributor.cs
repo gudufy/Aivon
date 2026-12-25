@@ -26,6 +26,7 @@ public sealed class CrmTenantModelContributor : ITenantModelContributor
         builder.Property(x => x.Email).HasMaxLength(254);
         builder.Property(x => x.Address).HasMaxLength(500);
         builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.HasIndex(x => new { x.TenantId, x.OrganizationId });
         builder.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         builder.HasIndex(x => new { x.TenantId, x.OwnerUserId });
         builder.HasIndex(x => new { x.TenantId, x.Status });
