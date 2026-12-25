@@ -19,6 +19,13 @@ public sealed class MetadataFieldPermissionFilter(IFieldPermissionResolver resol
                             permissions.CanRead(
                                 field.Name,
                                 field.DataClassification != MetadataDataClassification.Normal))
+            .Select(field => field with
+            {
+                IsReadOnly = field.IsReadOnly ||
+                             !permissions.CanWrite(
+                                 field.Name,
+                                 field.DataClassification != MetadataDataClassification.Normal)
+            })
             .ToArray();
         return definition with { Fields = visibleFields };
     }
