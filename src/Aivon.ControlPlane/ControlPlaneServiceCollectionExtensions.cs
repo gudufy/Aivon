@@ -29,6 +29,7 @@ public static class ControlPlaneServiceCollectionExtensions
         services.AddScoped<ITenantDbContextFactory, TenantDbContextFactory>();
         services.Replace(ServiceDescriptor.Scoped<ICapabilityAuthorizer, ControlDbCapabilityAuthorizer>());
         services.AddScoped<IPermissionDefinitionSynchronizer, PermissionDefinitionSynchronizer>();
+        services.AddScoped<ITenantRoleManagementService, TenantRoleManagementService>();
         return services;
     }
 }

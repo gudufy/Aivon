@@ -37,18 +37,8 @@ public sealed class CapabilityAuthorizationSqlServerTests
 
             var tenantId = Guid.CreateVersion7();
             var userId = Guid.CreateVersion7();
-            var roleId = Guid.CreateVersion7();
             var tenant = new TenantRecord { Id = tenantId, Key = $"rbac-{tenantId:N}", Name = "RBAC tenant" };
             var user = new UserRecord { Id = userId, Subject = $"subject-{userId:N}", DisplayName = "RBAC user" };
-            var role = new TenantRoleRecord
-            {
-                Id = roleId,
-                TenantId = tenantId,
-                Code = "SalesStaff",
-                Name = "Sales staff",
-                IsActive = true
-            };
-            var permission = await db.PermissionDefinitions.SingleAsync(x => x.Code == "crm.customer.view");
 
             db.Tenants.Add(tenant);
             db.Users.Add(user);
@@ -58,23 +48,12 @@ public sealed class CapabilityAuthorizationSqlServerTests
                 UserId = userId,
                 IsActive = true
             });
-            db.TenantRoles.Add(role);
-            db.RolePermissions.Add(new RolePermissionRecord
-            {
-                TenantId = tenantId,
-                RoleId = roleId,
-                PermissionId = permission.Id
-            });
-            db.TenantMemberRoles.Add(new TenantMemberRoleRecord
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                UserId = userId,
-                RoleId = roleId,
-                ScopeType = "Tenant",
-                Status = 1
-            });
             await db.SaveChangesAsync();
+
+            var roleManager = scope.ServiceProvider.GetRequiredService<ITenantRoleManagementService>();
+            var roleId = await roleManager.CreateRoleAsync(
+                tenantId, "SalesStaff", "Sales staff", ["crm.customer.view"]);
+            var assignmentId = await roleManager.AssignRoleAsync(tenantId, userId, roleId);
 
             var authorizer = scope.ServiceProvider.GetRequiredService<ICapabilityAuthorizer>();
             var descriptor = new CapabilityDescriptor(
@@ -93,9 +72,7 @@ public sealed class CapabilityAuthorizationSqlServerTests
             };
             Assert.False(await authorizer.AuthorizeAsync(descriptor, otherUserContext, CancellationToken.None));
 
-            var assignment = await db.TenantMemberRoles.SingleAsync();
-            assignment.ValidTo = DateTimeOffset.UtcNow.AddMinutes(-1);
-            await db.SaveChangesAsync();
+            Assert.True(await roleManager.RevokeRoleAsync(tenantId, assignmentId));
             Assert.False(await authorizer.AuthorizeAsync(descriptor, context, CancellationToken.None));
         }
     }

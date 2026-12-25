@@ -74,6 +74,8 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.Property(x => x.Description).HasMaxLength(500);
             e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.IsActive });
+            e.HasOne<TenantRecord>().WithMany().HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<RolePermissionRecord>(e =>
         {
@@ -90,7 +92,14 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
         });
         modelBuilder.Entity<TenantMemberRoleRecord>(e =>
         {
-            e.ToTable("TenantMemberRoles"); e.HasKey(x => x.Id);
+            e.ToTable("TenantMemberRoles", table =>
+            {
+                table.HasCheckConstraint("CK_TenantMemberRoles_ValidRange",
+                    "[ValidFrom] IS NULL OR [ValidTo] IS NULL OR [ValidTo] > [ValidFrom]");
+                table.HasCheckConstraint("CK_TenantMemberRoles_Scope",
+                    "([ScopeType] = N'Tenant' AND [ScopeId] IS NULL) OR ([ScopeType] = N'Organization' AND [ScopeId] IS NOT NULL)");
+            });
+            e.HasKey(x => x.Id);
             e.Property(x => x.ScopeType).HasMaxLength(40).IsRequired();
             e.Property(x => x.Status).IsRequired();
             e.HasOne(x => x.Membership).WithMany()
@@ -103,6 +112,8 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.HasIndex(x => new { x.TenantId, x.UserId, x.Status });
             e.HasIndex(x => new { x.TenantId, x.RoleId, x.Status });
             e.HasIndex(x => new { x.TenantId, x.ScopeType, x.ScopeId });
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.RoleId, x.ScopeType, x.ScopeId })
+                .IsUnique().HasFilter("[Status] = 1");
         });
         modelBuilder.Entity<StorageMigrationRecord>(e =>
         {
