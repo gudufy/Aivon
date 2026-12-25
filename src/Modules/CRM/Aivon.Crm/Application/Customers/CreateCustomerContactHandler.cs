@@ -21,7 +21,6 @@ internal sealed class CreateCustomerContactHandler(
 
         await using var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var customer = await db.Set<Customer>()
-            .Include(x => x.Contacts)
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
             throw new KeyNotFoundException("Customer was not found in the current tenant.");
@@ -31,16 +30,21 @@ internal sealed class CreateCustomerContactHandler(
         var now = timeProvider.GetUtcNow();
         if (input.IsPrimary)
         {
-            foreach (var existing in customer.Contacts.Where(x =>
-                         x.Status == CustomerContactStatus.Active && x.IsPrimary))
-            {
+            var existingPrimaryContacts = await db.Set<CustomerContact>()
+                .Where(x => x.CustomerId == customer.Id &&
+                            x.Status == CustomerContactStatus.Active &&
+                            x.IsPrimary)
+                .ToListAsync(cancellationToken);
+            foreach (var existing in existingPrimaryContacts)
                 existing.Update(existing.Position, existing.Phone, existing.Email, false, now);
-            }
         }
 
         var contact = new CustomerContact(Guid.CreateVersion7(), context.TenantId, customer.Id, input.Name, now);
         contact.Update(input.Position, input.Phone, input.Email, input.IsPrimary, now);
-        customer.Contacts.Add(contact);
+        // Set both tenant and customer FK values before tracking. The tenant FK is part
+        // of the alternate key, so adding through a tracked navigation would allow EF
+        // relationship fix-up to attempt to mutate a key property.
+        db.Add(contact);
         await db.SaveChangesAsync(cancellationToken);
 
         return new CustomerContactDetail(
