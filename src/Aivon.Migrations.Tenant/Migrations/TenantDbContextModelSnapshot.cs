@@ -203,6 +203,12 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("TenantId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
                 b.HasKey("Id");
 
                 b.HasAlternateKey("TenantId", "Id");
