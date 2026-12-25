@@ -344,7 +344,10 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
                 {
                     ["ContactPhone"] = new(true, true),
                     ["Email"] = new(true, true),
-                    ["Address"] = new(true, true)
+                    ["Address"] = new(true, true),
+                    ["Contacts.Name"] = new(true, true),
+                    ["Contacts.Phone"] = new(true, true),
+                    ["Contacts.Email"] = new(true, true)
                 }));
     }
 
