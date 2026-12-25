@@ -1,4 +1,5 @@
 using Aivon.Crm;
+using Aivon.Abstractions.Authorization;
 using Aivon.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -35,4 +36,57 @@ public sealed class EntityMetadataRegistryTests
         Assert.Throws<InvalidOperationException>(() =>
             provider.GetRequiredService<IEntityMetadataRegistry>());
     }
+    [Fact]
+    public async Task Permission_filtered_metadata_hides_unreadable_fields_and_marks_non_writable_fields_read_only()
+    {
+        var definition = new EntityDefinition(
+            "crm.customer",
+            "客户",
+            1,
+            [
+                new EntityFieldDefinition("Name", "客户名称", MetadataFieldKind.String),
+                new EntityFieldDefinition(
+                    "ContactPhone", "联系电话", MetadataFieldKind.String,
+                    DataClassification: MetadataDataClassification.PersonalInformation),
+                new EntityFieldDefinition(
+                    "Email", "电子邮箱", MetadataFieldKind.String,
+                    DataClassification: MetadataDataClassification.PersonalInformation)
+            ]);
+        var resolver = new StubFieldPermissionResolver(new FieldPermissionSet(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            new Dictionary<string, FieldPermission>(StringComparer.Ordinal)
+            {
+                ["ContactPhone"] = new(true, false),
+                ["Email"] = new(false, false)
+            }));
+        var filter = new MetadataFieldPermissionFilter(resolver);
+
+        var filtered = await filter.FilterAsync(
+            resolver.Permissions.TenantId,
+            resolver.Permissions.UserId,
+            null,
+            definition);
+
+        var name = Assert.Single(filtered.Fields, x => x.Name == "Name");
+        var phone = Assert.Single(filtered.Fields, x => x.Name == "ContactPhone");
+        Assert.False(name.IsReadOnly);
+        Assert.True(phone.IsReadOnly);
+        Assert.DoesNotContain(filtered.Fields, x => x.Name == "Email");
+    }
+
+    private sealed class StubFieldPermissionResolver(FieldPermissionSet permissions)
+        : IFieldPermissionResolver
+    {
+        public FieldPermissionSet Permissions { get; } = permissions;
+
+        public ValueTask<FieldPermissionSet> ResolveAsync(
+            Guid tenantId,
+            Guid userId,
+            Guid? organizationId,
+            string entityId,
+            CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(Permissions);
+    }
+
 }
