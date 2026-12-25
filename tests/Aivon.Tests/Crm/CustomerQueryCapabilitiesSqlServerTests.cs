@@ -150,9 +150,14 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.Equal(0, await ReadCustomerTagMappingCountAsync(options, tenantA, created.Id));
 
         Assert.False(string.IsNullOrWhiteSpace(created.RowVersion));
+        var current = await executor.ExecuteAsync<GetCustomerInput, CustomerDetail?>(
+            "crm.customer.get", new GetCustomerInput(created.Id), contextA);
+        Assert.NotNull(current);
+        Assert.False(string.IsNullOrWhiteSpace(current.RowVersion));
+
         var updated = await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
             "crm.customer.update",
-            new UpdateCustomerInput(created.Id, "Updated by capability", null, null, null, null, created.RowVersion),
+            new UpdateCustomerInput(created.Id, "Updated by capability", null, null, null, null, current.RowVersion),
             contextA);
         Assert.NotNull(updated);
         Assert.False(string.IsNullOrWhiteSpace(updated.RowVersion));
@@ -163,7 +168,7 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         await Assert.ThrowsAsync<CapabilityConcurrencyException>(async () =>
             await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
                 "crm.customer.update",
-                new UpdateCustomerInput(created.Id, "Stale update", null, null, null, null, created.RowVersion),
+                new UpdateCustomerInput(created.Id, "Stale update", null, null, null, null, current.RowVersion),
                 contextA));
 
         var disabled = await executor.ExecuteAsync<DisableCustomerInput, bool>(
