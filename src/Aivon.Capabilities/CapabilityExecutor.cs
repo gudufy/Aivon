@@ -65,6 +65,10 @@ internal sealed class CapabilityExecutor(
                 [],
                 context.CorrelationId);
         }
+        catch (CapabilityIdempotencyConflictException exception)
+        {
+            return Rejected(operationId, context, "IDEMPOTENCY_CONFLICT", exception.Message);
+        }
         catch (UnauthorizedAccessException exception)
         {
             return Rejected(operationId, context, "FORBIDDEN", exception.Message);
@@ -122,12 +126,8 @@ internal sealed class CapabilityExecutor(
             throw new UnauthorizedAccessException($"Capability '{descriptor.Id}' is not exposed to caller '{context.CallerContext.Type}'.");
         if (descriptor.RequiresApproval)
             throw new InvalidOperationException("This capability requires an approval coordinator, which is not configured.");
-        if (descriptor.RequiresIdempotencyKey)
-        {
-            if (string.IsNullOrWhiteSpace(context.IdempotencyKey))
-                throw new ValidationException("An idempotency key is required.");
-            throw new InvalidOperationException("This capability requires an idempotency store, which is not configured.");
-        }
+        if (descriptor.RequiresIdempotencyKey && descriptor.Kind != CapabilityKind.Command)
+            throw new InvalidOperationException("Idempotency keys are supported only for command capabilities.");
 
         if (!await authorizer.AuthorizeAsync(descriptor, context, cancellationToken))
             throw new UnauthorizedAccessException($"The caller is not authorized to execute '{descriptor.Id}'.");
@@ -151,6 +151,8 @@ internal sealed class CapabilityExecutor(
         {
             await using var transaction = await transactionBehavior.BeginAsync(
                 descriptor, input, context, operationId, timeout.Token);
+            if (transaction.IsReplay)
+                return transaction.GetReplayResult(registration.OutputType);
             var output = await registration.Invoke(services, input, context, timeout.Token);
             await transaction.CommitAsync(output, timeout.Token);
             return output;

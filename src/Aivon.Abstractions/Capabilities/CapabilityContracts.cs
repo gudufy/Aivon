@@ -138,5 +138,10 @@ public interface ICapabilityTransactionBehavior
 /// <summary>Commits business changes together with audit and outbox records.</summary>
 public interface ICapabilityTransactionScope : IAsyncDisposable
 {
+    bool IsReplay { get; }
+    object? GetReplayResult(Type resultType);
     Task CommitAsync(object? result, CancellationToken cancellationToken);
 }
+
+public sealed class CapabilityIdempotencyConflictException(string message) : Exception(message);
+
