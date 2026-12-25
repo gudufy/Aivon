@@ -46,8 +46,8 @@ internal sealed class TenantDataScopeManagementService(
         if (resourceType.Length > 160 || permissionCode.Length > 160)
             throw new ArgumentOutOfRangeException(nameof(resourceType));
         if (!SupportedScopes.Contains(scopeType) ||
-            (scopeType is "Self" or "Assigned" or "Tenant" && scopeId is not null) ||
-            (scopeType is "Organization" or "OrganizationTree" && scopeId is null))
+            ((scopeType is "Self" or "Assigned" or "Tenant") && scopeId is not null) ||
+            ((scopeType is "Organization" or "OrganizationTree") && scopeId is null))
             throw new ArgumentException("The data scope type or scope ID is invalid.");
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
