@@ -128,7 +128,10 @@ public sealed record FormFieldDefinitionDto(
     int? MaxLength,
     string? Placeholder,
     string? DataSource,
-    IReadOnlyList<FormValidationRuleDto>? ValidationRules);
+    IReadOnlyList<FormValidationRuleDto>? ValidationRules,
+    IReadOnlyList<FormFieldOptionDto>? Options);
+
+public sealed record FormFieldOptionDto(string Value, string Label);
 public sealed record FormValidationRuleDto(string Rule, string? Value, string Message);
 public sealed record FormActionDefinitionDto(string Id, string Label, string ActionType, string? CapabilityId, bool RequiresConfirmation);
 
