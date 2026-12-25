@@ -59,7 +59,10 @@ internal sealed class TenantDatabaseMigrator(
         var applied = (await tenantDb.Database.GetAppliedMigrationsAsync(cancellationToken)).ToArray();
         var pending = (await tenantDb.Database.GetPendingMigrationsAsync(cancellationToken)).ToArray();
         var fromVersion = applied.LastOrDefault() ?? "0";
-        var toVersion = pending.LastOrDefault() ?? fromVersion;
+        if (pending.Length == 0)
+            return;
+
+        var toVersion = pending[^1];
 
         var record = new StorageMigrationRecord
         {

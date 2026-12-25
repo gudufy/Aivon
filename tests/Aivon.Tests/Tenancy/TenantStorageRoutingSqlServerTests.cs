@@ -94,6 +94,10 @@ public sealed class TenantStorageRoutingSqlServerTests
         Assert.All(migrationResults, result => Assert.True(result.Succeeded, result.ErrorMessage));
 
         var controlDb = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
+        var repeatedResults = await batchRunner.MigrateAllAsync(2, CancellationToken.None);
+        Assert.Equal(2, repeatedResults.Count);
+        Assert.All(repeatedResults, result => Assert.True(result.Succeeded, result.ErrorMessage));
+
         var migrationRecords = await controlDb.StorageMigrationRecords.AsNoTracking().ToListAsync();
         Assert.Equal(2, migrationRecords.Count);
         Assert.All(migrationRecords, record => Assert.Equal(StorageMigrationStatus.Succeeded, record.Status));
