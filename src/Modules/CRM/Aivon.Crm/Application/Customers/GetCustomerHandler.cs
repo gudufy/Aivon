@@ -49,7 +49,8 @@ internal sealed class GetCustomerHandler(
             customer.OrganizationId,
             customer.CreatedAt,
             customer.UpdatedAt,
-            contacts);
+            contacts,
+            Convert.ToBase64String(customer.RowVersion));
         return await fieldPermissionPolicy.FilterReadableFieldsAsync(context, detail, cancellationToken);
     }
 }
