@@ -1,5 +1,6 @@
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Organizations;
 using Aivon.ControlPlane.Persistence;
 using Aivon.ControlPlane.Capabilities;
 using Aivon.ControlPlane.Authorization;
@@ -50,6 +51,7 @@ public static class ControlPlaneServiceCollectionExtensions
         services.Replace(ServiceDescriptor.Scoped<ICapabilityTransactionBehavior, TenantCapabilityTransactionBehavior>());
         services.Replace(ServiceDescriptor.Scoped<ICapabilityApprovalService, TenantCapabilityApprovalService>());
         services.AddScoped<IPermissionDefinitionSynchronizer, PermissionDefinitionSynchronizer>();
+        services.AddScoped<ITenantOrganizationService, TenantOrganizationService>();
         services.AddScoped<ITenantRoleManagementService, TenantRoleManagementService>();
         return services;
     }
