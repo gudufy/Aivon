@@ -27,4 +27,5 @@ public sealed record EntityDefinition(
     IReadOnlyList<EntityFieldDefinition> Fields,
     string? Description = null,
     bool IsEnabled = true,
-    bool IsReadOnly = false);
+    bool IsReadOnly = false,
+    string? RequiredPermission = null);
