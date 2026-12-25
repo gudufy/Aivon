@@ -29,11 +29,13 @@ internal sealed class CreateCustomerHandler(
             id, tenantId, code, input.Name, input.Type, actorId, now,
             input.ShortName, input.ContactPhone, input.Email, input.Address, context.OrganizationId);
         db.Add(customer);
+        await db.SaveChangesAsync(cancellationToken);
 
         var detail = new CustomerDetail(
             customer.Id, customer.Code, customer.Name, customer.ShortName, customer.Type,
             customer.Status, customer.ContactPhone, customer.Email, customer.Address,
-            customer.OwnerUserId, customer.OrganizationId, customer.CreatedAt, customer.UpdatedAt, []);
+            customer.OwnerUserId, customer.OrganizationId, customer.CreatedAt, customer.UpdatedAt, [],
+            Convert.ToBase64String(customer.RowVersion));
         return await fieldPermissionPolicy.FilterReadableFieldsAsync(context, detail, cancellationToken);
     }
 }
