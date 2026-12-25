@@ -1,2 +1,2 @@
-migration=AddSecuritySessions
+migration=AddTenantDataScopes
 source=ControlDbContextModel
