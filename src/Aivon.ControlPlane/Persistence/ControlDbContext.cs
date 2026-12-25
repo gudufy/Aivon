@@ -15,6 +15,9 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
     public DbSet<OrganizationRecord> Organizations => Set<OrganizationRecord>();
     public DbSet<OrganizationMemberRecord> OrganizationMembers => Set<OrganizationMemberRecord>();
     public DbSet<OrganizationRelationRecord> OrganizationRelations => Set<OrganizationRelationRecord>();
+    public DbSet<SessionRecord> SessionRecords => Set<SessionRecord>();
+    public DbSet<LoginAttemptRecord> LoginAttempts => Set<LoginAttemptRecord>();
+    public DbSet<SecurityAuditRecord> SecurityAuditRecords => Set<SecurityAuditRecord>();
     public DbSet<TenantStorageGroupRecord> TenantStorageGroups => Set<TenantStorageGroupRecord>();
     public DbSet<TenantStorageRecord> TenantStorageBindings => Set<TenantStorageRecord>();
     public DbSet<StorageMigrationRecord> StorageMigrationRecords => Set<StorageMigrationRecord>();
@@ -133,6 +136,48 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
                 .HasForeignKey(x => new { x.TenantId, x.DescendantId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id })
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<SessionRecord>(e =>
+        {
+            e.ToTable("SessionRecords");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.SecurityStamp).HasMaxLength(128).IsRequired();
+            e.Property(x => x.IpAddress).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(512);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+            e.Property(x => x.LastSeenAt).HasDefaultValueSql("SYSUTCDATETIME()");
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.UserId, x.RevokedAt, x.ExpiresAt });
+            e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasOne(x => x.User).WithMany(x => x.Sessions)
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<LoginAttemptRecord>(e =>
+        {
+            e.ToTable("LoginAttempts");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UserName).HasMaxLength(256).IsRequired();
+            e.Property(x => x.IpAddress).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(512);
+            e.Property(x => x.FailureCode).HasMaxLength(80);
+            e.Property(x => x.OccurredAt).HasDefaultValueSql("SYSUTCDATETIME()");
+            e.HasIndex(x => new { x.UserName, x.OccurredAt });
+            e.HasIndex(x => new { x.IpAddress, x.OccurredAt });
+            e.HasOne<UserRecord>().WithMany().HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<SecurityAuditRecord>(e =>
+        {
+            e.ToTable("SecurityAuditRecords");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.EventType).HasMaxLength(120).IsRequired();
+            e.Property(x => x.ResourceType).HasMaxLength(120);
+            e.Property(x => x.IpAddress).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(512);
+            e.Property(x => x.DetailsJson).HasColumnType("nvarchar(max)");
+            e.Property(x => x.OccurredAt).HasDefaultValueSql("SYSUTCDATETIME()");
+            e.HasIndex(x => new { x.UserId, x.OccurredAt });
+            e.HasIndex(x => new { x.TenantId, x.OccurredAt });
         });
         modelBuilder.Entity<TenantStorageGroupRecord>(e =>
         {
