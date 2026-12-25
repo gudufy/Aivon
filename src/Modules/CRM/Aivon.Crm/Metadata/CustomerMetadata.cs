@@ -19,6 +19,10 @@ public static class CustomerMetadata
             new("Address", "联系地址", MetadataFieldKind.String, MaxLength: 500, DataClassification: MetadataDataClassification.PersonalInformation),
             new("OwnerUserId", "负责人", MetadataFieldKind.Reference, ReferenceEntityId: "identity.user"),
             new("OrganizationId", "所属组织", MetadataFieldKind.Reference, ReferenceEntityId: "identity.organization"),
+            new("Contacts.Name", "联系人姓名", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
+            new("Contacts.Phone", "联系人电话", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
+            new("Contacts.Email", "联系人邮箱", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
+            new("FollowUps.Content", "跟进内容", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
             new("Status", "状态", MetadataFieldKind.Enum, IsFilterable: true)
         ],
         Description: "CRM 客户基础资料");
