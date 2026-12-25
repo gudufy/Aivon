@@ -51,6 +51,7 @@ internal sealed class UpdateCustomerHandler(
                 context, customer, "Customer", "crm.customer.update", cancellationToken))
             throw new UnauthorizedAccessException("The caller cannot update this customer.");
 
+        var writableFields = await fieldPermissionPolicy.GetWritableFieldsAsync(context, cancellationToken);
         await fieldPermissionPolicy.EnsureCanWriteAsync(
             context, cancellationToken,
             ("ContactPhone", input.ContactPhone is not null),
@@ -58,8 +59,13 @@ internal sealed class UpdateCustomerHandler(
             ("Address", input.Address is not null));
 
         customer.UpdateBasicInfo(
-            input.Name, input.ShortName, input.ContactPhone, input.Email, input.Address,
-            actorId, timeProvider.GetUtcNow());
+            input.Name,
+            input.ShortName,
+            writableFields.ContactPhone ? input.ContactPhone : customer.ContactPhone,
+            writableFields.Email ? input.Email : customer.Email,
+            writableFields.Address ? input.Address : customer.Address,
+            actorId,
+            timeProvider.GetUtcNow());
 
         try
         {
