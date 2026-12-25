@@ -27,7 +27,7 @@ jobs:
         run: dotnet tool install --global dotnet-ef --version 11.0.1
       - name: Scaffold migration from the authoritative EF model
         env:
-           AIVON_CONTROL_DATABASE: Server=localhost;Database=AivonDesignTime;Integrated Security=True;TrustServerCertificate=True
+          AIVON_CONTROL_DATABASE: Server=localhost;Database=AivonDesignTime;Integrated Security=True;TrustServerCertificate=True
         run: >
           dotnet ef migrations add AddIdentityAndExternalMappings
           --project src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj
