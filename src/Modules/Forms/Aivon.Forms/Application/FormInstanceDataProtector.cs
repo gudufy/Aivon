@@ -75,6 +75,39 @@ public sealed class FormInstanceDataProtector(
         }
     }
 
+    public async Task<string> UnprotectAsync(
+        Guid tenantId,
+        Guid userId,
+        Guid? organizationId,
+        FormDefinition definition,
+        string protectedJson,
+        CancellationToken cancellationToken)
+    {
+        var plaintext = Unprotect(tenantId, definition.Id, definition.Version, protectedJson);
+        using var document = ParseObject(plaintext);
+        var metadata = metadataRegistry.Get(definition.EntityType)
+            ?? throw new InvalidOperationException(
+                $"Entity metadata '{definition.EntityType}' is not registered.");
+        var permissions = await fieldPermissionResolver.ResolveAsync(
+            tenantId, userId, organizationId, definition.EntityType, cancellationToken);
+        var readableFields = definition.Fields
+            .Where(field => metadata.Fields.Any(meta =>
+                string.Equals(meta.Name, field.Name, StringComparison.OrdinalIgnoreCase) &&
+                meta.IsVisible &&
+                permissions.CanRead(
+                    meta.Name,
+                    meta.DataClassification != MetadataDataClassification.Normal)))
+            .Select(field => field.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var filtered = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var property in document.RootElement.EnumerateObject())
+        {
+            if (readableFields.Contains(property.Name))
+                filtered[property.Name] = property.Value.Clone();
+        }
+        return JsonSerializer.Serialize(filtered);
+    }
+
     private IDataProtector CreateProtector(Guid tenantId, string formDefinitionId, int formVersion) =>
         dataProtectionProvider.CreateProtector(
             "Aivon.Forms.FormInstance.v1",
