@@ -19,6 +19,7 @@ public sealed record CustomerListItem(
     CustomerType Type,
     CustomerStatus Status,
     Guid? OwnerUserId,
+    Guid? OrganizationId,
     DateTimeOffset CreatedAt);
 
 public sealed record CustomerSearchResult(
@@ -56,6 +57,7 @@ public sealed record CustomerDetail(
     string? Email,
     string? Address,
     Guid? OwnerUserId,
+    Guid? OrganizationId,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     IReadOnlyList<CustomerContactDetail> Contacts);
