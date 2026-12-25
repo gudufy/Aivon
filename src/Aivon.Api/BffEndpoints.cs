@@ -24,7 +24,8 @@ internal static class BffEndpoints
                 authenticated = true,
                 userId,
                 userName = principal.Identity?.Name,
-                tenantId = principal.FindFirstValue("tenant_id")
+                tenantId = principal.FindFirstValue("tenant_id"),
+                organizationId = principal.FindFirstValue("organization_id")
             });
         });
 
@@ -58,6 +59,41 @@ internal static class BffEndpoints
             return Results.Ok(new { tenantId = request.TenantId });
         });
 
+        group.MapPost("/session/organization", async (
+            SwitchOrganizationRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            UserManager<UserRecord> userManager,
+            SignInManager<UserRecord> signInManager,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            if (request.OrganizationId == Guid.Empty ||
+                !Guid.TryParse(httpContext.User.FindFirstValue("tenant_id"), out var tenantId))
+                return Results.BadRequest(new { error = "INVALID_ORGANIZATION" });
+
+            var user = await userManager.GetUserAsync(httpContext.User);
+            if (user is null || !user.IsActive)
+                return Results.Unauthorized();
+
+            var member = await db.OrganizationMembers.AsNoTracking().AnyAsync(x =>
+                x.TenantId == tenantId && x.OrganizationId == request.OrganizationId &&
+                x.UserId == user.Id && x.Status == 1 && x.Organization.Status == 1 &&
+                x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active,
+                cancellationToken);
+            if (!member)
+                return Results.Forbid();
+
+            await signInManager.SignInWithClaimsAsync(user, false,
+            [
+                new Claim("tenant_id", tenantId.ToString()),
+                new Claim("organization_id", request.OrganizationId.ToString())
+            ]);
+            return Results.Ok(new { tenantId, organizationId = request.OrganizationId });
+        });
+
         group.MapPost("/session/logout", async (
             HttpContext httpContext,
             IAntiforgery antiforgery,
@@ -85,7 +121,10 @@ internal static class BffEndpoints
                 resolution.Tenant.TenantId,
                 actor,
                 new CallerContext(CapabilityCallerType.UI),
-                Guid.CreateVersion7());
+                Guid.CreateVersion7())
+            {
+                OrganizationId = GetOrganizationId(httpContext.User)
+            };
             var visible = new List<CapabilityDescriptor>();
             foreach (var descriptor in registry.Descriptors
                          .Where(x => x.IsEnabled && (x.Exposure & CapabilityExposure.UI) != 0))
@@ -120,7 +159,10 @@ internal static class BffEndpoints
                 resolution.Tenant.TenantId,
                 CreateActor(httpContext.User),
                 new CallerContext(CapabilityCallerType.UI),
-                Guid.CreateVersion7());
+                Guid.CreateVersion7())
+            {
+                OrganizationId = GetOrganizationId(httpContext.User)
+            };
             var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].FirstOrDefault();
             var result = await executor.ExecuteAsync(
                 new CapabilityInvocation(
@@ -150,6 +192,12 @@ internal static class BffEndpoints
         return new ActorContext(userId, null, principal.Identity?.Name, principal.Identity?.IsAuthenticated == true);
     }
 
+    private static Guid? GetOrganizationId(ClaimsPrincipal principal) =>
+        Guid.TryParse(principal.FindFirstValue("organization_id"), out var organizationId)
+            ? organizationId
+            : null;
+
     private sealed record SwitchTenantRequest(Guid TenantId);
+    private sealed record SwitchOrganizationRequest(Guid OrganizationId);
     private sealed record CapabilityExecuteRequest(int ContractVersion, JsonElement Arguments);
 }
