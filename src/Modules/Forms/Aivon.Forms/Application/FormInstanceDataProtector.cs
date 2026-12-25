@@ -36,11 +36,14 @@ public sealed class FormInstanceDataProtector(
         var permissions = await fieldPermissionResolver.ResolveAsync(
             tenantId, userId, organizationId, definition.EntityType, cancellationToken);
         var allowedFields = definition.Fields
-            .Where(field => metadata.Fields.Any(meta =>
-                string.Equals(meta.Name, field.Name, StringComparison.OrdinalIgnoreCase) &&
-                permissions.CanWrite(
-                    meta.Name,
-                    meta.DataClassification != MetadataDataClassification.Normal)))
+            .Where(field => !field.ReadOnly &&
+                metadata.Fields.Any(meta =>
+                    string.Equals(meta.Name, field.Name, StringComparison.OrdinalIgnoreCase) &&
+                    meta.IsVisible &&
+                    !meta.IsReadOnly &&
+                    permissions.CanWrite(
+                        meta.Name,
+                        meta.DataClassification != MetadataDataClassification.Normal)))
             .Select(field => field.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
