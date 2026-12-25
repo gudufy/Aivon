@@ -22,6 +22,7 @@ public sealed class Customer : ITenantRowVersionedEntity
     [AuditSensitive]
     public string? Address { get; private set; }
     public Guid? OwnerUserId { get; private set; }
+    public Guid? OrganizationId { get; private set; }
     public CustomerStatus Status { get; private set; } = CustomerStatus.Active;
     public DateTimeOffset CreatedAt { get; private set; }
     public Guid CreatedBy { get; private set; }
@@ -46,7 +47,8 @@ public sealed class Customer : ITenantRowVersionedEntity
         string? shortName = null,
         string? contactPhone = null,
         string? email = null,
-        string? address = null)
+        string? address = null,
+        Guid? organizationId = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("Customer ID cannot be empty.", nameof(id));
         if (tenantId == Guid.Empty) throw new ArgumentException("Tenant ID cannot be empty.", nameof(tenantId));
@@ -60,6 +62,7 @@ public sealed class Customer : ITenantRowVersionedEntity
         ContactPhone = Optional(contactPhone, 50, nameof(contactPhone));
         Email = Optional(email, 254, nameof(email));
         Address = Optional(address, 500, nameof(address));
+        OrganizationId = organizationId;
         CreatedBy = createdBy;
         CreatedAt = createdAt.ToUniversalTime();
         Status = CustomerStatus.Active;
@@ -81,6 +84,14 @@ public sealed class Customer : ITenantRowVersionedEntity
     {
         EnsureActive();
         OwnerUserId = ownerUserId;
+        UpdatedBy = updatedBy;
+        UpdatedAt = updatedAt.ToUniversalTime();
+    }
+
+    public void AssignOrganization(Guid? organizationId, Guid updatedBy, DateTimeOffset updatedAt)
+    {
+        EnsureActive();
+        OrganizationId = organizationId;
         UpdatedBy = updatedBy;
         UpdatedAt = updatedAt.ToUniversalTime();
     }
