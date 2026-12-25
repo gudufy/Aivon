@@ -39,7 +39,7 @@ public sealed class TenantAuditMigrationSqlServerTests
             var startedAt = DateTimeOffset.UtcNow.AddMinutes(-1);
             var completedAt = DateTimeOffset.UtcNow;
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO dbo.CapabilityAudits
                     (Id, TenantId, CapabilityId, ContractVersion, ActorId, CallerType, CallerId,
                      CorrelationId, OperationId, InputType, InputHash, ResultType, ResultStatus,

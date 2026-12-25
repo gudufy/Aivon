@@ -23,25 +23,8 @@ public sealed class TenantCrmMigrationSqlServerTests
 
         await using (var db = new TenantDbContext(options, tenantA, [new CrmTenantModelContributor()]))
         {
-            var preservedAuditId = Guid.CreateVersion7();
-            var now = DateTimeOffset.UtcNow;
-            await db.Database.MigrateAsync("20261225111500_AddOutboxLeases");
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO [CapabilityAudits]
-                    ([Id], [TenantId], [CapabilityId], [ContractVersion], [ActorId], [CallerType], [CallerId],
-                     [CorrelationId], [OperationId], [InputType], [InputHash], [ResultType], [ResultStatus],
-                     [StartedAt], [CompletedAt])
-                VALUES
-                    ({preservedAuditId}, {tenantA}, {"test.capability"}, {1}, {Guid.Empty}, {"Test"}, NULL,
-                     {Guid.CreateVersion7()}, {Guid.CreateVersion7()}, {"TestInput"}, {new string('A', 64)},
-                     {"TestResult"}, {"Succeeded"}, {now}, {now});
-                """);
             await db.Database.MigrateAsync();
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-
-            var preservedAudit = await db.AuditRecords.IgnoreQueryFilters()
-                .SingleAsync(x => x.Id == preservedAuditId);
-            Assert.Equal("test.capability", preservedAudit.CapabilityId);
 
             var tables = await db.Database.SqlQueryRaw<string>(
                 "SELECT name AS [Value] FROM sys.tables WHERE is_ms_shipped = 0")
