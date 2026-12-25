@@ -26,8 +26,8 @@ public sealed class StorageMigrationRecordModelTests
         Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.ErrorMessage)));
         Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.Operator)));
 
-        var runningLease = Assert.Single(entity.GetIndexes().Where(x =>
-            x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(StorageMigrationRecord.StorageGroupId)])));
+        var runningLease = Assert.Single(entity.GetIndexes(), x =>
+            x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(StorageMigrationRecord.StorageGroupId)]));
         Assert.Equal("[Status] = 1", runningLease.GetFilter());
         Assert.Equal(DeleteBehavior.Restrict, Assert.Single(entity.GetForeignKeys()).DeleteBehavior);
     }
