@@ -1,1 +1,0 @@
-Generate the ControlDbContext migration from the current EF Core model using the repository's .NET 11 CI environment.
