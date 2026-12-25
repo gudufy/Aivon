@@ -60,6 +60,8 @@ public sealed record FormValidationRule(
     string? Value,
     string Message);
 
+public sealed record FormFieldOption(string Value, string Label);
+
 public sealed record FormFieldDefinition(
     string Name,
     string Label,
@@ -73,7 +75,8 @@ public sealed record FormFieldDefinition(
     int? MaxLength = null,
     string? Placeholder = null,
     string? DataSource = null,
-    IReadOnlyList<FormValidationRule>? ValidationRules = null);
+    IReadOnlyList<FormValidationRule>? ValidationRules = null,
+    IReadOnlyList<FormFieldOption>? Options = null);
 
 public sealed record FormActionDefinition(
     string Id,
