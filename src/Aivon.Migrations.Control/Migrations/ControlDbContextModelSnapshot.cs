@@ -16,7 +16,7 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225103600_AddTenantRoleAuthorization";
+    public override string LastMigrationId => "20261225103927_AddTenantRoleIntegrityConstraints";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -215,7 +215,16 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TenantId", "UserId", "Status");
 
-                b.ToTable("TenantMemberRoles");
+                b.HasIndex("TenantId", "UserId", "RoleId", "ScopeType", "ScopeId")
+                    .IsUnique()
+                    .HasFilter("[Status] = 1");
+
+                b.ToTable("TenantMemberRoles", t =>
+                    {
+                        t.HasCheckConstraint("CK_TenantMemberRoles_Scope", "([ScopeType] = N'Tenant' AND [ScopeId] IS NULL) OR ([ScopeType] = N'Organization' AND [ScopeId] IS NOT NULL)");
+
+                        t.HasCheckConstraint("CK_TenantMemberRoles_ValidRange", "[ValidFrom] IS NULL OR [ValidTo] IS NULL OR [ValidTo] > [ValidFrom]");
+                    });
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantMembershipRecord", b =>
@@ -467,6 +476,15 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Tenant");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantRoleRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.TenantRecord", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantStorageRecord", b =>
