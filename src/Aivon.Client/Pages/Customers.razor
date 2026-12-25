@@ -820,7 +820,7 @@
                 {
                     var latestDraft = await Api.ExecuteCapabilityAsync<FormInstanceDetailDto>(
                         "form.instance.get", new { formInstanceId = _activeDraft.Id });
-                    if (latestDraft?.Status == 7 && latestDraft.BusinessObjectId is not null)
+                    if (latestDraft?.Status == (int)FormInstanceStatusDto.Submitted && latestDraft.BusinessObjectId is not null)
                     {
                         _activeDraft = null;
                         _showEditor = false;
