@@ -6,6 +6,8 @@ using Aivon.Crm.Infrastructure;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Aivon.Tests.Events;
@@ -53,6 +55,7 @@ public sealed class OutboxDispatcherSqlServerTests
         var firstPublisher = new RecordingOutboxPublisher(retryId);
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<ILogger<TenantOutboxDispatcher>>(NullLogger<TenantOutboxDispatcher>.Instance);
         services.AddScoped<ITenantDbContextFactory>(_ => new TestTenantDbContextFactory(options));
         services.AddSingleton<IOutboxEventPublisher>(firstPublisher);
         services.AddAivonOutboxDispatching();
@@ -84,6 +87,7 @@ public sealed class OutboxDispatcherSqlServerTests
         var retryPublisher = new RecordingOutboxPublisher();
         var retryServices = new ServiceCollection();
         retryServices.AddLogging();
+        retryServices.AddSingleton<ILogger<TenantOutboxDispatcher>>(NullLogger<TenantOutboxDispatcher>.Instance);
         retryServices.AddScoped<ITenantDbContextFactory>(_ => new TestTenantDbContextFactory(options));
         retryServices.AddSingleton<IOutboxEventPublisher>(retryPublisher);
         retryServices.AddAivonOutboxDispatching();
