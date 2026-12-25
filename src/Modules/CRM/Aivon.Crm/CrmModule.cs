@@ -1,4 +1,5 @@
 using Aivon.ControlPlane.Persistence;
+using Aivon.Crm.Application.Customers;
 using Aivon.Crm.Infrastructure;
 using Aivon.Crm.Metadata;
 using Aivon.Metadata;
@@ -14,6 +15,7 @@ public sealed class CrmModule : IAivonModule
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddScoped<ITenantModelContributor, CrmTenantModelContributor>();
+        services.AddScoped<ICustomerOwnerAssignmentService, CustomerOwnerAssignmentService>();
         services.AddEntityMetadata(CustomerMetadata.Create());
     }
 
