@@ -1,3 +1,4 @@
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.ControlPlane.Authorization;
@@ -20,6 +21,7 @@ public sealed class CrmModule : IAivonModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ITenantModelContributor, CrmTenantModelContributor>();
         services.AddScoped<ICustomerOwnerAssignmentService, CustomerOwnerAssignmentService>();
+        services.AddScoped<IResourceDataScopePolicy<Customer>, CustomerDataScopePolicy>();
         services.AddEntityMetadata(CustomerMetadata.Create());
         services.AddPermissionDefinition("crm.customer.view", "查看客户", "company.crm");
         services.AddPermissionDefinition("crm.customer.create", "创建客户", "company.crm");
