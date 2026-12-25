@@ -71,8 +71,10 @@
                     <div class="form-field">
                         <label>客户类型</label>
                         <InputSelect class="form-input" @bind-Value="_model.Type">
-                            <option value="1">企业客户</option>
-                            <option value="2">个人客户</option>
+                            @foreach (var option in FieldOptions("Type"))
+                            {
+                                <option value="@option.Value">@option.Label</option>
+                            }
                         </InputSelect>
                     </div>
                 }
@@ -460,6 +462,9 @@
     private string FieldLabel(string name, string fallback) =>
         ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.Label
         ?? fallback;
+
+    private IReadOnlyList<FormFieldOptionDto> FieldOptions(string name) =>
+        ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.Options ?? [];
 
     private async Task LoadDataAsync(LoadDataArgs args)
     {
