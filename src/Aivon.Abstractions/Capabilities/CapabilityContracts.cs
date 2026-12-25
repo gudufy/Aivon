@@ -139,6 +139,7 @@ public interface ICapabilityTransactionBehavior
 public interface ICapabilityTransactionScope : IAsyncDisposable
 {
     bool IsReplay { get; }
+    Guid? ReplayOperationId { get; }
     object? GetReplayResult(Type resultType);
     Task CommitAsync(object? result, CancellationToken cancellationToken);
 }

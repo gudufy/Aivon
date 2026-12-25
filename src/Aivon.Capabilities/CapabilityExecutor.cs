@@ -25,8 +25,8 @@ internal sealed class CapabilityExecutor(
             throw new InvalidOperationException($"The input/output contract for '{capabilityId}' does not match.");
 
         var operationId = Guid.CreateVersion7();
-        var output = await ExecuteCoreAsync(registration, input!, context, operationId, cancellationToken);
-        return output is null ? default! : (TOutput)output;
+        var execution = await ExecuteCoreAsync(registration, input!, context, operationId, cancellationToken);
+        return execution.Output is null ? default! : (TOutput)execution.Output;
     }
 
     public async ValueTask<CapabilityResult> ExecuteAsync(
@@ -52,14 +52,14 @@ internal sealed class CapabilityExecutor(
                 return Rejected(operationId, context, "INVALID_ARGUMENT", "Capability input cannot be null.");
 
             var executionContext = context with { IdempotencyKey = invocation.IdempotencyKey };
-            var output = await ExecuteCoreAsync(registration, input, executionContext, operationId, cancellationToken);
-            var data = output is null
+            var execution = await ExecuteCoreAsync(registration, input, executionContext, operationId, cancellationToken);
+            var data = execution.Output is null
                 ? (JsonElement?)null
-                : JsonSerializer.SerializeToElement(output, registration.OutputType, JsonOptions);
+                : JsonSerializer.SerializeToElement(execution.Output, registration.OutputType, JsonOptions);
 
             return new CapabilityResult(
                 CapabilityResultStatus.Succeeded,
-                operationId,
+                execution.OperationId,
                 null,
                 data,
                 [],
@@ -108,7 +108,7 @@ internal sealed class CapabilityExecutor(
         }
     }
 
-    private async ValueTask<object?> ExecuteCoreAsync(
+    private async ValueTask<CapabilityExecutionOutput> ExecuteCoreAsync(
         CapabilityRegistration registration,
         object input,
         CapabilityExecutionContext context,
@@ -152,14 +152,19 @@ internal sealed class CapabilityExecutor(
             await using var transaction = await transactionBehavior.BeginAsync(
                 descriptor, input, context, operationId, timeout.Token);
             if (transaction.IsReplay)
-                return transaction.GetReplayResult(registration.OutputType);
+                return new CapabilityExecutionOutput(
+                    transaction.GetReplayResult(registration.OutputType),
+                    transaction.ReplayOperationId ?? operationId);
             var output = await registration.Invoke(services, input, context, timeout.Token);
             await transaction.CommitAsync(output, timeout.Token);
-            return output;
+            return new CapabilityExecutionOutput(output, operationId);
         }
 
-        return await registration.Invoke(services, input, context, timeout.Token);
+        var queryOutput = await registration.Invoke(services, input, context, timeout.Token);
+        return new CapabilityExecutionOutput(queryOutput, operationId);
     }
+
+    private sealed record CapabilityExecutionOutput(object? Output, Guid OperationId);
 
     private static CapabilityExposure ToExposure(CapabilityCallerType caller) => caller switch
     {

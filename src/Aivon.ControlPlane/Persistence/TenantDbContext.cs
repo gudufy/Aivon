@@ -36,6 +36,7 @@ public sealed class TenantDbContext(
 
     public DbSet<CapabilityAuditRecord> CapabilityAudits => Set<CapabilityAuditRecord>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<CapabilityIdempotencyRecord> CapabilityIdempotencyRecords => Set<CapabilityIdempotencyRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -61,6 +62,18 @@ public sealed class TenantDbContext(
             e.Property(x => x.PayloadJson).IsRequired();
             e.Property(x => x.LastError).HasMaxLength(2000);
             e.HasIndex(x => new { x.TenantId, x.ProcessedAt, x.OccurredAt });
+        });
+        modelBuilder.Entity<CapabilityIdempotencyRecord>(e =>
+        {
+            e.ToTable("CapabilityIdempotencyRecords"); e.HasKey(x => x.Id);
+            e.Property(x => x.CapabilityId).HasMaxLength(160).IsRequired();
+            e.Property(x => x.IdempotencyKey).HasMaxLength(200).UseCollation("Latin1_General_100_BIN2").IsRequired();
+            e.Property(x => x.InputHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Status).HasConversion<int>().IsRequired();
+            e.Property(x => x.ResultJson).IsRequired();
+            e.Property(x => x.ResultType).HasMaxLength(300).IsRequired();
+            e.HasIndex(x => new { x.TenantId, x.CapabilityId, x.IdempotencyKey }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Status, x.StartedAt });
         });
         foreach (var contributor in _modelContributors)
             contributor.Configure(modelBuilder);

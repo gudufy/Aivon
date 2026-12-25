@@ -29,3 +29,24 @@ public sealed class OutboxMessage : ITenantIdentifiedEntity
     public int Attempts { get; set; }
     public string? LastError { get; set; }
 }
+
+public enum CapabilityIdempotencyStatus
+{
+    Running = 1,
+    Completed = 2
+}
+
+public sealed class CapabilityIdempotencyRecord : Aivon.ControlPlane.Persistence.ITenantIdentifiedEntity
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public required string CapabilityId { get; set; }
+    public required string IdempotencyKey { get; set; }
+    public required string InputHash { get; set; }
+    public CapabilityIdempotencyStatus Status { get; set; } = CapabilityIdempotencyStatus.Running;
+    public required string ResultJson { get; set; }
+    public required string ResultType { get; set; }
+    public Guid OperationId { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+}
