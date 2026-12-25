@@ -182,7 +182,9 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         var dataChanges = await ReadCustomerDataChangesAsync(options, tenantA);
         Assert.Equal(9, dataChanges.Count);
         var customerUpdate = dataChanges.Single(x =>
-            x.EntityType == typeof(Customer).FullName && x.Operation == "Updated");
+            x.EntityType == typeof(Customer).FullName &&
+            x.Operation == "Updated" &&
+            x.ChangedFieldsJson.Contains("\"Field\":\"Name\"", StringComparison.Ordinal));
         Assert.Contains("\"Name\"", customerUpdate.ChangedFieldsJson);
         Assert.Contains("\"Email\"", customerUpdate.ChangedFieldsJson);
         Assert.DoesNotContain("created@example.test", customerUpdate.ChangedFieldsJson);
