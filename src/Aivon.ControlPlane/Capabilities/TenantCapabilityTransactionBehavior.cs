@@ -44,7 +44,7 @@ public sealed class TenantCapabilityTransactionBehavior(
                 var existing = await FindIdempotencyRecordAsync(
                     db, context.TenantId, capability.Id, idempotencyKey, cancellationToken);
                 if (existing is not null)
-                    return CreateReplayOrThrow(db, existing, inputHash);
+                    return CreateReplayOrThrow(existing, inputHash);
 
                 idempotencyRecord = new CapabilityIdempotencyRecord
                 {
@@ -79,7 +79,7 @@ public sealed class TenantCapabilityTransactionBehavior(
                     var existing = await FindIdempotencyRecordAsync(
                         db, context.TenantId, capability.Id, idempotencyKey!, CancellationToken.None);
                     if (existing is not null)
-                        return CreateReplayOrThrow(db, existing, inputHash!);
+                        return CreateReplayOrThrow(existing, inputHash!);
                     throw;
                 }
             }
@@ -90,7 +90,7 @@ public sealed class TenantCapabilityTransactionBehavior(
         }
         catch
         {
-            await db.DisposeAsync();
+            // The scoped tenant factory owns this context and disposes it with the DI scope.
             throw;
         }
     }
@@ -106,7 +106,6 @@ public sealed class TenantCapabilityTransactionBehavior(
             cancellationToken);
 
     private static ICapabilityTransactionScope CreateReplayOrThrow(
-        TenantDbContext db,
         CapabilityIdempotencyRecord record,
         string inputHash)
     {
@@ -116,14 +115,14 @@ public sealed class TenantCapabilityTransactionBehavior(
         if (record.Status != CapabilityIdempotencyStatus.Completed || record.CompletedAt is null)
             throw new CapabilityIdempotencyConflictException(
                 "A request with this idempotency key is already in progress.");
-        return new ReplayScope(db, record.ResultJson, record.OperationId);
+        return new ReplayScope(record.ResultJson, record.OperationId);
     }
 
     private static string ComputeInputHash(object input) =>
         Convert.ToHexString(SHA256.HashData(
             JsonSerializer.SerializeToUtf8Bytes(input, input.GetType(), JsonOptions)));
 
-    private sealed class ReplayScope(TenantDbContext db, string resultJson, Guid operationId) : ICapabilityTransactionScope
+    private sealed class ReplayScope(string resultJson, Guid operationId) : ICapabilityTransactionScope
     {
         public bool IsReplay => true;
         public Guid? ReplayOperationId => operationId;
@@ -134,7 +133,7 @@ public sealed class TenantCapabilityTransactionBehavior(
         public Task CommitAsync(object? result, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("An idempotency replay cannot be committed again.");
 
-        public ValueTask DisposeAsync() => db.DisposeAsync();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class TenantCapabilityTransactionScope(
@@ -236,14 +235,8 @@ public sealed class TenantCapabilityTransactionBehavior(
             }
             finally
             {
-                try
-                {
-                    await transaction.DisposeAsync();
-                }
-                finally
-                {
-                    await db.DisposeAsync();
-                }
+                await transaction.DisposeAsync();
+                // TenantDbContextFactory owns the context for the DI scope.
             }
         }
     }
