@@ -59,3 +59,38 @@ public sealed record CustomerDetail(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     IReadOnlyList<CustomerContactDetail> Contacts);
+
+/// <summary>Tenant and actor identifiers are deliberately omitted; the executor supplies trusted context.</summary>
+public sealed record CreateCustomerInput(
+    [property: System.ComponentModel.DataAnnotations.Required]
+    [property: System.ComponentModel.DataAnnotations.StringLength(200)]
+    string Name,
+    [property: System.ComponentModel.DataAnnotations.StringLength(100)]
+    string? ShortName,
+    CustomerType Type,
+    [property: System.ComponentModel.DataAnnotations.Phone]
+    [property: System.ComponentModel.DataAnnotations.StringLength(50)]
+    string? ContactPhone,
+    [property: System.ComponentModel.DataAnnotations.EmailAddress]
+    [property: System.ComponentModel.DataAnnotations.StringLength(254)]
+    string? Email,
+    [property: System.ComponentModel.DataAnnotations.StringLength(500)]
+    string? Address);
+
+public sealed record UpdateCustomerInput(
+    Guid CustomerId,
+    [property: System.ComponentModel.DataAnnotations.Required]
+    [property: System.ComponentModel.DataAnnotations.StringLength(200)]
+    string Name,
+    [property: System.ComponentModel.DataAnnotations.StringLength(100)]
+    string? ShortName,
+    [property: System.ComponentModel.DataAnnotations.Phone]
+    [property: System.ComponentModel.DataAnnotations.StringLength(50)]
+    string? ContactPhone,
+    [property: System.ComponentModel.DataAnnotations.EmailAddress]
+    [property: System.ComponentModel.DataAnnotations.StringLength(254)]
+    string? Email,
+    [property: System.ComponentModel.DataAnnotations.StringLength(500)]
+    string? Address);
+
+public sealed record DisableCustomerInput(Guid CustomerId);

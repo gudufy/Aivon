@@ -20,6 +20,42 @@ public sealed class CrmModule : IAivonModule
         services.AddEntityMetadata(CustomerMetadata.Create());
 
         services.AddAivonCapabilities();
+        services.AddCapability<CreateCustomerInput, CustomerDetail, CreateCustomerHandler>(
+            new CapabilityDescriptor(
+                "crm.customer.create",
+                "创建客户",
+                "在当前租户中创建客户基础资料。",
+                RequiredPermission: "crm.customer.create",
+                RiskLevel: CapabilityRiskLevel.Medium)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.API |
+                           CapabilityExposure.MCP | CapabilityExposure.Workflow,
+                RequiresIdempotencyKey = false
+            });
+        services.AddCapability<UpdateCustomerInput, CustomerDetail?, UpdateCustomerHandler>(
+            new CapabilityDescriptor(
+                "crm.customer.update",
+                "修改客户",
+                "修改当前租户内客户基础资料。",
+                RequiredPermission: "crm.customer.update",
+                RiskLevel: CapabilityRiskLevel.Medium)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.API |
+                           CapabilityExposure.MCP | CapabilityExposure.Workflow
+            });
+        services.AddCapability<DisableCustomerInput, bool, DisableCustomerHandler>(
+            new CapabilityDescriptor(
+                "crm.customer.disable",
+                "停用客户",
+                "停用当前租户内的客户。",
+                RequiredPermission: "crm.customer.disable",
+                RiskLevel: CapabilityRiskLevel.High)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
+            });
         services.AddCapability<SearchCustomersInput, CustomerSearchResult, SearchCustomersHandler>(
             new CapabilityDescriptor(
                 "crm.customer.search",
