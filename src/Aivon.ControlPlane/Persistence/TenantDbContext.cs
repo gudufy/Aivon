@@ -43,6 +43,8 @@ public sealed class TenantDbContext(
     public DbSet<AuditDataChangeRecord> AuditDataChanges => Set<AuditDataChangeRecord>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<CapabilityIdempotencyRecord> CapabilityIdempotencyRecords => Set<CapabilityIdempotencyRecord>();
+    public DbSet<CapabilityApprovalRequest> CapabilityApprovalRequests => Set<CapabilityApprovalRequest>();
+    public DbSet<CapabilityApprovalAction> CapabilityApprovalActions => Set<CapabilityApprovalAction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -91,6 +93,26 @@ public sealed class TenantDbContext(
             e.Property(x => x.ResultType).HasMaxLength(300).IsRequired();
             e.HasIndex(x => new { x.TenantId, x.CapabilityId, x.IdempotencyKey }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.Status, x.StartedAt });
+        });
+        modelBuilder.Entity<CapabilityApprovalRequest>(e =>
+        {
+            e.ToTable("CapabilityApprovalRequests"); e.HasKey(x => x.Id);
+            e.Property(x => x.CapabilityId).HasMaxLength(160).IsRequired();
+            e.Property(x => x.ParametersHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.IdempotencyKey).HasMaxLength(200);
+            e.Property(x => x.ApprovalPermission).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Status).HasConversion<int>().IsRequired();
+            e.HasIndex(x => new { x.TenantId, x.OperationId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Status, x.ExpiresAt });
+            e.HasMany(x => x.Actions).WithOne(x => x.Approval)
+                .HasForeignKey(x => x.ApprovalId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<CapabilityApprovalAction>(e =>
+        {
+            e.ToTable("CapabilityApprovalActions"); e.HasKey(x => x.Id);
+            e.Property(x => x.ActionType).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.HasIndex(x => new { x.TenantId, x.ApprovalId, x.OccurredAt });
         });
         foreach (var contributor in _modelContributors)
             contributor.Configure(modelBuilder);

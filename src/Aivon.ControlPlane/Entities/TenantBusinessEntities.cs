@@ -71,3 +71,51 @@ public sealed class AuditDataChangeRecord : ITenantIdentifiedEntity, IAuditExclu
     public required string CallerType { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
 }
+
+public enum CapabilityApprovalStatus
+{
+    Pending = 1,
+    Approved = 2,
+    Rejected = 3,
+    Expired = 4,
+    Cancelled = 5,
+    Executing = 6,
+    Executed = 7
+}
+
+public sealed class CapabilityApprovalRequest : ITenantRowVersionedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public required string CapabilityId { get; set; }
+    public int ContractVersion { get; set; }
+    public Guid InitiatorId { get; set; }
+    public Guid? ApproverId { get; set; }
+    public Guid? AgentRunId { get; set; }
+    public Guid? ConversationId { get; set; }
+    public Guid OperationId { get; set; }
+    public required string ParametersSnapshot { get; set; }
+    public required string ParametersHash { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public required string ApprovalPermission { get; set; }
+    public bool AllowSelfApproval { get; set; }
+    public CapabilityApprovalStatus Status { get; set; } = CapabilityApprovalStatus.Pending;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+    public DateTimeOffset? ExecutedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+    public ICollection<CapabilityApprovalAction> Actions { get; set; } = new List<CapabilityApprovalAction>();
+}
+
+public sealed class CapabilityApprovalAction : ITenantIdentifiedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ApprovalId { get; set; }
+    public required string ActionType { get; set; }
+    public Guid ActorId { get; set; }
+    public string? Comment { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+    public CapabilityApprovalRequest Approval { get; set; } = null!;
+}
