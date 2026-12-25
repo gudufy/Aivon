@@ -16,7 +16,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225105145_AddCapabilityAuditOutbox";
+    public override string LastMigrationId => "20261225105926_AddCapabilityIdempotency";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -100,6 +100,64 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "CapabilityId", "CompletedAt");
 
                 b.ToTable("CapabilityAudits");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityIdempotencyRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("CapabilityId")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("nvarchar(160)");
+
+                b.Property<DateTimeOffset?>("CompletedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("IdempotencyKey")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)")
+                    .UseCollation("Latin1_General_100_BIN2");
+
+                b.Property<string>("InputHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ResultJson")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("ResultType")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<int>("Status")
+                    .HasColumnType("int");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "CapabilityId", "IdempotencyKey")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "Status", "StartedAt");
+
+                b.ToTable("CapabilityIdempotencyRecords");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.OutboxMessage", b =>
