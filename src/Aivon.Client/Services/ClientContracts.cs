@@ -172,3 +172,17 @@ public sealed record FormInstanceListResultDto(
     int TotalCount,
     int PageNumber,
     int PageSize);
+
+
+public enum FormInstanceStatusDto
+{
+    Draft = 1,
+    Editing = 2,
+    Validating = 3,
+    Invalid = 4,
+    ReadyForReview = 5,
+    WaitingForApproval = 6,
+    Submitted = 7,
+    Cancelled = 8,
+    Expired = 9
+}
