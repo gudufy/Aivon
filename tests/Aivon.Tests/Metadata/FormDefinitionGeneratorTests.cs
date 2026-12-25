@@ -35,6 +35,10 @@ public sealed class FormDefinitionGeneratorTests
         var email = Assert.Single(form.Fields, x => x.Name == "Email");
         Assert.Equal(FormFieldType.Email, email.Type);
 
+        var type = Assert.Single(form.Fields, x => x.Name == "Type");
+        Assert.True(type.Required);
+        Assert.Equal(new[] { "企业客户", "个人客户" }, type.Options!.Select(x => x.Label).ToArray());
+
         var owner = Assert.Single(form.Fields, x => x.Name == "OwnerUserId");
         Assert.Equal(FormFieldType.EntitySelect, owner.Type);
         Assert.Equal("identity.user", owner.DataSource);
