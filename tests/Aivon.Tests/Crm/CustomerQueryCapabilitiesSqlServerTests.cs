@@ -57,6 +57,7 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         services.AddAivonCapabilities();
         services.AddSingleton<ICapabilityAuthorizer>(new AllowAllCapabilityAuthorizer());
         services.AddSingleton<IDataScopeResolver>(new AllowTenantDataScopeResolver());
+        services.AddSingleton<IFieldPermissionResolver>(new AllowAllFieldPermissionResolver());
         services.AddSingleton<IResourceAuthorizationService>(new AllowAllResourceAuthorizationService());
         services.AddScoped<ITenantDbContextFactory>(_ => new TestTenantDbContextFactory(options));
         services.AddScoped<ICapabilityTransactionBehavior, TenantCapabilityTransactionBehavior>();
@@ -330,6 +331,21 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
     {
         public Task<bool> IsActiveTenantMemberAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken) =>
             Task.FromResult(tenantId != Guid.Empty && userId != Guid.Empty);
+    }
+
+    private sealed class AllowAllFieldPermissionResolver : IFieldPermissionResolver
+    {
+        public ValueTask<FieldPermissionSet> ResolveAsync(
+            Guid tenantId, Guid userId, Guid? organizationId, string entityId,
+            CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(new FieldPermissionSet(
+                tenantId, userId,
+                new Dictionary<string, FieldPermission>(StringComparer.Ordinal)
+                {
+                    ["ContactPhone"] = new(true, true),
+                    ["Email"] = new(true, true),
+                    ["Address"] = new(true, true)
+                }));
     }
 
     private sealed class AllowTenantDataScopeResolver : IDataScopeResolver
