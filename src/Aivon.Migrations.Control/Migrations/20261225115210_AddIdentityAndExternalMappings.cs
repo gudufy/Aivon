@@ -19,10 +19,6 @@ public partial class _20261225115210_AddIdentityAndExternalMappings : Migration
             name: "IX_TenantMemberships_UserId_IsActive",
             table: "TenantMemberships");
 
-        migrationBuilder.DropColumn(
-            name: "Subject",
-            table: "Users");
-
         migrationBuilder.AlterColumn<bool>(
             name: "IsActive",
             table: "Users",
@@ -321,6 +317,26 @@ public partial class _20261225115210_AddIdentityAndExternalMappings : Migration
                     onDelete: ReferentialAction.Cascade);
             });
 
+        // Move legacy external subjects into an issuer-scoped mapping before
+        // removing the denormalized Subject column from Users.
+        migrationBuilder.Sql("""
+            DECLARE @LegacyProviderId uniqueidentifier = 'a10e4d2a-4f73-4d2a-8a19-8d0e9d62b7f1';
+            INSERT INTO [dbo].[ExternalIdentityProviders]
+                ([Id], [Scheme], [DisplayName], [Authority], [ClientId], [IsEnabled], [CreatedAt])
+            VALUES
+                (@LegacyProviderId, N'legacy-subject', N'Legacy external identity', N'legacy', NULL, 1, SYSUTCDATETIME());
+
+            INSERT INTO [dbo].[ExternalUserMappings]
+                ([Id], [ProviderId], [UserId], [Subject], [CreatedAt])
+            SELECT NEWID(), @LegacyProviderId, [Id], [Subject], SYSUTCDATETIME()
+            FROM [dbo].[Users]
+            WHERE [Subject] IS NOT NULL AND LEN([Subject]) > 0;
+            """);
+
+        migrationBuilder.DropColumn(
+            name: "Subject",
+            table: "Users");
+
         migrationBuilder.CreateIndex(
             name: "EmailIndex",
             table: "Users",
@@ -392,6 +408,39 @@ public partial class _20261225115210_AddIdentityAndExternalMappings : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // Restore the legacy subject column from the compatibility provider before
+        // removing the normalized external identity mapping tables.
+        migrationBuilder.AddColumn<string>(
+            name: "Subject",
+            table: "Users",
+            type: "nvarchar(200)",
+            maxLength: 200,
+            nullable: true);
+
+        migrationBuilder.Sql("""
+            UPDATE [u]
+            SET [Subject] = [m].[Subject]
+            FROM [dbo].[Users] AS [u]
+            INNER JOIN [dbo].[ExternalUserMappings] AS [m] ON [m].[UserId] = [u].[Id]
+            INNER JOIN [dbo].[ExternalIdentityProviders] AS [p] ON [p].[Id] = [m].[ProviderId]
+            WHERE [p].[Scheme] = N'legacy-subject';
+
+            UPDATE [dbo].[Users]
+            SET [Subject] = CONCAT(N'legacy-', CONVERT(nvarchar(36), [Id]))
+            WHERE [Subject] IS NULL;
+            """);
+
+        migrationBuilder.AlterColumn<string>(
+            name: "Subject",
+            table: "Users",
+            type: "nvarchar(200)",
+            maxLength: 200,
+            nullable: false,
+            oldClrType: typeof(string),
+            oldType: "nvarchar(200)",
+            oldMaxLength: 200,
+            oldNullable: true);
+
         migrationBuilder.DropTable(
             name: "ExternalUserMappings");
 
@@ -517,13 +566,6 @@ public partial class _20261225115210_AddIdentityAndExternalMappings : Migration
             oldType: "bit",
             oldDefaultValue: true);
 
-        migrationBuilder.AddColumn<string>(
-            name: "Subject",
-            table: "Users",
-            type: "nvarchar(200)",
-            maxLength: 200,
-            nullable: false,
-            defaultValue: "");
 
         migrationBuilder.CreateIndex(
             name: "IX_Users_Subject",
