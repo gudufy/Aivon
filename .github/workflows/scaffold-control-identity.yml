@@ -28,13 +28,15 @@ jobs:
       - name: Scaffold migration from the authoritative EF model
         env:
           AIVON_CONTROL_DATABASE: Server=localhost;Database=AivonDesignTime;Integrated Security=True;TrustServerCertificate=True
-        run: >
-          dotnet ef migrations add AddIdentityAndExternalMappings
-          --project src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj
-          --startup-project src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj
-          --output-dir Migrations
-          --configuration Release
-          --no-build
+        run: |
+          MIGRATION_NAME="$(grep '^migration=' tools/scaffold-control-identity.request | cut -d= -f2)"
+          test -n "$MIGRATION_NAME"
+          dotnet ef migrations add "$MIGRATION_NAME" \
+            --project src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj \
+            --startup-project src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj \
+            --output-dir Migrations \
+            --configuration Release \
+            --no-build
       - name: Commit generated migration and snapshot
         run: |
           git config user.name "github-actions[bot]"
@@ -44,5 +46,6 @@ jobs:
             echo "No migration changes were generated."
             exit 1
           fi
-          git commit -m "db: scaffold ASP.NET Identity and external identity migration"
+          MIGRATION_NAME="$(grep '^migration=' tools/scaffold-control-identity.request | cut -d= -f2)"
+          git commit -m "db: scaffold $MIGRATION_NAME migration"
           git push origin HEAD:feature/phase-1-foundation
