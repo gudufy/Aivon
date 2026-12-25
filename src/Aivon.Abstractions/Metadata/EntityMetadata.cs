@@ -3,6 +3,8 @@ namespace Aivon.Metadata;
 public enum MetadataFieldKind { String, Integer, Decimal, Boolean, Date, DateTime, Guid, Enum, Reference }
 public enum MetadataDataClassification { Normal = 0, Sensitive = 1, PersonalInformation = 2 }
 
+public sealed record MetadataOption(string Value, string Label);
+
 public sealed record EntityFieldDefinition(
     string Name,
     string DisplayName,
@@ -15,7 +17,8 @@ public sealed record EntityFieldDefinition(
     bool IsSortable = false,
     bool IsReadOnly = false,
     string? ReferenceEntityId = null,
-    MetadataDataClassification DataClassification = MetadataDataClassification.Normal);
+    MetadataDataClassification DataClassification = MetadataDataClassification.Normal,
+    IReadOnlyList<MetadataOption>? Options = null);
 
 public sealed record EntityDefinition(
     string Name,
