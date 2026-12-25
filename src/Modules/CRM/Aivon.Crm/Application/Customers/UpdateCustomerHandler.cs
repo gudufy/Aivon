@@ -1,3 +1,4 @@
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Crm.Domain;
@@ -7,6 +8,7 @@ namespace Aivon.Crm.Application.Customers;
 
 internal sealed class UpdateCustomerHandler(
     ITenantDbContextFactory tenantDbContextFactory,
+    IResourceAuthorizationService resourceAuthorizationService,
     TimeProvider timeProvider) : ICapabilityHandler<UpdateCustomerInput, CustomerDetail?>
 {
     public async ValueTask<CustomerDetail?> HandleAsync(
@@ -25,6 +27,9 @@ internal sealed class UpdateCustomerHandler(
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
             return null;
+        if (!await resourceAuthorizationService.AuthorizeAsync(
+                context, customer, "Customer", "crm.customer.update", cancellationToken))
+            throw new UnauthorizedAccessException("The caller cannot update this customer.");
 
         customer.UpdateBasicInfo(
             input.Name, input.ShortName, input.ContactPhone, input.Email, input.Address,
