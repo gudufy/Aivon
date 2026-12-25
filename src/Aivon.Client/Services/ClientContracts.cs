@@ -74,7 +74,8 @@ public sealed record CustomerDetailDto(
     Guid? OrganizationId,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    IReadOnlyList<CustomerContactDto> Contacts);
+    IReadOnlyList<CustomerContactDto> Contacts,
+    string? RowVersion);
 
 public sealed record CustomerContactDto(
     Guid Id,
