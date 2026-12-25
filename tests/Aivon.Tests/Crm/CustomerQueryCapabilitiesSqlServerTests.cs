@@ -82,11 +82,30 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.True(contact.IsPrimary);
         Assert.Equal("Primary Contact", contact.Name);
 
+        var tag = await executor.ExecuteAsync<CreateCustomerTagInput, CustomerTagDetail>(
+            "crm.customer-tag.create",
+            new CreateCustomerTagInput("VIP", "重要客户"),
+            contextA);
+        var attachedTag = await executor.ExecuteAsync<ChangeCustomerTagInput, bool>(
+            "crm.customer-tag.change",
+            new ChangeCustomerTagInput(created.Id, tag.Id, true),
+            contextA);
+        Assert.True(attachedTag);
+        var mappingCount = await ReadCustomerTagMappingCountAsync(options, tenantA, created.Id);
+        Assert.Equal(1, mappingCount);
+
         var followUpId = await executor.ExecuteAsync<AddCustomerFollowUpInput, Guid>(
             "crm.customer.follow-up.add",
             new AddCustomerFollowUpInput(created.Id, "Call", "Discussed requirements", DateTimeOffset.UtcNow),
             contextA);
         Assert.NotEqual(Guid.Empty, followUpId);
+
+        var removedTag = await executor.ExecuteAsync<ChangeCustomerTagInput, bool>(
+            "crm.customer-tag.change",
+            new ChangeCustomerTagInput(created.Id, tag.Id, false),
+            contextA);
+        Assert.True(removedTag);
+        Assert.Equal(0, await ReadCustomerTagMappingCountAsync(options, tenantA, created.Id));
 
         var updated = await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
             "crm.customer.update",
@@ -120,6 +139,12 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             "crm.customer.get", new GetCustomerInput(customerAId), contextA);
         Assert.NotNull(visibleCustomer);
         Assert.Equal(customerAId, visibleCustomer.Id);
+    }
+
+    private static async Task<int> ReadCustomerTagMappingCountAsync(DbContextOptions<TenantDbContext> options, Guid tenantId, Guid customerId)
+    {
+        await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
+        return await db.Set<CustomerTagMapping>().CountAsync(x => x.CustomerId == customerId);
     }
 
     private static async Task<Customer> ReadCustomerAsync(DbContextOptions<TenantDbContext> options, Guid tenantId, Guid customerId)

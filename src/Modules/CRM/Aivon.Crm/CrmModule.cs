@@ -92,6 +92,28 @@ public sealed class CrmModule : IAivonModule
                 Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.API |
                            CapabilityExposure.MCP | CapabilityExposure.Workflow
             });
+        services.AddCapability<CreateCustomerTagInput, CustomerTagDetail, CreateCustomerTagHandler>(
+            new CapabilityDescriptor(
+                "crm.customer-tag.create",
+                "创建客户标签",
+                "在当前租户创建客户标签。",
+                RequiredPermission: "crm.customer.update",
+                RiskLevel: CapabilityRiskLevel.Low)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
+            });
+        services.AddCapability<ChangeCustomerTagInput, bool, ChangeCustomerTagHandler>(
+            new CapabilityDescriptor(
+                "crm.customer-tag.change",
+                "调整客户标签",
+                "为当前租户客户添加或移除标签。",
+                RequiredPermission: "crm.customer.update",
+                RiskLevel: CapabilityRiskLevel.Low)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
+            });
         services.AddCapability<SearchCustomersInput, CustomerSearchResult, SearchCustomersHandler>(
             new CapabilityDescriptor(
                 "crm.customer.search",

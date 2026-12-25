@@ -122,3 +122,15 @@ public sealed record AddCustomerFollowUpInput(
     string Content,
     DateTimeOffset FollowUpAt,
     DateTimeOffset? NextFollowUpAt = null);
+
+public sealed record CreateCustomerTagInput(
+    [property: System.ComponentModel.DataAnnotations.Required]
+    [property: System.ComponentModel.DataAnnotations.StringLength(50)]
+    string Code,
+    [property: System.ComponentModel.DataAnnotations.Required]
+    [property: System.ComponentModel.DataAnnotations.StringLength(100)]
+    string Name);
+
+public sealed record CustomerTagDetail(Guid Id, string Code, string Name);
+
+public sealed record ChangeCustomerTagInput(Guid CustomerId, Guid TagId, bool Attach);

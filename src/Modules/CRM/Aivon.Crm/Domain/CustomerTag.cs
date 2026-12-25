@@ -14,10 +14,11 @@ public sealed class CustomerTag : ITenantIdentifiedEntity
     Guid ITenantIdentifiedEntity.Id { get => Id; set => Id = value; }
     Guid ITenantOwnedEntity.TenantId { get => TenantId; set => TenantId = value; }
 
-    public CustomerTag(Guid id, string code, string name, DateTimeOffset createdAt)
+    public CustomerTag(Guid id, Guid tenantId, string code, string name, DateTimeOffset createdAt)
     {
         if (id == Guid.Empty) throw new ArgumentException("Tag ID cannot be empty.", nameof(id));
-        Id = id; Code = Required(code, 50, nameof(code)); Name = Required(name, 100, nameof(name)); CreatedAt = createdAt.ToUniversalTime();
+        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant ID cannot be empty.", nameof(tenantId));
+        Id = id; TenantId = tenantId; Code = Required(code, 50, nameof(code)); Name = Required(name, 100, nameof(name)); CreatedAt = createdAt.ToUniversalTime();
     }
 
     private static string Required(string value, int maxLength, string name)
