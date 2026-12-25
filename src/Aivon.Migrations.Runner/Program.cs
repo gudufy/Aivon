@@ -19,7 +19,7 @@ var builder = Host.CreateApplicationBuilder([]);
 builder.Services.AddAivonControlPlane(controlConnection);
 builder.Services.AddAivonTenantDatabaseMigrationExecution();
 
-await using var host = builder.Build();
+using var host = builder.Build();
 await using var scope = host.Services.CreateAsyncScope();
 var controlDb = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
 
