@@ -33,6 +33,10 @@ public sealed class ControlMigrationSqlServerTests
         Assert.Contains("TenantStorageGroups", tables);
         Assert.Contains("TenantStorageBindings", tables);
         Assert.Contains("StorageMigrationRecords", tables);
+        Assert.Contains("PermissionDefinitions", tables);
+        Assert.Contains("TenantRoles", tables);
+        Assert.Contains("RolePermissions", tables);
+        Assert.Contains("TenantMemberRoles", tables);
 
         var runningLeaseIndexCount = await db.Database.SqlQueryRaw<int>(
             """
