@@ -15,6 +15,8 @@ public sealed class TenantRecord
 
 public sealed class UserRecord : IdentityUser<Guid>
 {
+    public UserRecord() => Id = Guid.CreateVersion7();
+
     public required string DisplayName { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
