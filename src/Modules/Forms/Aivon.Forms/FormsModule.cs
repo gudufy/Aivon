@@ -16,6 +16,7 @@ public sealed class FormsModule : IAivonModule
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddDataProtection();
+        services.AddAivonCapabilities();
         services.AddScoped<FormInstanceDataProtector>();
 
         services.AddPermissionDefinition("forms.instance.create", "创建表单草稿", "platform.forms");
