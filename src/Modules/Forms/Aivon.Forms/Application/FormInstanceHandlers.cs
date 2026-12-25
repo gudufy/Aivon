@@ -246,7 +246,7 @@ public sealed class ListFormInstancesHandler(
         CancellationToken cancellationToken)
     {
         var ownerUserId = CreateFormInstanceHandler.RequireUser(context);
-        if (input.PageNumber < 1 || input.PageSize is < 1 or > 100)
+        if (input.PageNumber is < 1 or > 10000 || input.PageSize is < 1 or > 100)
             throw new ValidationException("Invalid form draft page request.");
 
         var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
@@ -304,6 +304,8 @@ public sealed class CompleteFormInstanceHandler(
         CancellationToken cancellationToken)
     {
         var ownerUserId = CreateFormInstanceHandler.RequireUser(context);
+        if (input.BusinessObjectId == Guid.Empty)
+            throw new ValidationException("A valid business object ID is required to complete a form draft.");
         var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var instance = await db.FormInstances.SingleOrDefaultAsync(
             x => x.Id == input.FormInstanceId, cancellationToken);
