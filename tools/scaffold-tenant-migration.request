@@ -1,2 +1,3 @@
 migration=AddCustomerOrganizationId
 source=CrmTenantModelContributor
+retry=customer-organization-model-compiles
