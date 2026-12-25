@@ -16,7 +16,7 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225115950_AddTenantOrganizations";
+    public override string LastMigrationId => "20261225120322_AddSecuritySessions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -98,6 +98,51 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("ExternalUserMappings");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.LoginAttemptRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("FailureCode")
+                    .HasMaxLength(80)
+                    .HasColumnType("nvarchar(80)");
+
+                b.Property<string>("IpAddress")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<DateTimeOffset>("OccurredAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetimeoffset")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<bool>("Succeeded")
+                    .HasColumnType("bit");
+
+                b.Property<string>("UserAgent")
+                    .HasMaxLength(512)
+                    .HasColumnType("nvarchar(512)");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("UserName")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("nvarchar(256)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId");
+
+                b.HasIndex("IpAddress", "OccurredAt");
+
+                b.HasIndex("UserName", "OccurredAt");
+
+                b.ToTable("LoginAttempts");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.OrganizationMemberRecord", b =>
@@ -286,6 +331,111 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PermissionId");
 
                 b.ToTable("RolePermissions");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.SecurityAuditRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("DetailsJson")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("EventType")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("IpAddress")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<DateTimeOffset>("OccurredAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetimeoffset")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ResourceId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ResourceType")
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<Guid?>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("UserAgent")
+                    .HasMaxLength(512)
+                    .HasColumnType("nvarchar(512)");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "OccurredAt");
+
+                b.HasIndex("UserId", "OccurredAt");
+
+                b.ToTable("SecurityAuditRecords");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.SessionRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetimeoffset")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("IpAddress")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<DateTimeOffset>("LastSeenAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetimeoffset")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<DateTimeOffset?>("RevokedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<string>("SecurityStamp")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.Property<Guid?>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("UserAgent")
+                    .HasMaxLength(512)
+                    .HasColumnType("nvarchar(512)");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "UserId");
+
+                b.HasIndex("UserId", "RevokedAt", "ExpiresAt");
+
+                b.ToTable("SessionRecords");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.StorageMigrationRecord", b =>
@@ -823,6 +973,14 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("User");
             });
 
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.LoginAttemptRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.UserRecord", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
         modelBuilder.Entity("Aivon.ControlPlane.Entities.OrganizationMemberRecord", b =>
             {
                 b.HasOne("Aivon.ControlPlane.Entities.OrganizationRecord", "Organization")
@@ -897,6 +1055,17 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Permission");
 
                 b.Navigation("Role");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.SessionRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.UserRecord", "User")
+                    .WithMany("Sessions")
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.StorageMigrationRecord", b =>
@@ -1076,6 +1245,8 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ExternalMappings");
 
                 b.Navigation("Memberships");
+
+                b.Navigation("Sessions");
             });
 #pragma warning restore 612, 618
     }
