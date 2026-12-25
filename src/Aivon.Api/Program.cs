@@ -5,6 +5,7 @@ using Aivon.Capabilities;
 using Aivon.ControlPlane;
 using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
+using Aivon.Crm;
 using Aivon.Runtime;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -16,7 +17,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddAivon(_ => { });
+builder.Services.AddAivon(modules => modules.AddModule<CrmModule>());
 builder.Services.AddAivonCapabilities();
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
