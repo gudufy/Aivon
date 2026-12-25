@@ -1,13 +1,18 @@
 using Aivon.ControlPlane.Entities;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Aivon.ControlPlane.Persistence;
 
-public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options) : DbContext(options)
+public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
+    : IdentityDbContext<UserRecord, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<TenantRecord> Tenants => Set<TenantRecord>();
     public DbSet<UserRecord> Users => Set<UserRecord>();
     public DbSet<TenantMembershipRecord> TenantMemberships => Set<TenantMembershipRecord>();
+    public DbSet<ExternalIdentityProviderRecord> ExternalIdentityProviders => Set<ExternalIdentityProviderRecord>();
+    public DbSet<ExternalUserMappingRecord> ExternalUserMappings => Set<ExternalUserMappingRecord>();
     public DbSet<TenantStorageGroupRecord> TenantStorageGroups => Set<TenantStorageGroupRecord>();
     public DbSet<TenantStorageRecord> TenantStorageBindings => Set<TenantStorageRecord>();
     public DbSet<StorageMigrationRecord> StorageMigrationRecords => Set<StorageMigrationRecord>();
@@ -30,17 +35,44 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
         });
         modelBuilder.Entity<UserRecord>(e =>
         {
-            e.ToTable("Users"); e.HasKey(x => x.Id);
-            e.Property(x => x.Subject).HasMaxLength(200).IsRequired();
-            e.HasIndex(x => x.Subject).IsUnique();
+            e.ToTable("Users");
             e.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.IsActive).HasDefaultValue(true);
+            e.HasIndex(x => x.IsActive);
         });
+        modelBuilder.Entity<IdentityRole<Guid>>().ToTable("Roles");
+        modelBuilder.Entity<IdentityUserClaim<Guid>>().ToTable("UserClaims");
+        modelBuilder.Entity<IdentityUserRole<Guid>>().ToTable("UserRoles");
+        modelBuilder.Entity<IdentityUserLogin<Guid>>().ToTable("UserLogins");
+        modelBuilder.Entity<IdentityUserToken<Guid>>().ToTable("UserTokens");
+        modelBuilder.Entity<IdentityRoleClaim<Guid>>().ToTable("RoleClaims");
         modelBuilder.Entity<TenantMembershipRecord>(e =>
         {
             e.ToTable("TenantMemberships"); e.HasKey(x => new { x.TenantId, x.UserId });
+            e.Property(x => x.Status).HasConversion<int>().HasDefaultValue(TenantMembershipStatus.Active);
             e.HasOne(x => x.Tenant).WithMany(x => x.Memberships).HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.User).WithMany(x => x.Memberships).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasIndex(x => new { x.UserId, x.IsActive });
+            e.HasIndex(x => new { x.UserId, x.IsActive, x.Status });
+        });
+        modelBuilder.Entity<ExternalIdentityProviderRecord>(e =>
+        {
+            e.ToTable("ExternalIdentityProviders"); e.HasKey(x => x.Id);
+            e.Property(x => x.Scheme).HasMaxLength(100).IsRequired();
+            e.Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Authority).HasMaxLength(500);
+            e.Property(x => x.ClientId).HasMaxLength(300);
+            e.HasIndex(x => x.Scheme).IsUnique();
+        });
+        modelBuilder.Entity<ExternalUserMappingRecord>(e =>
+        {
+            e.ToTable("ExternalUserMappings"); e.HasKey(x => x.Id);
+            e.Property(x => x.Subject).HasMaxLength(300).IsRequired();
+            e.HasIndex(x => new { x.ProviderId, x.Subject }).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.ProviderId }).IsUnique();
+            e.HasOne(x => x.Provider).WithMany(x => x.UserMappings)
+                .HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.User).WithMany(x => x.ExternalMappings)
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<TenantStorageGroupRecord>(e =>
         {
