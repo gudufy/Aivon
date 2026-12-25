@@ -176,6 +176,8 @@ if (controlPlaneConfigured)
 }
 
 var app = builder.Build();
+app.UseBlazorFrameworkFiles();
+app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -200,6 +202,7 @@ if (controlPlaneConfigured)
     app.MapAivonBffEndpoints();
 }
 
+app.MapFallbackToFile("index.html");
 app.Run();
 
 public partial class Program { }
