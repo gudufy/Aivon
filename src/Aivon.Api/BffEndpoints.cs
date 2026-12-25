@@ -155,6 +155,148 @@ internal static class BffEndpoints
             return Results.NoContent();
         });
 
+        group.MapGet("/organizations/tree", async (
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            ICapabilityAuthorizer authorizer,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var context = await CreateAuthorizedManagementContextAsync(
+                httpContext, tenantResolver, authorizer, "system.organization.manage", cancellationToken);
+            if (context is null)
+                return Results.Forbid();
+
+            var organizations = await db.Organizations.AsNoTracking()
+                .Where(x => x.TenantId == context.TenantId)
+                .OrderBy(x => x.Sort)
+                .ThenBy(x => x.Name)
+                .Select(x => new
+                {
+                    id = x.Id,
+                    parentId = x.ParentId,
+                    code = x.Code,
+                    name = x.Name,
+                    sort = x.Sort,
+                    status = x.Status,
+                    memberCount = db.OrganizationMembers.Count(member =>
+                        member.TenantId == x.TenantId &&
+                        member.OrganizationId == x.Id && member.Status == 1)
+                })
+                .ToListAsync(cancellationToken);
+            return Results.Ok(organizations);
+        });
+
+        group.MapPost("/organizations", async (
+            CreateOrganizationRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            ICapabilityAuthorizer authorizer,
+            ITenantOrganizationService organizations,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var context = await CreateAuthorizedManagementContextAsync(
+                httpContext, tenantResolver, authorizer, "system.organization.manage", cancellationToken);
+            if (context is null)
+                return Results.Forbid();
+
+            var id = await organizations.CreateAsync(
+                context.TenantId, request.Code, request.Name, request.ParentId, request.Sort, cancellationToken);
+            return Results.Created($"/api/bff/organizations/{id}", new { id });
+        });
+
+        group.MapPost("/organizations/{organizationId:guid}/move", async (
+            Guid organizationId,
+            MoveOrganizationRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            ICapabilityAuthorizer authorizer,
+            ITenantOrganizationService organizations,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var context = await CreateAuthorizedManagementContextAsync(
+                httpContext, tenantResolver, authorizer, "system.organization.manage", cancellationToken);
+            if (context is null)
+                return Results.Forbid();
+
+            await organizations.MoveAsync(
+                context.TenantId, organizationId, request.NewParentId, cancellationToken);
+            return Results.NoContent();
+        });
+
+        group.MapPost("/organizations/{organizationId:guid}/members", async (
+            Guid organizationId,
+            AddOrganizationMemberRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            ICapabilityAuthorizer authorizer,
+            ITenantOrganizationService organizations,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var context = await CreateAuthorizedManagementContextAsync(
+                httpContext, tenantResolver, authorizer, "system.organization.manage", cancellationToken);
+            if (context is null)
+                return Results.Forbid();
+
+            var id = await organizations.AddMemberAsync(
+                context.TenantId, organizationId, request.UserId,
+                request.Position, request.IsPrimary, cancellationToken);
+            return Results.Ok(new { id });
+        });
+
+        group.MapPost("/organizations/{organizationId:guid}/members/{userId:guid}/remove", async (
+            Guid organizationId,
+            Guid userId,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            ICapabilityAuthorizer authorizer,
+            ITenantOrganizationService organizations,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var context = await CreateAuthorizedManagementContextAsync(
+                httpContext, tenantResolver, authorizer, "system.organization.manage", cancellationToken);
+            if (context is null)
+                return Results.Forbid();
+
+            var removed = await organizations.RemoveMemberAsync(
+                context.TenantId, organizationId, userId, cancellationToken);
+            return removed ? Results.NoContent() : Results.NotFound();
+        });
+
+        group.MapPost("/organizations/{organizationId:guid}/members/{userId:guid}/primary", async (
+            Guid organizationId,
+            Guid userId,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            ICapabilityAuthorizer authorizer,
+            ITenantOrganizationService organizations,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var context = await CreateAuthorizedManagementContextAsync(
+                httpContext, tenantResolver, authorizer, "system.organization.manage", cancellationToken);
+            if (context is null)
+                return Results.Forbid();
+
+            var updated = await organizations.SetPrimaryAsync(
+                context.TenantId, organizationId, userId, cancellationToken);
+            return updated ? Results.NoContent() : Results.NotFound();
+        });
+
         group.MapGet("/tenant-members", async (
             HttpContext httpContext,
             ITenantResolver tenantResolver,
@@ -384,6 +526,43 @@ internal static class BffEndpoints
 
         return endpoints;
     }
+
+    private static async Task<CapabilityExecutionContext?> CreateAuthorizedManagementContextAsync(
+        HttpContext httpContext,
+        ITenantResolver tenantResolver,
+        ICapabilityAuthorizer authorizer,
+        string permissionCode,
+        CancellationToken cancellationToken)
+    {
+        var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+        if (resolution is null)
+            return null;
+        var context = new CapabilityExecutionContext(
+            resolution.Tenant.TenantId,
+            CreateActor(httpContext.User),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7())
+        {
+            OrganizationId = GetOrganizationId(httpContext.User)
+        };
+        var descriptor = new CapabilityDescriptor(
+            "system.organization.manage",
+            "Manage organizations",
+            "Manage tenant organization hierarchy and memberships.",
+            RequiredPermission: permissionCode)
+        {
+            Kind = CapabilityKind.Command,
+            IsEnabled = true,
+            Exposure = CapabilityExposure.UI
+        };
+        return await authorizer.AuthorizeAsync(descriptor, context, cancellationToken)
+            ? context
+            : null;
+    }
+
+    private sealed record CreateOrganizationRequest(string Code, string Name, Guid? ParentId, int Sort = 0);
+    private sealed record MoveOrganizationRequest(Guid? NewParentId);
+    private sealed record AddOrganizationMemberRequest(Guid UserId, string? Position, bool IsPrimary = false);
 
     private static async Task<SessionRecord?> dbSessionLookup(
         HttpContext httpContext, Guid sessionId, Guid userId)
