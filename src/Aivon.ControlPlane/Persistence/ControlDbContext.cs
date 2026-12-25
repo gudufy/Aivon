@@ -9,7 +9,6 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
     : IdentityDbContext<UserRecord, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<TenantRecord> Tenants => Set<TenantRecord>();
-    public DbSet<UserRecord> Users => Set<UserRecord>();
     public DbSet<TenantMembershipRecord> TenantMemberships => Set<TenantMembershipRecord>();
     public DbSet<ExternalIdentityProviderRecord> ExternalIdentityProviders => Set<ExternalIdentityProviderRecord>();
     public DbSet<ExternalUserMappingRecord> ExternalUserMappings => Set<ExternalUserMappingRecord>();
