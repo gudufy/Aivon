@@ -61,6 +61,18 @@ public sealed class FormsModule : IAivonModule
                 Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.Workflow
             });
 
+        services.AddCapability<ListFormInstancesInput, FormInstanceListResult, ListFormInstancesHandler>(
+            new CapabilityDescriptor(
+                "form.instance.list",
+                "查询表单草稿",
+                "分页查询当前用户拥有的未提交租户表单草稿。",
+                RequiredPermission: "forms.instance.view",
+                RiskLevel: CapabilityRiskLevel.Low)
+            {
+                Kind = CapabilityKind.Query,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.Workflow
+            });
+
         services.AddCapability<CancelFormInstanceInput, bool, CancelFormInstanceHandler>(
             new CapabilityDescriptor(
                 "form.instance.cancel",
