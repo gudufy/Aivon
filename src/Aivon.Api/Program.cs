@@ -57,6 +57,9 @@ builder.Services.AddDataProtection()
 
 var controlDatabase = builder.Configuration.GetConnectionString("ControlDatabase");
 var controlPlaneConfigured = !string.IsNullOrWhiteSpace(controlDatabase);
+if (!controlPlaneConfigured)
+    throw new InvalidOperationException(
+        "ConnectionStrings:ControlDatabase is required to run the Aivon BFF and CRM application.");
 if (controlPlaneConfigured)
 {
     builder.Services.AddAivonControlPlane(controlDatabase!);
