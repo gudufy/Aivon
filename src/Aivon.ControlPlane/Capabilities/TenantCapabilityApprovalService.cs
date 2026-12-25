@@ -59,9 +59,10 @@ internal sealed class TenantCapabilityApprovalService(
         };
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var createdAction = NewAction(
+            request, "Created", request.InitiatorId, "Approval request created.", now);
         db.CapabilityApprovalRequests.Add(request);
-        db.CapabilityApprovalActions.Add(NewAction(
-            request, "Created", request.InitiatorId, "Approval request created.", now));
+        db.CapabilityApprovalActions.Add(createdAction);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -72,6 +73,7 @@ internal sealed class TenantCapabilityApprovalService(
         {
             await transaction.RollbackAsync(CancellationToken.None);
             db.Entry(request).State = EntityState.Detached;
+            db.Entry(createdAction).State = EntityState.Detached;
             var raced = await db.CapabilityApprovalRequests.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.TenantId == context.TenantId && x.OperationId == operationId,
                     CancellationToken.None);
@@ -188,7 +190,7 @@ internal sealed class TenantCapabilityApprovalService(
         CapabilityApprovalRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.Status is CapabilityApprovalStatus.Pending or CapabilityApprovalStatus.Approved &&
+        if ((request.Status is CapabilityApprovalStatus.Pending or CapabilityApprovalStatus.Approved) &&
             request.ExpiresAt <= timeProvider.GetUtcNow())
         {
             request.Status = CapabilityApprovalStatus.Expired;
