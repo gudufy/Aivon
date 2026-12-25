@@ -1,3 +1,4 @@
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Crm.Domain;
@@ -5,7 +6,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Aivon.Crm.Application.Customers;
 
-internal sealed class GetCustomerHandler(ITenantDbContextFactory tenantDbContextFactory)
+internal sealed class GetCustomerHandler(
+    ITenantDbContextFactory tenantDbContextFactory,
+    IResourceAuthorizationService resourceAuthorizationService)
     : ICapabilityHandler<GetCustomerInput, CustomerDetail?>
 {
     public async ValueTask<CustomerDetail?> HandleAsync(
@@ -19,7 +22,9 @@ internal sealed class GetCustomerHandler(ITenantDbContextFactory tenantDbContext
             .Include(x => x.Contacts)
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
 
-        if (customer is null)
+        if (customer is null ||
+            !await resourceAuthorizationService.AuthorizeAsync(
+                context, customer, "Customer", "crm.customer.view", cancellationToken))
             return null;
 
         var contacts = customer.Contacts
