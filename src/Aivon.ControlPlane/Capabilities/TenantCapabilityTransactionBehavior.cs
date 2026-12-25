@@ -32,7 +32,7 @@ public sealed class TenantCapabilityTransactionBehavior(
             string? inputHash = null;
             string? idempotencyKey = null;
 
-            if (capability.RequiresIdempotencyKey)
+            if (capability.RequiresIdempotencyKey || context.ApprovalId is not null)
             {
                 idempotencyKey = context.IdempotencyKey?.Trim();
                 if (string.IsNullOrWhiteSpace(idempotencyKey))
@@ -172,6 +172,34 @@ public sealed class TenantCapabilityTransactionBehavior(
             var completedAt = timeProvider.GetUtcNow();
             var actorId = context.Actor.UserId ?? context.ActorId;
             var resultType = result?.GetType().FullName ?? "null";
+
+            if (context.ApprovalId is Guid approvalId)
+            {
+                var approval = await db.CapabilityApprovalRequests.SingleOrDefaultAsync(
+                    x => x.TenantId == context.TenantId && x.Id == approvalId,
+                    cancellationToken)
+                    ?? throw new InvalidOperationException("The approved request no longer exists.");
+                if (approval.Status != CapabilityApprovalStatus.Approved ||
+                    approval.ApproverId != actorId ||
+                    approval.ExpiresAt <= completedAt ||
+                    approval.OperationId != operationId ||
+                    approval.CapabilityId != capability.Id ||
+                    approval.ContractVersion != capability.Version ||
+                    !string.Equals(approval.ParametersHash, ComputeInputHash(input), StringComparison.Ordinal))
+                    throw new InvalidOperationException("The approval is no longer valid for this command.");
+
+                approval.Status = CapabilityApprovalStatus.Executed;
+                approval.ExecutedAt = completedAt;
+                db.CapabilityApprovalActions.Add(new CapabilityApprovalAction
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = context.TenantId,
+                    ApprovalId = approval.Id,
+                    ActionType = "Executed",
+                    ActorId = actorId,
+                    OccurredAt = completedAt
+                });
+            }
             var callerId = context.CallerContext.ClientId ??
                            context.CallerContext.AgentId ??
                            context.CallerContext.ToolId;
