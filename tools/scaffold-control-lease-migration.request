@@ -1,2 +1,0 @@
-Generate the ControlDbContext incremental migration for migration leases and tracking metadata using EF Core 11.
-Retry after updating assertions for the new migration metadata and tenant audit FK.

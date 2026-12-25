@@ -16,7 +16,7 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225090907_InitialControlPlane";
+    public override string LastMigrationId => "20261225093459_AddStorageMigrationLeaseMetadata";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -33,8 +33,18 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<string>("ArtifactHash")
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.Property<int>("Attempt")
+                    .HasColumnType("int");
+
                 b.Property<DateTimeOffset?>("CompletedAt")
                     .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("DatabaseId")
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<string>("ErrorMessage")
                     .HasMaxLength(4000)
@@ -45,18 +55,36 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)");
 
+                b.Property<DateTimeOffset?>("LastHeartbeatAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("ModuleId")
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
                 b.Property<string>("Operator")
                     .IsRequired()
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
 
+                b.Property<string>("PluginId")
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
                 b.Property<DateTimeOffset>("StartedAt")
                     .HasColumnType("datetimeoffset");
 
                 b.Property<int>("Status")
+                    .IsConcurrencyToken()
                     .HasColumnType("int");
 
                 b.Property<Guid>("StorageGroupId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("TenantId")
                     .HasColumnType("uniqueidentifier");
 
                 b.Property<string>("ToVersion")
@@ -64,11 +92,19 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)");
 
+                b.Property<Guid?>("WorkerId")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uniqueidentifier");
+
                 b.HasKey("Id");
 
                 b.HasIndex("StorageGroupId")
                     .IsUnique()
                     .HasFilter("[Status] = 1");
+
+                b.HasIndex("TenantId");
+
+                b.HasIndex("StorageGroupId", "LeaseExpiresAt");
 
                 b.HasIndex("StorageGroupId", "StartedAt");
 
@@ -221,6 +257,11 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("StorageGroupId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("Aivon.ControlPlane.Entities.TenantRecord", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("StorageGroup");
             });
