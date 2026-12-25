@@ -10,7 +10,7 @@ namespace Aivon.Forms;
 
 public sealed class FormsModule : IAivonModule
 {
-    public AivonModuleDescriptor Descriptor { get; } = new("platform.forms");
+    public AivonModuleDescriptor Descriptor { get; } = new("platform.forms", ["company.crm"]);
 
     public void ConfigureServices(IServiceCollection services)
     {
