@@ -59,7 +59,7 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.HasKey(x => x.Id);
             e.Property(x => x.FromVersion).HasMaxLength(100).IsRequired();
             e.Property(x => x.ToVersion).HasMaxLength(100).IsRequired();
-            e.Property(x => x.Status).HasConversion<int>().IsRequired();
+            e.Property(x => x.Status).HasConversion<int>().IsRequired().IsConcurrencyToken();
             e.Property(x => x.ErrorMessage).HasMaxLength(4000);
             e.Property(x => x.Operator).HasMaxLength(200).IsRequired();
             e.Property(x => x.ModuleId).HasMaxLength(128);

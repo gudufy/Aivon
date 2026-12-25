@@ -1,0 +1,1 @@
+Generate the ControlDbContext incremental migration for migration leases and tracking metadata using EF Core 11.
