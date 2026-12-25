@@ -12,6 +12,9 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
     public DbSet<TenantMembershipRecord> TenantMemberships => Set<TenantMembershipRecord>();
     public DbSet<ExternalIdentityProviderRecord> ExternalIdentityProviders => Set<ExternalIdentityProviderRecord>();
     public DbSet<ExternalUserMappingRecord> ExternalUserMappings => Set<ExternalUserMappingRecord>();
+    public DbSet<OrganizationRecord> Organizations => Set<OrganizationRecord>();
+    public DbSet<OrganizationMemberRecord> OrganizationMembers => Set<OrganizationMemberRecord>();
+    public DbSet<OrganizationRelationRecord> OrganizationRelations => Set<OrganizationRelationRecord>();
     public DbSet<TenantStorageGroupRecord> TenantStorageGroups => Set<TenantStorageGroupRecord>();
     public DbSet<TenantStorageRecord> TenantStorageBindings => Set<TenantStorageRecord>();
     public DbSet<StorageMigrationRecord> StorageMigrationRecords => Set<StorageMigrationRecord>();
@@ -75,6 +78,57 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
                 .HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.User).WithMany(x => x.ExternalMappings)
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<OrganizationRecord>(e =>
+        {
+            e.ToTable("Organizations", table =>
+                table.HasCheckConstraint("CK_Organizations_ParentNotSelf", "[ParentId] IS NULL OR [ParentId] <> [Id]"));
+            e.HasKey(x => x.Id);
+            e.HasAlternateKey(x => new { x.TenantId, x.Id });
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Code).HasMaxLength(80).IsRequired();
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.ParentId, x.Status });
+            e.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Parent).WithMany(x => x.Children)
+                .HasForeignKey(x => new { x.TenantId, x.ParentId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<OrganizationMemberRecord>(e =>
+        {
+            e.ToTable("OrganizationMembers");
+            e.HasKey(x => x.Id);
+            e.HasAlternateKey(x => new { x.TenantId, x.Id });
+            e.Property(x => x.Position).HasMaxLength(100);
+            e.HasIndex(x => new { x.TenantId, x.OrganizationId, x.UserId })
+                .IsUnique().HasFilter("[Status] = 1");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.Status });
+            e.HasIndex(x => new { x.TenantId, x.UserId })
+                .IsUnique().HasFilter("[IsPrimary] = 1 AND [Status] = 1");
+            e.HasOne(x => x.Organization).WithMany(x => x.Members)
+                .HasForeignKey(x => new { x.TenantId, x.OrganizationId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Membership).WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.UserId })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<OrganizationRelationRecord>(e =>
+        {
+            e.ToTable("OrganizationRelations", table =>
+                table.HasCheckConstraint("CK_OrganizationRelations_Depth", "[Depth] >= 0"));
+            e.HasKey(x => new { x.TenantId, x.AncestorId, x.DescendantId });
+            e.HasIndex(x => new { x.TenantId, x.DescendantId, x.Depth });
+            e.HasOne<OrganizationRecord>().WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.AncestorId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<OrganizationRecord>().WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.DescendantId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<TenantStorageGroupRecord>(e =>
         {
