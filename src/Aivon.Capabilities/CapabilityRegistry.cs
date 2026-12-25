@@ -36,6 +36,8 @@ public static class CapabilityServiceCollectionExtensions
         services.TryAddScoped<ICapabilityExecutor, CapabilityExecutor>();
         services.TryAddScoped<ICapabilityAuthorizer, DenyAllCapabilityAuthorizer>();
         services.TryAddScoped<ICapabilityTransactionBehavior, MissingCapabilityTransactionBehavior>();
+        services.TryAddScoped<ICapabilityApprovalService, MissingCapabilityApprovalService>();
+        services.TryAddSingleton<ICapabilityApprovalPolicyEvaluator, DefaultCapabilityApprovalPolicyEvaluator>();
         return services;
     }
 
@@ -92,4 +94,48 @@ internal sealed class MissingCapabilityTransactionBehavior : ICapabilityTransact
         CancellationToken cancellationToken) =>
         ValueTask.FromException<ICapabilityTransactionScope>(
             new InvalidOperationException("Command capabilities require a tenant transaction, audit and outbox provider."));
+}
+
+internal sealed class DefaultCapabilityApprovalPolicyEvaluator : ICapabilityApprovalPolicyEvaluator
+{
+    public ValueTask<bool> RequiresApprovalAsync(
+        CapabilityDescriptor capability,
+        object input,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var required = capability.RequiresApproval || capability.ApprovalPolicy switch
+        {
+            ApprovalPolicyType.None => false,
+            ApprovalPolicyType.Always => true,
+            ApprovalPolicyType.Conditional => capability.RiskLevel >= CapabilityRiskLevel.High,
+            _ => true
+        };
+        return ValueTask.FromResult(required);
+    }
+}
+
+internal sealed class MissingCapabilityApprovalService : ICapabilityApprovalService
+{
+    private static InvalidOperationException Missing() =>
+        new("This capability requires an approval provider, which is not configured.");
+
+    public ValueTask<CapabilityApprovalRequestResult> CreateRequestAsync(
+        CapabilityDescriptor capability, object input, CapabilityExecutionContext context,
+        Guid operationId, CancellationToken cancellationToken) =>
+        ValueTask.FromException<CapabilityApprovalRequestResult>(Missing());
+
+    public ValueTask<CapabilityApprovalSnapshot> GetApprovedSnapshotAsync(
+        Guid approvalId, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
+        ValueTask.FromException<CapabilityApprovalSnapshot>(Missing());
+
+    public ValueTask ApproveAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
+        ValueTask.FromException(Missing());
+
+    public ValueTask RejectAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
+        ValueTask.FromException(Missing());
+
+    public ValueTask CancelAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
+        ValueTask.FromException(Missing());
 }
