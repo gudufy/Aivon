@@ -1,13 +1,32 @@
 @page "/"
-<PageTitle>Aivon - AI-Native .NET Application Framework</PageTitle>
-<section class="hero">
-    <div class="eyebrow">AI-NATIVE .NET APPLICATION FRAMEWORK</div>
-    <h1>Build business software<br />for the next era.</h1>
-    <p class="lead">Aivon brings business capabilities, dynamic interfaces and AI execution together under one governed application architecture.</p>
-    <div class="status"><span class="pulse"></span>Foundation is being built</div>
-</section>
-<section class="principles">
-    <article><h2>One business core</h2><p>UI, agents, workflows and integrations will share the same capability contracts.</p></article>
-    <article><h2>AI-native, not AI-only</h2><p>Natural language works alongside professional, task-focused application UI.</p></article>
-    <article><h2>Governed execution</h2><p>Authorization and execution policies belong to the server-side business boundary.</p></article>
-</section>
+@inject NavigationManager Navigation
+
+<PageTitle>工作概览 - Aivon</PageTitle>
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">WORKSPACE</div>
+        <h1>工作概览</h1>
+        <p>从统一工作台访问业务数据和业务能力。</p>
+    </div>
+    <RadzenButton Text="进入客户管理" Icon="arrow_forward" Click="@(() => Navigation.NavigateTo("/customers"))" />
+</div>
+<div class="dashboard-grid">
+    <a class="dashboard-card primary-card" href="/customers">
+        <div class="card-icon"><span class="material-symbols-outlined">groups</span></div>
+        <div class="card-title">客户管理</div>
+        <p>查询客户、维护基础资料，并按当前账号的数据权限查看客户。</p>
+        <span class="card-link">打开客户管理 <span class="material-symbols-outlined">arrow_forward</span></span>
+    </a>
+    <article class="dashboard-card">
+        <div class="card-icon muted-icon"><span class="material-symbols-outlined">security</span></div>
+        <div class="card-title">统一权限治理</div>
+        <p>业务请求由服务端 Capability 执行管线统一完成授权、审计和事务处理。</p>
+        <span class="card-note">服务端控制</span>
+    </article>
+    <article class="dashboard-card">
+        <div class="card-icon muted-icon"><span class="material-symbols-outlined">auto_awesome</span></div>
+        <div class="card-title">AI 工作空间</div>
+        <p>Agent、Workflow 与 MCP 将在后续阶段接入同一业务能力执行体系。</p>
+        <span class="card-note">后续阶段</span>
+    </article>
+</div>
