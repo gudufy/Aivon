@@ -246,6 +246,7 @@ public sealed class TenantCapabilityTransactionBehavior(
             finally
             {
                 db.ClearAuditContext();
+                db.ChangeTracker.Clear();
                 await transaction.DisposeAsync();
                 // TenantDbContextFactory owns the context for the DI scope.
             }
