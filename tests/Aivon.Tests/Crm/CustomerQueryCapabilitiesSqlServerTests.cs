@@ -149,14 +149,22 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.True(removedTag);
         Assert.Equal(0, await ReadCustomerTagMappingCountAsync(options, tenantA, created.Id));
 
+        Assert.False(string.IsNullOrWhiteSpace(created.RowVersion));
         var updated = await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
             "crm.customer.update",
-            new UpdateCustomerInput(created.Id, "Updated by capability", null, null, null, null),
+            new UpdateCustomerInput(created.Id, "Updated by capability", null, null, null, null, created.RowVersion),
             contextA);
         Assert.NotNull(updated);
+        Assert.False(string.IsNullOrWhiteSpace(updated.RowVersion));
         Assert.Equal("Updated by capability", updated.Name);
         Assert.Single(updated.Contacts);
         Assert.Equal(contact.Id, updated.Contacts[0].Id);
+
+        await Assert.ThrowsAsync<CapabilityConcurrencyException>(async () =>
+            await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
+                "crm.customer.update",
+                new UpdateCustomerInput(created.Id, "Stale update", null, null, null, null, created.RowVersion),
+                contextA));
 
         var disabled = await executor.ExecuteAsync<DisableCustomerInput, bool>(
             "crm.customer.disable", new DisableCustomerInput(created.Id), contextA);
