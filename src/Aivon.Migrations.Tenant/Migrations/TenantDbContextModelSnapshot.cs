@@ -16,7 +16,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225121341_AddCustomerOrganizationId";
+    public override string LastMigrationId => "20261225125159_AddFormInstances";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -342,6 +342,76 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "Status", "StartedAt");
 
                 b.ToTable("CapabilityIdempotencyRecords");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.FormInstance", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("AgentRunId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("ArtifactId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("BusinessObjectId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("ConversationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<int>("DataVersion")
+                    .HasColumnType("int");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("FormDataJson")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("FormDefinitionId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<int>("FormVersion")
+                    .HasColumnType("int");
+
+                b.Property<Guid>("OwnerUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<int>("Status")
+                    .HasColumnType("int");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "ExpiresAt");
+
+                b.HasIndex("TenantId", "FormDefinitionId", "FormVersion");
+
+                b.HasIndex("TenantId", "OwnerUserId", "Status", "UpdatedAt");
+
+                b.ToTable("FormInstances");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.OutboxMessage", b =>
