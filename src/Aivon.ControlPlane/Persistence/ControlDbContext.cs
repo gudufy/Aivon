@@ -87,6 +87,8 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.HasAlternateKey(x => new { x.TenantId, x.Id });
             e.Property(x => x.Name).HasMaxLength(200).IsRequired();
             e.Property(x => x.Code).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Status).HasDefaultValue(1);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
             e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.ParentId, x.Status });
             e.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId)
@@ -102,6 +104,8 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.HasKey(x => x.Id);
             e.HasAlternateKey(x => new { x.TenantId, x.Id });
             e.Property(x => x.Position).HasMaxLength(100);
+            e.Property(x => x.Status).HasDefaultValue(1);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
             e.HasIndex(x => new { x.TenantId, x.OrganizationId, x.UserId })
                 .IsUnique().HasFilter("[Status] = 1");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.Status });
