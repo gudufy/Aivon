@@ -7,6 +7,7 @@ using Aivon.Crm.Domain;
 using Aivon.Crm.Infrastructure;
 using Aivon.Crm.Metadata;
 using Aivon.Metadata;
+using Aivon.Forms;
 using Aivon.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -24,7 +25,15 @@ public sealed class CrmModule : IAivonModule
         services.AddScoped<ICustomerOwnerAssignmentService, CustomerOwnerAssignmentService>();
         services.AddScoped<IResourceDataScopePolicy<Customer>, CustomerDataScopePolicy>();
         services.AddScoped<CustomerFieldPermissionPolicy>();
-        services.AddEntityMetadata(CustomerMetadata.Create());
+        var customerMetadata = CustomerMetadata.Create();
+        services.AddEntityMetadata(customerMetadata);
+        var formGenerator = new DefaultFormDefinitionGenerator();
+        services.AddFormDefinition(formGenerator.Generate(
+            customerMetadata, FormPurpose.Create, "crm.customer.create"));
+        services.AddFormDefinition(formGenerator.Generate(
+            customerMetadata, FormPurpose.Edit, "crm.customer.update"));
+        services.AddFormDefinition(formGenerator.Generate(
+            customerMetadata, FormPurpose.View));
         services.AddPermissionDefinition("crm.customer.view", "查看客户", "company.crm");
         services.AddPermissionDefinition("crm.customer.create", "创建客户", "company.crm");
         services.AddPermissionDefinition("crm.customer.update", "修改客户", "company.crm");
