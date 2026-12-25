@@ -112,6 +112,97 @@ public sealed class CapabilityExecutorTests
     }
 
     [Fact]
+    public async Task Approval_policy_returns_pending_without_invoking_command()
+    {
+        var approvalId = Guid.CreateVersion7();
+        var approvalService = new FakeApprovalService
+        {
+            CreateResult = new CapabilityApprovalRequestResult(approvalId, DateTimeOffset.UtcNow.AddMinutes(10))
+        };
+        var services = CreateAuthorizedServices();
+        services.AddSingleton<ICapabilityApprovalService>(approvalService);
+        services.AddCapability<int, int, DoubleHandler>(
+            new CapabilityDescriptor("math.approved", "Approved", "Requires approval.")
+            {
+                Kind = CapabilityKind.Command,
+                RequiresApproval = true
+            });
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var executor = scope.ServiceProvider.GetRequiredService<ICapabilityExecutor>();
+        using var document = JsonDocument.Parse("21");
+
+        var result = await executor.ExecuteAsync(
+            new CapabilityInvocation("math.approved", 1, document.RootElement.Clone(), "approval-key-1"),
+            CreateAuthenticatedContext());
+
+        Assert.Equal(CapabilityResultStatus.PendingApproval, result.Status);
+        Assert.Equal(approvalId, result.ApprovalId);
+        Assert.NotEqual(Guid.Empty, result.OperationId);
+        Assert.Equal("approval-key-1", approvalService.LastContext?.IdempotencyKey);
+    }
+
+    [Fact]
+    public async Task Caller_supplied_approval_id_cannot_bypass_approval_pipeline()
+    {
+        var services = CreateAuthorizedServices();
+        services.AddCapability<int, int, DoubleHandler>(
+            new CapabilityDescriptor("math.approved-bypass", "Approved", "Requires approval.")
+            {
+                Kind = CapabilityKind.Command,
+                RequiresApproval = true
+            });
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var executor = scope.ServiceProvider.GetRequiredService<ICapabilityExecutor>();
+        var context = CreateAuthenticatedContext() with { ApprovalId = Guid.CreateVersion7() };
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
+            await executor.ExecuteAsync<int, int>("math.approved-bypass", 21, context));
+    }
+
+    [Fact]
+    public async Task Approved_execution_uses_the_persisted_snapshot_and_original_operation_id()
+    {
+        var actorId = Guid.CreateVersion7();
+        var approvalId = Guid.CreateVersion7();
+        var operationId = Guid.CreateVersion7();
+        var inputJson = JsonSerializer.Serialize(21, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(inputJson)));
+        var approvalService = new FakeApprovalService
+        {
+            Snapshot = new CapabilityApprovalSnapshot(
+                approvalId, "math.approved-execution", 1, inputJson, hash,
+                operationId, Guid.CreateVersion7(), "approval-key-2")
+        };
+        var services = CreateAuthorizedServices();
+        services.AddSingleton<ICapabilityApprovalService>(approvalService);
+        services.AddSingleton<ICapabilityTransactionBehavior>(new FakeTransactionBehavior());
+        services.AddCapability<int, int, ApprovalAwareHandler>(
+            new CapabilityDescriptor("math.approved-execution", "Approved", "Requires approval.")
+            {
+                Kind = CapabilityKind.Command,
+                RequiresApproval = true
+            });
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var executor = scope.ServiceProvider.GetRequiredService<ICapabilityExecutor>();
+
+        var result = await executor.ExecuteApprovedAsync(
+            approvalId, new CapabilityExecutionContext(
+                Guid.CreateVersion7(),
+                new ActorContext(actorId, null, "Approver", true),
+                new CallerContext(CapabilityCallerType.UI),
+                Guid.CreateVersion7()));
+
+        Assert.Equal(CapabilityResultStatus.Succeeded, result.Status);
+        Assert.Equal(operationId, result.OperationId);
+        Assert.Equal(42, result.Data!.Value.GetInt32());
+        Assert.Equal(approvalId, ApprovalAwareHandler.LastApprovalId);
+    }
+
+    [Fact]
     public async Task Invocation_enforces_input_validation()
     {
         var services = CreateAuthorizedServices();
@@ -189,6 +280,68 @@ public sealed class CapabilityExecutorTests
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return input;
         }
+    }
+
+    private static CapabilityExecutionContext CreateAuthenticatedContext() =>
+        new(Guid.CreateVersion7(),
+            new ActorContext(Guid.CreateVersion7(), null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+
+    public sealed class ApprovalAwareHandler : ICapabilityHandler<int, int>
+    {
+        public static Guid? LastApprovalId { get; private set; }
+
+        public ValueTask<int> HandleAsync(int input, CapabilityExecutionContext context, CancellationToken cancellationToken)
+        {
+            LastApprovalId = context.ApprovalId;
+            return ValueTask.FromResult(input * 2);
+        }
+    }
+
+    private sealed class FakeApprovalService : ICapabilityApprovalService
+    {
+        public CapabilityApprovalRequestResult CreateResult { get; init; }
+        public CapabilityApprovalSnapshot Snapshot { get; init; } = null!;
+        public CapabilityExecutionContext? LastContext { get; private set; }
+
+        public ValueTask<CapabilityApprovalRequestResult> CreateRequestAsync(
+            CapabilityDescriptor capability, object input, CapabilityExecutionContext context,
+            Guid operationId, CancellationToken cancellationToken)
+        {
+            LastContext = context;
+            return ValueTask.FromResult(CreateResult);
+        }
+
+        public ValueTask<CapabilityApprovalSnapshot> GetApprovedSnapshotAsync(
+            Guid approvalId, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(Snapshot);
+
+        public ValueTask ApproveAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
+            ValueTask.CompletedTask;
+
+        public ValueTask RejectAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
+            ValueTask.CompletedTask;
+
+        public ValueTask CancelAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
+            ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeTransactionBehavior : ICapabilityTransactionBehavior
+    {
+        public ValueTask<ICapabilityTransactionScope> BeginAsync(
+            CapabilityDescriptor capability, object input, CapabilityExecutionContext context,
+            Guid operationId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<ICapabilityTransactionScope>(new FakeTransactionScope());
+    }
+
+    private sealed class FakeTransactionScope : ICapabilityTransactionScope
+    {
+        public bool IsReplay => false;
+        public Guid? ReplayOperationId => null;
+        public object? GetReplayResult(Type resultType) => null;
+        public Task CommitAsync(object? result, CancellationToken cancellationToken) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class AllowCapabilityAuthorizer : ICapabilityAuthorizer
