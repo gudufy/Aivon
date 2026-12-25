@@ -87,7 +87,8 @@ public sealed class CapabilityApprovalSqlServerTests
                 created.ApprovalId, CreateContext(tenantId, approverId), CancellationToken.None);
             Assert.Equal(operationId, snapshot.OperationId);
             Assert.Equal(input.Amount, System.Text.Json.JsonSerializer.Deserialize<ApprovalInput>(
-                snapshot.ParametersSnapshot)!.Amount);
+                snapshot.ParametersSnapshot,
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.Amount);
 
             await using (var transaction = await transactionBehavior.BeginAsync(
                 descriptor, input, approvedContext, snapshot.OperationId, CancellationToken.None))
