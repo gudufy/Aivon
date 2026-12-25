@@ -20,6 +20,7 @@ public static class ControlPlaneServiceCollectionExtensions
                 sql => sql.MigrationsAssembly("Aivon.Migrations.Control")));
         services.AddScoped<ITenantResolver, ClaimsTenantResolver>();
         services.AddScoped<ITenantStorageResolver, ControlDbTenantStorageResolver>();
+        services.AddScoped<IIdentityReferenceResolver, ControlDbIdentityReferenceResolver>();
         services.AddSingleton<ITenantConnectionStringResolver, ConfigurationTenantConnectionStringResolver>();
         services.AddScoped<ITenantDbContextFactory, TenantDbContextFactory>();
         return services;
