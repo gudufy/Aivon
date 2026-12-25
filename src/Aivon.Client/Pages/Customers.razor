@@ -2,7 +2,6 @@
 @attribute [Authorize]
 @inject AivonApiClient Api
 @inject AuthApiClient Auth
-@inject AuthenticationStateProvider Authentication
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject NotificationService Notifications
@@ -380,13 +379,17 @@
     private bool _showFollowUpEditor;
     private bool _showTagEditor;
     private bool _detailSaving;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationStateTask { get; set; } = default!;
+
     private readonly ContactEditorModel _contactModel = new();
     private readonly FollowUpEditorModel _followUpModel = new();
     private readonly TagEditorModel _tagModel = new();
 
     protected override async Task OnInitializedAsync()
     {
-        var authState = await Authentication.GetAuthenticationStateAsync();
+        var authState = await AuthenticationStateTask;
         if (string.IsNullOrWhiteSpace(authState.User.FindFirst("tenant_id")?.Value))
         {
             Navigation.NavigateTo("/select-tenant");
@@ -640,7 +643,17 @@
 
     private async Task DisableAsync(CustomerListItemDto customer)
     {
-        if (!await JS.InvokeAsync<bool>("confirm", $"确定停用客户“{customer.Name}”吗？"))
+        bool confirmed;
+        try
+        {
+            confirmed = await JS.InvokeAsync<bool>("confirm", $"确定停用客户“{customer.Name}”吗？");
+        }
+        catch (JSException)
+        {
+            _error = "无法打开确认窗口，请重试。";
+            return;
+        }
+        if (!confirmed)
             return;
         _error = null;
         try
