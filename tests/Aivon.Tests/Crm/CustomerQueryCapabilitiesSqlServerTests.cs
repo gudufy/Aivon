@@ -205,8 +205,10 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             x.Operation == "Updated" &&
             x.ChangedFieldsJson.Contains("\"Field\":\"Name\"", StringComparison.Ordinal));
         Assert.Contains("\"Name\"", customerUpdate.ChangedFieldsJson);
-        Assert.Contains("\"Email\"", customerUpdate.ChangedFieldsJson);
-        Assert.DoesNotContain("created@example.test", customerUpdate.ChangedFieldsJson);
+        var customerCreated = dataChanges.Single(x =>
+            x.EntityType == typeof(Customer).FullName && x.Operation == "Created");
+        Assert.Contains("\"Email\"", customerCreated.ChangedFieldsJson);
+        Assert.DoesNotContain("created@example.test", customerCreated.ChangedFieldsJson);
         Assert.True(await OutboxEventIdsMatchPayloadAsync(options, tenantA));
 
         var createdByFailedCommand = await ReadCustomerByNameCountAsync(options, tenantA, "Must Roll Back");
