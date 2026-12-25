@@ -5,15 +5,20 @@ namespace Aivon.Crm.Metadata;
 public static class CustomerMetadata
 {
     public static EntityDefinition Create() => new(
-        "crm.customer", "客户", 1,
+        Name: "crm.customer",
+        DisplayName: "客户",
+        Version: 1,
+        Fields:
         [
-            new("Code", "客户编号", MetadataFieldKind.String, IsRequired: true, IsSearchable: true, MaxLength: 50),
+            new("Code", "客户编号", MetadataFieldKind.String, IsRequired: true, IsSearchable: true, IsReadOnly: true, MaxLength: 50),
             new("Name", "客户名称", MetadataFieldKind.String, IsRequired: true, IsSearchable: true, MaxLength: 200),
             new("ShortName", "客户简称", MetadataFieldKind.String, MaxLength: 100),
-            new("Type", "客户类型", MetadataFieldKind.Enum),
-            new("ContactPhone", "联系电话", MetadataFieldKind.String, MaxLength: 50),
-            new("Email", "电子邮箱", MetadataFieldKind.String, MaxLength: 254),
-            new("OwnerUserId", "负责人", MetadataFieldKind.Reference),
-            new("Status", "状态", MetadataFieldKind.Enum)
-        ]);
+            new("Type", "客户类型", MetadataFieldKind.Enum, IsFilterable: true),
+            new("ContactPhone", "联系电话", MetadataFieldKind.String, MaxLength: 50, DataClassification: MetadataDataClassification.PersonalInformation),
+            new("Email", "电子邮箱", MetadataFieldKind.String, MaxLength: 254, DataClassification: MetadataDataClassification.PersonalInformation),
+            new("Address", "联系地址", MetadataFieldKind.String, MaxLength: 500, DataClassification: MetadataDataClassification.PersonalInformation),
+            new("OwnerUserId", "负责人", MetadataFieldKind.Reference, ReferenceEntityId: "identity.user"),
+            new("Status", "状态", MetadataFieldKind.Enum, IsFilterable: true)
+        ],
+        Description: "CRM 客户基础资料");
 }

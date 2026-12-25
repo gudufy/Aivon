@@ -6,7 +6,7 @@ public sealed class CustomerContact : ITenantIdentifiedEntity
 {
     private CustomerContact() { }
     public Guid Id { get; private set; }
-    public Guid TenantId { get; set; }
+    public Guid TenantId { get; private set; }
     public Guid CustomerId { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public string? Position { get; private set; }
@@ -18,6 +18,7 @@ public sealed class CustomerContact : ITenantIdentifiedEntity
     public DateTimeOffset? UpdatedAt { get; private set; }
     public Customer Customer { get; private set; } = null!;
     Guid ITenantIdentifiedEntity.Id { get => Id; set => Id = value; }
+    Guid ITenantOwnedEntity.TenantId { get => TenantId; set => TenantId = value; }
 
     public CustomerContact(Guid id, Guid customerId, string name, DateTimeOffset createdAt)
     {
@@ -28,19 +29,28 @@ public sealed class CustomerContact : ITenantIdentifiedEntity
 
     public void Update(string? position, string? phone, string? email, bool isPrimary, DateTimeOffset updatedAt)
     {
-        Position = Optional(position, 100, nameof(position)); Phone = Optional(phone, 50, nameof(phone));
-        Email = Optional(email, 254, nameof(email)); IsPrimary = isPrimary; UpdatedAt = updatedAt.ToUniversalTime();
+        Position = Optional(position, 100, nameof(position));
+        Phone = Optional(phone, 50, nameof(phone));
+        Email = Optional(email, 254, nameof(email));
+        IsPrimary = isPrimary;
+        UpdatedAt = updatedAt.ToUniversalTime();
     }
+
     public void Deactivate() => Status = CustomerContactStatus.Inactive;
 
     private static string Required(string value, int maxLength, string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value, name); var normalized = value.Trim();
-        if (normalized.Length > maxLength) throw new ArgumentOutOfRangeException(name); return normalized;
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, name);
+        var normalized = value.Trim();
+        if (normalized.Length > maxLength) throw new ArgumentOutOfRangeException(name);
+        return normalized;
     }
+
     private static string? Optional(string? value, int maxLength, string name)
     {
-        if (string.IsNullOrWhiteSpace(value)) return null; var normalized = value.Trim();
-        if (normalized.Length > maxLength) throw new ArgumentOutOfRangeException(name); return normalized;
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Trim();
+        if (normalized.Length > maxLength) throw new ArgumentOutOfRangeException(name);
+        return normalized;
     }
 }

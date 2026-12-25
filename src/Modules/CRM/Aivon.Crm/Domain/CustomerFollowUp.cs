@@ -7,7 +7,7 @@ public sealed class CustomerFollowUp : ITenantIdentifiedEntity
 {
     private CustomerFollowUp() { }
     public Guid Id { get; private set; }
-    public Guid TenantId { get; set; }
+    public Guid TenantId { get; private set; }
     public Guid CustomerId { get; private set; }
     public string FollowUpType { get; private set; } = string.Empty;
     public string Content { get; private set; } = string.Empty;
@@ -17,6 +17,7 @@ public sealed class CustomerFollowUp : ITenantIdentifiedEntity
     public DateTimeOffset CreatedAt { get; private set; }
     public Customer Customer { get; private set; } = null!;
     Guid ITenantIdentifiedEntity.Id { get => Id; set => Id = value; }
+    Guid ITenantOwnedEntity.TenantId { get => TenantId; set => TenantId = value; }
 
     public CustomerFollowUp(Guid id, Guid customerId, string followUpType, string content, DateTimeOffset followUpAt, DateTimeOffset? nextFollowUpAt, Guid createdBy, DateTimeOffset createdAt)
     {
@@ -26,9 +27,12 @@ public sealed class CustomerFollowUp : ITenantIdentifiedEntity
         Content = Required(content, 4000, nameof(content)); FollowUpAt = followUpAt.ToUniversalTime();
         NextFollowUpAt = nextFollowUpAt?.ToUniversalTime(); CreatedBy = createdBy; CreatedAt = createdAt.ToUniversalTime();
     }
+
     private static string Required(string value, int maxLength, string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value, name); var normalized = value.Trim();
-        if (normalized.Length > maxLength) throw new ArgumentOutOfRangeException(name); return normalized;
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, name);
+        var normalized = value.Trim();
+        if (normalized.Length > maxLength) throw new ArgumentOutOfRangeException(name);
+        return normalized;
     }
 }

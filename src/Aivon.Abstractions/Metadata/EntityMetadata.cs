@@ -1,4 +1,27 @@
 namespace Aivon.Metadata;
+
 public enum MetadataFieldKind { String, Integer, Decimal, Boolean, Date, DateTime, Guid, Enum, Reference }
-public sealed record EntityFieldDefinition(string Name, string DisplayName, MetadataFieldKind Kind, bool IsRequired = false, bool IsSearchable = false, bool IsVisible = true, int? MaxLength = null);
-public sealed record EntityDefinition(string Name, string DisplayName, int Version, IReadOnlyList<EntityFieldDefinition> Fields);
+public enum MetadataDataClassification { Normal = 0, Sensitive = 1, PersonalInformation = 2 }
+
+public sealed record EntityFieldDefinition(
+    string Name,
+    string DisplayName,
+    MetadataFieldKind Kind,
+    bool IsRequired = false,
+    bool IsSearchable = false,
+    bool IsVisible = true,
+    int? MaxLength = null,
+    bool IsFilterable = false,
+    bool IsSortable = false,
+    bool IsReadOnly = false,
+    string? ReferenceEntityId = null,
+    MetadataDataClassification DataClassification = MetadataDataClassification.Normal);
+
+public sealed record EntityDefinition(
+    string Name,
+    string DisplayName,
+    int Version,
+    IReadOnlyList<EntityFieldDefinition> Fields,
+    string? Description = null,
+    bool IsEnabled = true,
+    bool IsReadOnly = false);

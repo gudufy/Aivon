@@ -6,13 +6,14 @@ public sealed class CustomerTagMapping : ITenantIdentifiedEntity
 {
     private CustomerTagMapping() { }
     public Guid Id { get; private set; }
-    public Guid TenantId { get; set; }
+    public Guid TenantId { get; private set; }
     public Guid CustomerId { get; private set; }
     public Guid TagId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public Customer Customer { get; private set; } = null!;
     public CustomerTag Tag { get; private set; } = null!;
     Guid ITenantIdentifiedEntity.Id { get => Id; set => Id = value; }
+    Guid ITenantOwnedEntity.TenantId { get => TenantId; set => TenantId = value; }
 
     public CustomerTagMapping(Guid id, Guid customerId, Guid tagId, DateTimeOffset createdAt)
     {

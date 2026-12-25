@@ -6,7 +6,7 @@ public sealed class Customer : ITenantRowVersionedEntity
 {
     private Customer() { }
     public Guid Id { get; private set; }
-    public Guid TenantId { get; set; }
+    public Guid TenantId { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public string Code { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
@@ -24,32 +24,51 @@ public sealed class Customer : ITenantRowVersionedEntity
     public ICollection<CustomerContact> Contacts { get; private set; } = new List<CustomerContact>();
     public ICollection<CustomerFollowUp> FollowUps { get; private set; } = new List<CustomerFollowUp>();
     public ICollection<CustomerTagMapping> TagMappings { get; private set; } = new List<CustomerTagMapping>();
+
     Guid ITenantIdentifiedEntity.Id { get => Id; set => Id = value; }
+    Guid ITenantOwnedEntity.TenantId { get => TenantId; set => TenantId = value; }
     byte[] ITenantRowVersionedEntity.RowVersion { get => RowVersion; set => RowVersion = value; }
 
-    public Customer(Guid id, string code, string name, CustomerType type, Guid createdBy, DateTimeOffset createdAt)
+    public Customer(Guid id, Guid tenantId, string code, string name, CustomerType type, Guid createdBy, DateTimeOffset createdAt)
     {
         if (id == Guid.Empty) throw new ArgumentException("Customer ID cannot be empty.", nameof(id));
-        Id = id; Code = Required(code, 50, nameof(code)); Name = Required(name, 200, nameof(name));
-        Type = type; CreatedBy = createdBy; CreatedAt = createdAt.ToUniversalTime(); Status = CustomerStatus.Active;
+        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant ID cannot be empty.", nameof(tenantId));
+        Id = id;
+        TenantId = tenantId;
+        Code = Required(code, 50, nameof(code));
+        Name = Required(name, 200, nameof(name));
+        Type = type;
+        CreatedBy = createdBy;
+        CreatedAt = createdAt.ToUniversalTime();
+        Status = CustomerStatus.Active;
     }
 
     public void UpdateBasicInfo(string name, string? shortName, string? phone, string? email, string? address, Guid updatedBy, DateTimeOffset updatedAt)
     {
-        EnsureActive(); Name = Required(name, 200, nameof(name)); ShortName = Optional(shortName, 100, nameof(shortName));
-        ContactPhone = Optional(phone, 50, nameof(phone)); Email = Optional(email, 254, nameof(email));
-        Address = Optional(address, 500, nameof(address)); UpdatedBy = updatedBy; UpdatedAt = updatedAt.ToUniversalTime();
+        EnsureActive();
+        Name = Required(name, 200, nameof(name));
+        ShortName = Optional(shortName, 100, nameof(shortName));
+        ContactPhone = Optional(phone, 50, nameof(phone));
+        Email = Optional(email, 254, nameof(email));
+        Address = Optional(address, 500, nameof(address));
+        UpdatedBy = updatedBy;
+        UpdatedAt = updatedAt.ToUniversalTime();
     }
 
     public void AssignOwner(Guid? ownerUserId, Guid updatedBy, DateTimeOffset updatedAt)
     {
-        EnsureActive(); OwnerUserId = ownerUserId; UpdatedBy = updatedBy; UpdatedAt = updatedAt.ToUniversalTime();
+        EnsureActive();
+        OwnerUserId = ownerUserId;
+        UpdatedBy = updatedBy;
+        UpdatedAt = updatedAt.ToUniversalTime();
     }
 
     public void Disable(Guid updatedBy, DateTimeOffset updatedAt)
     {
         if (Status == CustomerStatus.Disabled) return;
-        Status = CustomerStatus.Disabled; UpdatedBy = updatedBy; UpdatedAt = updatedAt.ToUniversalTime();
+        Status = CustomerStatus.Disabled;
+        UpdatedBy = updatedBy;
+        UpdatedAt = updatedAt.ToUniversalTime();
     }
 
     private void EnsureActive()
@@ -59,14 +78,16 @@ public sealed class Customer : ITenantRowVersionedEntity
 
     private static string Required(string value, int maxLength, string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value, name); var normalized = value.Trim();
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, name);
+        var normalized = value.Trim();
         if (normalized.Length > maxLength) throw new ArgumentOutOfRangeException(name, $"Value cannot exceed {maxLength} characters.");
         return normalized;
     }
 
     private static string? Optional(string? value, int maxLength, string name)
     {
-        if (string.IsNullOrWhiteSpace(value)) return null; var normalized = value.Trim();
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Trim();
         if (normalized.Length > maxLength) throw new ArgumentOutOfRangeException(name, $"Value cannot exceed {maxLength} characters.");
         return normalized;
     }

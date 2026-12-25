@@ -60,6 +60,7 @@ public sealed class TenantCrmMigrationSqlServerTests
 
             var customer = new Customer(
                 Guid.CreateVersion7(),
+                tenantA,
                 "C-TEST-001",
                 "Tenant A Customer",
                 CustomerType.Company,
