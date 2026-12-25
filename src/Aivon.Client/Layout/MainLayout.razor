@@ -1,88 +1,106 @@
 @inherits LayoutComponentBase
-@inject AivonApiClient Api
+@inject AuthApiClient Auth
+@inject AuthenticationStateProvider Authentication
 @inject NavigationManager Navigation
 
-<div class="app-shell">
-    <header class="app-topbar">
+<div class="shell">
+    <header class="topbar">
         <a class="brand" href="/">Aivon</a>
-        <span class="brand-caption">AI-Native Business Platform</span>
-        <div class="topbar-spacer"></div>
-        @if (_user is not null)
-        {
-            <span class="user-name">@_user.DisplayName</span>
-            <RadzenButton Text="退出" Icon="logout" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
-                          Click="@LogoutAsync" />
-        }
+        <nav class="main-nav">
+            <NavLink href="/" Match="NavLinkMatch.All">概览</NavLink>
+            <AuthorizeView>
+                <Authorized>
+                    <NavLink href="/customers">客户管理</NavLink>
+                </Authorized>
+            </AuthorizeView>
+        </nav>
+        <div class="account-area">
+            <AuthorizeView>
+                <Authorized Context="authState">
+                    @if (_tenants.Count > 0)
+                    {
+                        <select class="context-select" value="@_selectedTenantId" @onchange="OnTenantChanged" aria-label="当前租户">
+                            @foreach (var tenant in _tenants)
+                            {
+                                <option value="@tenant.Id">@tenant.Name</option>
+                            }
+                        </select>
+                    }
+                    @if (_organizations.Count > 0)
+                    {
+                        <select class="context-select" value="@_selectedOrganizationId" @onchange="OnOrganizationChanged" aria-label="当前组织">
+                            <option value="">全部组织</option>
+                            @foreach (var organization in _organizations)
+                            {
+                                <option value="@organization.Id">@organization.Name</option>
+                            }
+                        </select>
+                    }
+                    <span class="account-name">@authState.User.Identity?.Name</span>
+                    <button class="button subtle small" @onclick="LogoutAsync">退出</button>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="button primary small" href="/login">登录</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
     </header>
-
-    <div class="app-body">
-        @if (_user is not null)
-        {
-            <aside class="sidebar">
-                <div class="nav-caption">工作台</div>
-                <NavLink href="/" Match="NavLinkMatch.All" class="nav-link">
-                    <span class="material-symbols-outlined">dashboard</span> 工作概览
-                </NavLink>
-                <div class="nav-caption">客户关系</div>
-                <NavLink href="/customers" class="nav-link">
-                    <span class="material-symbols-outlined">groups</span> 客户管理
-                </NavLink>
-                <div class="sidebar-bottom">
-                    <div class="tenant-label">当前租户</div>
-                    <div class="tenant-value">@(_user.TenantId ?? "尚未选择租户")</div>
-                </div>
-            </aside>
-        }
-        <main class="main-content">
-            @Body
-        </main>
-    </div>
+    <main class="content">@Body</main>
+    <footer>Aivon · AI-Native .NET Application Framework</footer>
 </div>
 
-<RadzenDialog />
-<RadzenNotification />
-<RadzenTooltip />
-<RadzenContextMenu />
-
 @code {
-    private CurrentUserDto? _user;
-    private bool _loaded;
+    private IReadOnlyList<TenantOption> _tenants = [];
+    private IReadOnlyList<OrganizationOption> _organizations = [];
+    private string _selectedTenantId = "";
+    private string _selectedOrganizationId = "";
 
     protected override async Task OnInitializedAsync()
     {
-        var route = Navigation.ToBaseRelativePath(Navigation.Uri);
-        if (route.StartsWith("login", StringComparison.OrdinalIgnoreCase))
-        {
-            _loaded = true;
+        var state = await Authentication.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated != true)
             return;
-        }
 
+        _selectedTenantId = state.User.FindFirst("tenant_id")?.Value ?? "";
+        _selectedOrganizationId = state.User.FindFirst("organization_id")?.Value ?? "";
         try
         {
-            _user = await Api.GetAsync<CurrentUserDto>("/auth/me");
-            if (string.IsNullOrWhiteSpace(_user.TenantId) &&
-                !route.StartsWith("select-tenant", StringComparison.OrdinalIgnoreCase))
-            {
-                Navigation.NavigateTo("/select-tenant", replace: true);
-                return;
-            }
+            _tenants = await Auth.GetTenantsAsync();
+            if (_selectedTenantId.Length > 0)
+                _organizations = await Auth.GetOrganizationsAsync();
         }
-        catch (AivonApiException exception) when (exception.StatusCode is 401 or 403)
+        catch
         {
-            Navigation.NavigateTo("/login", replace: true);
+            _tenants = [];
+            _organizations = [];
         }
-        _loaded = true;
+    }
+
+    private async Task OnTenantChanged(ChangeEventArgs args)
+    {
+        if (!Guid.TryParse(args.Value?.ToString(), out var tenantId))
+            return;
+        await Auth.SwitchTenantAsync(tenantId);
+        Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+    }
+
+    private async Task OnOrganizationChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _selectedOrganizationId = "";
+            return;
+        }
+        if (!Guid.TryParse(value, out var organizationId))
+            return;
+        await Auth.SwitchOrganizationAsync(organizationId);
+        Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
     }
 
     private async Task LogoutAsync()
     {
-        try
-        {
-            await Api.PostAsync("/auth/logout", new { });
-        }
-        finally
-        {
-            Navigation.NavigateTo("/login", forceLoad: true);
-        }
+        await Auth.LogoutAsync();
+        Navigation.NavigateTo("/login", forceLoad: true);
     }
 }
