@@ -17,6 +17,12 @@ public interface ITenantDbContextFactory
     Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken);
 }
 
+/// <summary>Marker for any tenant-owned persistence entity.</summary>
+public interface ITenantOwnedEntity
+{
+    Guid TenantId { get; set; }
+}
+
 /// <summary>Marker for a tenant-owned entity with a Guid primary identifier.</summary>
 public interface ITenantIdentifiedEntity : ITenantOwnedEntity
 {

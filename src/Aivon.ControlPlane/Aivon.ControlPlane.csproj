@@ -2,6 +2,7 @@
   <PropertyGroup><AssemblyName>Aivon.ControlPlane</AssemblyName><RootNamespace>Aivon.ControlPlane</RootNamespace></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Aivon.Abstractions/Aivon.Abstractions.csproj" />
+    <ProjectReference Include="../Aivon.Runtime/Aivon.Runtime.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
   </ItemGroup>
