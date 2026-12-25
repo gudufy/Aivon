@@ -197,7 +197,7 @@ internal sealed class TenantOrganizationService(
             throw new ArgumentOutOfRangeException(nameof(position));
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var membershipExists = await db.TenantMemberships.AnyAsync(x =>
             x.TenantId == tenantId && x.UserId == userId && x.IsActive &&
             x.Status == TenantMembershipStatus.Active && x.Tenant.IsActive && x.User.IsActive,
@@ -279,7 +279,7 @@ internal sealed class TenantOrganizationService(
         CancellationToken cancellationToken = default)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var selected = await db.OrganizationMembers.SingleOrDefaultAsync(x =>
             x.TenantId == tenantId && x.OrganizationId == organizationId &&
             x.UserId == userId && x.Status == 1 &&
