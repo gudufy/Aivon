@@ -438,6 +438,8 @@ internal static class BffEndpoints
                     continue;
                 }
                 if (!capabilityRegistry.TryGet(action.CapabilityId, out var capability) ||
+                    !capability.Descriptor.IsEnabled ||
+                    (capability.Descriptor.Exposure & CapabilityExposure.UI) == 0 ||
                     !await authorizer.AuthorizeAsync(capability.Descriptor, context, cancellationToken))
                     continue;
                 actions.Add(action);
