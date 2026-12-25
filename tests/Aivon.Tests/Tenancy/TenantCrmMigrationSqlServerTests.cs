@@ -76,6 +76,7 @@ public sealed class TenantCrmMigrationSqlServerTests
 
             var crossTenantContact = new CustomerContact(
                 Guid.CreateVersion7(),
+                tenantB,
                 await GetCustomerIdAsync(options, tenantA),
                 "Cross Tenant Contact",
                 DateTimeOffset.UtcNow);
