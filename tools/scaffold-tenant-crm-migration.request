@@ -1,2 +1,3 @@
 Generate the initial tenant database migration from the CRM module's ITenantModelContributor using .NET 11 EF Core tooling in CI.
 Retry with an absolute assembly path because EF tooling executes from the migration project directory.
+Build the CRM assembly before checking the design-time assembly path.

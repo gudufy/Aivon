@@ -40,6 +40,8 @@ jobs:
           dotnet-version: 11.0.x
       - name: Restore
         run: dotnet restore Aivon.sln
+      - name: Build CRM model assembly
+        run: dotnet build src/Modules/CRM/Aivon.Crm/Aivon.Crm.csproj --configuration Release --no-restore
       - name: Install EF tooling
         run: dotnet tool install --global dotnet-ef --version 11.0.1
       - name: Generate tenant migration from CRM module model
