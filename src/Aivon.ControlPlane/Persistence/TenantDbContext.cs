@@ -45,6 +45,7 @@ public sealed class TenantDbContext(
     public DbSet<CapabilityIdempotencyRecord> CapabilityIdempotencyRecords => Set<CapabilityIdempotencyRecord>();
     public DbSet<CapabilityApprovalRequest> CapabilityApprovalRequests => Set<CapabilityApprovalRequest>();
     public DbSet<CapabilityApprovalAction> CapabilityApprovalActions => Set<CapabilityApprovalAction>();
+    public DbSet<FormInstance> FormInstances => Set<FormInstance>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -114,6 +115,21 @@ public sealed class TenantDbContext(
             e.Property(x => x.ActionType).HasMaxLength(40).IsRequired();
             e.Property(x => x.Comment).HasMaxLength(2000);
             e.HasIndex(x => new { x.TenantId, x.ApprovalId, x.OccurredAt });
+        });
+        modelBuilder.Entity<FormInstance>(e =>
+        {
+            e.ToTable("FormInstances");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.FormDefinitionId).HasMaxLength(200).IsRequired();
+            e.Property(x => x.FormVersion).IsRequired();
+            e.Property(x => x.OwnerUserId).IsRequired();
+            e.Property(x => x.Status).HasConversion<int>().IsRequired();
+            e.Property(x => x.FormDataJson).HasColumnType("nvarchar(max)").IsRequired();
+            e.Property(x => x.DataVersion).IsRequired();
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.TenantId, x.OwnerUserId, x.Status, x.UpdatedAt });
+            e.HasIndex(x => new { x.TenantId, x.ExpiresAt });
+            e.HasIndex(x => new { x.TenantId, x.FormDefinitionId, x.FormVersion });
         });
         foreach (var contributor in _modelContributors)
             contributor.Configure(modelBuilder);
