@@ -117,10 +117,11 @@ public sealed record CapabilityApprovalSnapshot(
     Guid InitiatorId,
     string? IdempotencyKey);
 
-public sealed class CapabilityApprovalRequiredException(Guid approvalId)
+public sealed class CapabilityApprovalRequiredException(Guid approvalId, Guid operationId)
     : Exception($"Capability execution requires approval '{approvalId}'.")
 {
     public Guid ApprovalId { get; } = approvalId;
+    public Guid OperationId { get; } = operationId;
 }
 
 public interface ICapabilityApprovalPolicyEvaluator
