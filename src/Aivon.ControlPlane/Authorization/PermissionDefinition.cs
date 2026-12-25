@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Aivon.ControlPlane.Authorization;
 
 public sealed record PermissionDefinition(string Code, string Name, string ModuleId);
