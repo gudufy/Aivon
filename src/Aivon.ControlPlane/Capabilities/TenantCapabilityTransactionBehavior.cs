@@ -26,65 +26,73 @@ public sealed class TenantCapabilityTransactionBehavior(
             throw new UnauthorizedAccessException("A trusted tenant context is required for a command transaction.");
 
         var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
-        CapabilityIdempotencyRecord? idempotencyRecord = null;
-        string? inputHash = null;
-        string? idempotencyKey = null;
-
-        if (capability.RequiresIdempotencyKey)
+        try
         {
-            idempotencyKey = context.IdempotencyKey?.Trim();
-            if (string.IsNullOrWhiteSpace(idempotencyKey))
-                throw new ValidationException("An idempotency key is required.");
-            if (idempotencyKey.Length > 200)
-                throw new ValidationException("Idempotency key cannot exceed 200 characters.");
+            CapabilityIdempotencyRecord? idempotencyRecord = null;
+            string? inputHash = null;
+            string? idempotencyKey = null;
 
-            inputHash = ComputeInputHash(input);
-            var existing = await FindIdempotencyRecordAsync(
-                db, context.TenantId, capability.Id, idempotencyKey, cancellationToken);
-            if (existing is not null)
-                return CreateReplayOrThrow(existing, inputHash);
-
-            idempotencyRecord = new CapabilityIdempotencyRecord
+            if (capability.RequiresIdempotencyKey)
             {
-                Id = Guid.CreateVersion7(),
-                TenantId = context.TenantId,
-                CapabilityId = capability.Id,
-                IdempotencyKey = idempotencyKey,
-                InputHash = inputHash,
-                Status = CapabilityIdempotencyStatus.Running,
-                ResultJson = "null",
-                ResultType = "null",
-                OperationId = operationId,
-                StartedAt = timeProvider.GetUtcNow()
-            };
-        }
+                idempotencyKey = context.IdempotencyKey?.Trim();
+                if (string.IsNullOrWhiteSpace(idempotencyKey))
+                    throw new ValidationException("An idempotency key is required.");
+                if (idempotencyKey.Length > 200)
+                    throw new ValidationException("Idempotency key cannot exceed 200 characters.");
 
-        var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        if (idempotencyRecord is not null)
-        {
-            db.CapabilityIdempotencyRecords.Add(idempotencyRecord);
-            try
-            {
-                // Reserve the key inside the same transaction as the business operation.
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateException)
-            {
-                await transaction.RollbackAsync(CancellationToken.None);
-                await transaction.DisposeAsync();
-                db.Entry(idempotencyRecord).State = EntityState.Detached;
-
+                inputHash = ComputeInputHash(input);
                 var existing = await FindIdempotencyRecordAsync(
-                    db, context.TenantId, capability.Id, idempotencyKey!, CancellationToken.None);
+                    db, context.TenantId, capability.Id, idempotencyKey, cancellationToken);
                 if (existing is not null)
-                    return CreateReplayOrThrow(existing, inputHash!);
-                throw;
-            }
-        }
+                    return CreateReplayOrThrow(db, existing, inputHash);
 
-        return new TenantCapabilityTransactionScope(
-            db, transaction, capability, input, context, operationId,
-            timeProvider.GetUtcNow(), timeProvider, idempotencyRecord);
+                idempotencyRecord = new CapabilityIdempotencyRecord
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = context.TenantId,
+                    CapabilityId = capability.Id,
+                    IdempotencyKey = idempotencyKey,
+                    InputHash = inputHash,
+                    Status = CapabilityIdempotencyStatus.Running,
+                    ResultJson = "null",
+                    ResultType = "null",
+                    OperationId = operationId,
+                    StartedAt = timeProvider.GetUtcNow()
+                };
+            }
+
+            var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            if (idempotencyRecord is not null)
+            {
+                db.CapabilityIdempotencyRecords.Add(idempotencyRecord);
+                try
+                {
+                    // Reserve the key inside the same transaction as the business operation.
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateException)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    await transaction.DisposeAsync();
+                    db.Entry(idempotencyRecord).State = EntityState.Detached;
+
+                    var existing = await FindIdempotencyRecordAsync(
+                        db, context.TenantId, capability.Id, idempotencyKey!, CancellationToken.None);
+                    if (existing is not null)
+                        return CreateReplayOrThrow(db, existing, inputHash!);
+                    throw;
+                }
+            }
+
+            return new TenantCapabilityTransactionScope(
+                db, transaction, capability, input, context, operationId,
+                timeProvider.GetUtcNow(), timeProvider, idempotencyRecord);
+        }
+        catch
+        {
+            await db.DisposeAsync();
+            throw;
+        }
     }
 
     private static async Task<CapabilityIdempotencyRecord?> FindIdempotencyRecordAsync(
@@ -98,6 +106,7 @@ public sealed class TenantCapabilityTransactionBehavior(
             cancellationToken);
 
     private static ICapabilityTransactionScope CreateReplayOrThrow(
+        TenantDbContext db,
         CapabilityIdempotencyRecord record,
         string inputHash)
     {
@@ -107,14 +116,14 @@ public sealed class TenantCapabilityTransactionBehavior(
         if (record.Status != CapabilityIdempotencyStatus.Completed || record.CompletedAt is null)
             throw new CapabilityIdempotencyConflictException(
                 "A request with this idempotency key is already in progress.");
-        return new ReplayScope(record.ResultJson, record.OperationId);
+        return new ReplayScope(db, record.ResultJson, record.OperationId);
     }
 
     private static string ComputeInputHash(object input) =>
         Convert.ToHexString(SHA256.HashData(
             JsonSerializer.SerializeToUtf8Bytes(input, input.GetType(), JsonOptions)));
 
-    private sealed class ReplayScope(string resultJson, Guid operationId) : ICapabilityTransactionScope
+    private sealed class ReplayScope(TenantDbContext db, string resultJson, Guid operationId) : ICapabilityTransactionScope
     {
         public bool IsReplay => true;
         public Guid? ReplayOperationId => operationId;
@@ -125,7 +134,7 @@ public sealed class TenantCapabilityTransactionBehavior(
         public Task CommitAsync(object? result, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("An idempotency replay cannot be committed again.");
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public ValueTask DisposeAsync() => db.DisposeAsync();
     }
 
     private sealed class TenantCapabilityTransactionScope(
@@ -222,6 +231,7 @@ public sealed class TenantCapabilityTransactionBehavior(
                 catch { /* Preserve the original execution failure. */ }
             }
             await transaction.DisposeAsync();
+            await db.DisposeAsync();
         }
     }
 }
