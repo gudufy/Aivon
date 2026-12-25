@@ -24,6 +24,24 @@ public sealed class CustomerFieldPermissionPolicy(IFieldPermissionResolver resol
         }
     }
 
+    public async ValueTask<CustomerContactDetail> FilterReadableContactAsync(
+        CapabilityExecutionContext context,
+        CustomerContactDetail detail,
+        CancellationToken cancellationToken)
+    {
+        if (context.Actor.UserId is not Guid userId || userId == Guid.Empty)
+            throw new UnauthorizedAccessException("An authenticated user actor is required.");
+
+        var permissions = await resolver.ResolveAsync(
+            context.TenantId, userId, context.OrganizationId, EntityId, cancellationToken);
+        return detail with
+        {
+            Name = permissions.CanRead("Contacts.Name", sensitive: true) ? detail.Name : "[Restricted]",
+            Phone = permissions.CanRead("Contacts.Phone", sensitive: true) ? detail.Phone : null,
+            Email = permissions.CanRead("Contacts.Email", sensitive: true) ? detail.Email : null
+        };
+    }
+
     public async ValueTask<CustomerDetail> FilterReadableFieldsAsync(
         CapabilityExecutionContext context,
         CustomerDetail detail,
@@ -38,7 +56,13 @@ public sealed class CustomerFieldPermissionPolicy(IFieldPermissionResolver resol
         {
             ContactPhone = permissions.CanRead("ContactPhone", sensitive: true) ? detail.ContactPhone : null,
             Email = permissions.CanRead("Email", sensitive: true) ? detail.Email : null,
-            Address = permissions.CanRead("Address", sensitive: true) ? detail.Address : null
+            Address = permissions.CanRead("Address", sensitive: true) ? detail.Address : null,
+            Contacts = detail.Contacts.Select(contact => contact with
+            {
+                Name = permissions.CanRead("Contacts.Name", sensitive: true) ? contact.Name : "[Restricted]",
+                Phone = permissions.CanRead("Contacts.Phone", sensitive: true) ? contact.Phone : null,
+                Email = permissions.CanRead("Contacts.Email", sensitive: true) ? contact.Email : null
+            }).ToArray()
         };
     }
 }
