@@ -4,6 +4,7 @@ using Aivon.Api;
 using Aivon.Capabilities;
 using Aivon.ControlPlane;
 using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Persistence;
 using Aivon.Runtime;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
