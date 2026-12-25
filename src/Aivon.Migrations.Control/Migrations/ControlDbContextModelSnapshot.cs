@@ -70,8 +70,7 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.HasAlternateKey("TenantId", "Id");
 
                 b.HasIndex("TenantId", "RoleId", "ResourceType", "PermissionCode", "ScopeType", "ScopeId")
-                    .IsUnique()
-                    .HasFilter("[ScopeId] IS NOT NULL");
+                    .IsUnique();
 
                 b.ToTable("DataScopeDefinitions", t =>
                     {
