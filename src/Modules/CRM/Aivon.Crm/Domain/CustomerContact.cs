@@ -20,11 +20,12 @@ public sealed class CustomerContact : ITenantIdentifiedEntity
     Guid ITenantIdentifiedEntity.Id { get => Id; set => Id = value; }
     Guid ITenantOwnedEntity.TenantId { get => TenantId; set => TenantId = value; }
 
-    public CustomerContact(Guid id, Guid customerId, string name, DateTimeOffset createdAt)
+    public CustomerContact(Guid id, Guid tenantId, Guid customerId, string name, DateTimeOffset createdAt)
     {
         if (id == Guid.Empty) throw new ArgumentException("Contact ID cannot be empty.", nameof(id));
+        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant ID cannot be empty.", nameof(tenantId));
         if (customerId == Guid.Empty) throw new ArgumentException("Customer ID cannot be empty.", nameof(customerId));
-        Id = id; CustomerId = customerId; Name = Required(name, 160, nameof(name)); CreatedAt = createdAt.ToUniversalTime();
+        Id = id; TenantId = tenantId; CustomerId = customerId; Name = Required(name, 160, nameof(name)); CreatedAt = createdAt.ToUniversalTime();
     }
 
     public void Update(string? position, string? phone, string? email, bool isPrimary, DateTimeOffset updatedAt)

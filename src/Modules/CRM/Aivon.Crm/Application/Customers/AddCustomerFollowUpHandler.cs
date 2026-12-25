@@ -28,7 +28,7 @@ internal sealed class AddCustomerFollowUpHandler(
             throw new InvalidOperationException("A disabled customer cannot receive new follow-ups.");
 
         var followUp = new CustomerFollowUp(
-            Guid.CreateVersion7(), customer.Id, input.FollowUpType, input.Content,
+            Guid.CreateVersion7(), context.TenantId, customer.Id, input.FollowUpType, input.Content,
             input.FollowUpAt, input.NextFollowUpAt, actorId, timeProvider.GetUtcNow());
         db.Add(followUp);
         await db.SaveChangesAsync(cancellationToken);

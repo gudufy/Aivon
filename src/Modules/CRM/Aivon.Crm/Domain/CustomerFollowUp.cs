@@ -19,11 +19,12 @@ public sealed class CustomerFollowUp : ITenantIdentifiedEntity
     Guid ITenantIdentifiedEntity.Id { get => Id; set => Id = value; }
     Guid ITenantOwnedEntity.TenantId { get => TenantId; set => TenantId = value; }
 
-    public CustomerFollowUp(Guid id, Guid customerId, string followUpType, string content, DateTimeOffset followUpAt, DateTimeOffset? nextFollowUpAt, Guid createdBy, DateTimeOffset createdAt)
+    public CustomerFollowUp(Guid id, Guid tenantId, Guid customerId, string followUpType, string content, DateTimeOffset followUpAt, DateTimeOffset? nextFollowUpAt, Guid createdBy, DateTimeOffset createdAt)
     {
         if (id == Guid.Empty) throw new ArgumentException("Follow-up ID cannot be empty.", nameof(id));
+        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant ID cannot be empty.", nameof(tenantId));
         if (customerId == Guid.Empty) throw new ArgumentException("Customer ID cannot be empty.", nameof(customerId));
-        Id = id; CustomerId = customerId; FollowUpType = Required(followUpType, 40, nameof(followUpType));
+        Id = id; TenantId = tenantId; CustomerId = customerId; FollowUpType = Required(followUpType, 40, nameof(followUpType));
         Content = Required(content, 4000, nameof(content)); FollowUpAt = followUpAt.ToUniversalTime();
         NextFollowUpAt = nextFollowUpAt?.ToUniversalTime(); CreatedBy = createdBy; CreatedAt = createdAt.ToUniversalTime();
     }

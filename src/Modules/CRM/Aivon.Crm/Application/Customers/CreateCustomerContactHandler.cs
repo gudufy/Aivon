@@ -38,7 +38,7 @@ internal sealed class CreateCustomerContactHandler(
             }
         }
 
-        var contact = new CustomerContact(Guid.CreateVersion7(), customer.Id, input.Name, now);
+        var contact = new CustomerContact(Guid.CreateVersion7(), context.TenantId, customer.Id, input.Name, now);
         contact.Update(input.Position, input.Phone, input.Email, input.IsPrimary, now);
         customer.Contacts.Add(contact);
         await db.SaveChangesAsync(cancellationToken);
