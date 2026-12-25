@@ -1,0 +1,41 @@
+namespace Aivon.Forms.Application;
+
+public sealed record CreateFormInstanceInput(
+    string FormDefinitionId,
+    int FormVersion,
+    string? FormDataJson,
+    Guid? ConversationId = null,
+    Guid? AgentRunId = null,
+    Guid? ArtifactId = null,
+    Guid? BusinessObjectId = null,
+    int ExpiresInHours = 24);
+
+public sealed record SaveFormInstanceInput(
+    Guid FormInstanceId,
+    string FormDataJson,
+    int DataVersion,
+    string RowVersion);
+
+public sealed record GetFormInstanceInput(Guid FormInstanceId);
+
+public sealed record CancelFormInstanceInput(
+    Guid FormInstanceId,
+    int DataVersion,
+    string RowVersion);
+
+public sealed record FormInstanceDetail(
+    Guid Id,
+    string FormDefinitionId,
+    int FormVersion,
+    Guid OwnerUserId,
+    Guid? ConversationId,
+    Guid? AgentRunId,
+    Guid? ArtifactId,
+    Guid? BusinessObjectId,
+    int Status,
+    string FormDataJson,
+    int DataVersion,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset ExpiresAt,
+    string RowVersion);
