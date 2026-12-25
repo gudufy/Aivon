@@ -57,9 +57,9 @@
         <EditForm Model="@_model" OnValidSubmit="@SaveAsync">
             <DataAnnotationsValidator />
             <ValidationSummary />
-            @if (ActiveForm is not null)
+            @if (ActiveForm is { } activeForm)
             {
-                <DynamicFormRenderer Definition="@ActiveForm" Values="@_formValues"
+                <DynamicFormRenderer Definition="@activeForm" Values="@_formValues"
                                       ValueChanged="@OnFormFieldChanged" />
             }
             <div class="editor-actions">
