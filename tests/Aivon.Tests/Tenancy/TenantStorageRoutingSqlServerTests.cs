@@ -135,6 +135,11 @@ public sealed class TenantStorageRoutingSqlServerTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => resolver.ResolveAsync(dedicatedTenant, CancellationToken.None));
+
+        var invalidBinding = await controlDb.TenantStorageBindings.SingleAsync(
+            x => x.TenantId == extraDedicatedTenant);
+        invalidBinding.Status = 2;
+        await controlDb.SaveChangesAsync();
     }
     private static string WithDatabase(string connectionString, string databaseName)
     {
