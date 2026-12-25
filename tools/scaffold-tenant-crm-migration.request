@@ -1,0 +1,1 @@
+Generate the initial tenant database migration from the CRM module's ITenantModelContributor using .NET 11 EF Core tooling in CI.

@@ -24,7 +24,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Migrations.Tenant", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Migrations.Runner", "src\Aivon.Migrations.Runner\Aivon.Migrations.Runner.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Crm", "src\\Modules\\CRM\\Aivon.Crm\\Aivon.Crm.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Crm", "src\Modules\CRM\Aivon.Crm\Aivon.Crm.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}"
 EndProject
 Global
   GlobalSection(SolutionConfigurationPlatforms) = preSolution
