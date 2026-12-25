@@ -861,7 +861,7 @@
                 {
                     try
                     {
-                        await Api.ExecuteCapabilityAsync<bool>(
+                        var completed = await Api.ExecuteCapabilityAsync<bool>(
                             "form.instance.complete",
                             new
                             {
@@ -870,6 +870,8 @@
                                 dataVersion = _activeDraft.DataVersion,
                                 rowVersion = _activeDraft.RowVersion
                             });
+                        if (completed != true)
+                            throw new AivonApiException(409, "表单草稿未能关联到已创建的客户记录。");
                     }
                     catch (AivonApiException)
                     {
