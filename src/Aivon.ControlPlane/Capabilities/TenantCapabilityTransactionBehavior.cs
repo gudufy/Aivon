@@ -225,13 +225,25 @@ public sealed class TenantCapabilityTransactionBehavior(
 
         public async ValueTask DisposeAsync()
         {
-            if (!_committed)
+            try
             {
-                try { await transaction.RollbackAsync(CancellationToken.None); }
-                catch { /* Preserve the original execution failure. */ }
+                if (!_committed)
+                {
+                    try { await transaction.RollbackAsync(CancellationToken.None); }
+                    catch { /* Preserve the original execution failure. */ }
+                }
             }
-            await transaction.DisposeAsync();
-            await db.DisposeAsync();
+            finally
+            {
+                try
+                {
+                    await transaction.DisposeAsync();
+                }
+                finally
+                {
+                    await db.DisposeAsync();
+                }
+            }
         }
     }
 }
