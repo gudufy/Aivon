@@ -149,6 +149,165 @@
                 }
             </div>
         }
+
+        <div class="detail-tools">
+            @if (Can("crm.customer-contact.create"))
+            {
+                <RadzenButton Text="添加联系人" Icon="person_add" Size="ButtonSize.Small"
+                              Click="@(() => _showContactEditor = !_showContactEditor)" />
+            }
+            @if (Can("crm.customer.follow-up.add"))
+            {
+                <RadzenButton Text="记录跟进" Icon="edit_note" Size="ButtonSize.Small"
+                              Click="@(() => _showFollowUpEditor = !_showFollowUpEditor)" />
+            }
+            @if (Can("crm.customer-tag.create") && Can("crm.customer-tag.change"))
+            {
+                <RadzenButton Text="新增标签" Icon="sell" Size="ButtonSize.Small"
+                              Click="@(() => _showTagEditor = !_showTagEditor)" />
+            }
+        </div>
+
+        @if (_showContactEditor)
+        {
+            <section class="inline-editor">
+                <h3>添加联系人</h3>
+                <EditForm Model="@_contactModel" OnValidSubmit="@CreateContactAsync">
+                    <DataAnnotationsValidator />
+                    <div class="editor-grid">
+                        @if (HasField("Contacts.Name"))
+                        {
+                            <div class="form-field">
+                                <label>姓名 <span class="required">*</span></label>
+                                <InputText class="form-input" @bind-Value="_contactModel.Name" disabled="@FieldReadOnly("Contacts.Name")" />
+                            </div>
+                        }
+                        <div class="form-field">
+                            <label>职位</label>
+                            <InputText class="form-input" @bind-Value="_contactModel.Position" />
+                        </div>
+                        @if (HasField("Contacts.Phone"))
+                        {
+                            <div class="form-field">
+                                <label>电话</label>
+                                <InputText class="form-input" @bind-Value="_contactModel.Phone" disabled="@FieldReadOnly("Contacts.Phone")" />
+                            </div>
+                        }
+                        @if (HasField("Contacts.Email"))
+                        {
+                            <div class="form-field">
+                                <label>邮箱</label>
+                                <InputText class="form-input" @bind-Value="_contactModel.Email" disabled="@FieldReadOnly("Contacts.Email")" />
+                            </div>
+                        }
+                        <label class="check-row"><InputCheckbox @bind-Value="_contactModel.IsPrimary" /> 设为主要联系人</label>
+                    </div>
+                    <div class="editor-actions">
+                        <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@(() => _showContactEditor = false)" />
+                        <RadzenButton Text="保存联系人" ButtonType="ButtonType.Submit" IsBusy="@_detailSaving" Disabled="@_detailSaving" />
+                    </div>
+                </EditForm>
+            </section>
+        }
+
+        @if (_showFollowUpEditor)
+        {
+            <section class="inline-editor">
+                <h3>记录客户跟进</h3>
+                <EditForm Model="@_followUpModel" OnValidSubmit="@AddFollowUpAsync">
+                    <DataAnnotationsValidator />
+                    <div class="editor-grid">
+                        <div class="form-field">
+                            <label>跟进方式</label>
+                            <InputSelect class="form-input" @bind-Value="_followUpModel.FollowUpType">
+                                <option value="Call">电话</option>
+                                <option value="Visit">拜访</option>
+                                <option value="Email">邮件</option>
+                                <option value="Meeting">会议</option>
+                                <option value="Other">其他</option>
+                            </InputSelect>
+                        </div>
+                        @if (HasField("FollowUps.Content"))
+                        {
+                            <div class="form-field full-field">
+                                <label>跟进内容 <span class="required">*</span></label>
+                                <InputTextArea class="form-input" @bind-Value="_followUpModel.Content" disabled="@FieldReadOnly("FollowUps.Content")" />
+                            </div>
+                        }
+                        <div class="form-field">
+                            <label>下次跟进日期</label>
+                            <InputDate class="form-input" @bind-Value="_followUpModel.NextFollowUpAt" />
+                        </div>
+                    </div>
+                    <div class="editor-actions">
+                        <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@(() => _showFollowUpEditor = false)" />
+                        <RadzenButton Text="保存跟进" ButtonType="ButtonType.Submit" IsBusy="@_detailSaving" Disabled="@_detailSaving" />
+                    </div>
+                </EditForm>
+            </section>
+        }
+
+        @if (_showTagEditor)
+        {
+            <section class="inline-editor">
+                <h3>创建并添加标签</h3>
+                <EditForm Model="@_tagModel" OnValidSubmit="@CreateAndAttachTagAsync">
+                    <DataAnnotationsValidator />
+                    <div class="editor-grid">
+                        <div class="form-field">
+                            <label>标签编码</label>
+                            <InputText class="form-input" @bind-Value="_tagModel.Code" />
+                        </div>
+                        <div class="form-field">
+                            <label>标签名称</label>
+                            <InputText class="form-input" @bind-Value="_tagModel.Name" />
+                        </div>
+                    </div>
+                    <div class="editor-actions">
+                        <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@(() => _showTagEditor = false)" />
+                        <RadzenButton Text="创建并添加" ButtonType="ButtonType.Submit" IsBusy="@_detailSaving" Disabled="@_detailSaving" />
+                    </div>
+                </EditForm>
+            </section>
+        }
+
+        @if (_selected.Tags is { Count: > 0 })
+        {
+            <h3 class="detail-subtitle">客户标签</h3>
+            <div class="tag-list">
+                @foreach (var tag in _selected.Tags)
+                {
+                    <span class="customer-tag">
+                        @tag.Name
+                        @if (Can("crm.customer-tag.change"))
+                        {
+                            <button title="移除标签" @onclick="() => RemoveTagAsync(tag)">×</button>
+                        }
+                    </span>
+                }
+            </div>
+        }
+
+        @if (_selected.FollowUps is { Count: > 0 })
+        {
+            <h3 class="detail-subtitle">跟进记录</h3>
+            <div class="follow-up-list">
+                @foreach (var followUp in _selected.FollowUps)
+                {
+                    <article class="follow-up-item">
+                        <div class="follow-up-meta">
+                            <strong>@FollowUpTypeName(followUp.FollowUpType)</strong>
+                            <span>@followUp.FollowUpAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                        </div>
+                        <p>@followUp.Content</p>
+                        @if (followUp.NextFollowUpAt is not null)
+                        {
+                            <small>下次跟进：@followUp.NextFollowUpAt.Value.ToLocalTime().ToString("yyyy-MM-dd")</small>
+                        }
+                    </article>
+                }
+            </div>
+        }
     </section>
 }
 
