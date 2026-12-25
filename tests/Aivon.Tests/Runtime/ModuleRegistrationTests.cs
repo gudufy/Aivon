@@ -13,7 +13,7 @@ public sealed class ModuleRegistrationTests
     {
         InitializationOrder.Items.Clear();
 
-        await using var host = new HostBuilder()
+        using var host = new HostBuilder()
             .ConfigureServices(services => services.AddAivon(builder =>
             {
                 builder.AddModule<FirstModule>();
@@ -67,7 +67,7 @@ public sealed class ModuleRegistrationTests
     [Fact]
     public async Task Failed_module_initialization_marks_runtime_failed()
     {
-        await using var host = new HostBuilder()
+        using var host = new HostBuilder()
             .ConfigureServices(services => services.AddAivon(builder => builder.AddModule<FailingModule>()))
             .Build();
 

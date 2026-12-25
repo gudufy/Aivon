@@ -16,7 +16,7 @@ public sealed class TenantDbContextIsolationTests
         await using (var dbA = CreateContext(databaseName, tenantA))
         {
             var record = new TenantProbe { Id = Guid.NewGuid(), Name = "Tenant A" };
-            dbA.Probes.Add(record);
+            dbA.Set<TenantProbe>().Add(record);
             await dbA.SaveChangesAsync();
             Assert.Equal(tenantA, record.TenantId);
         }
@@ -24,16 +24,16 @@ public sealed class TenantDbContextIsolationTests
         await using (var dbB = CreateContext(databaseName, tenantB))
         {
             var record = new TenantProbe { Id = Guid.NewGuid(), TenantId = tenantA, Name = "Tenant B" };
-            dbB.Probes.Add(record);
+            dbB.Set<TenantProbe>().Add(record);
             await dbB.SaveChangesAsync();
             Assert.Equal(tenantB, record.TenantId);
-            Assert.Empty(await dbB.Probes.Where(x => x.Name == "Tenant A").ToListAsync());
-            Assert.Single(await dbB.Probes.ToListAsync());
+            Assert.Empty(await dbB.Set<TenantProbe>().Where(x => x.Name == "Tenant A").ToListAsync());
+            Assert.Single(await dbB.Set<TenantProbe>().ToListAsync());
         }
 
         await using var verifyA = CreateContext(databaseName, tenantA);
-        Assert.Single(await verifyA.Probes.ToListAsync());
-        Assert.Equal("Tenant A", (await verifyA.Probes.SingleAsync()).Name);
+        Assert.Single(await verifyA.Set<TenantProbe>().ToListAsync());
+        Assert.Equal("Tenant A", (await verifyA.Set<TenantProbe>().SingleAsync()).Name);
     }
 
     [Fact]
