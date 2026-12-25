@@ -1,3 +1,2 @@
-migration=AddTenantDataScopes
+migration=AddTenantFieldPermissions
 source=ControlDbContextModel
-retry=control-data-scope-model-compiles
