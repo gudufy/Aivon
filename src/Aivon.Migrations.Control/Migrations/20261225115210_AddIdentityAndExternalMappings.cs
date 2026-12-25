@@ -408,6 +408,15 @@ public partial class _20261225115210_AddIdentityAndExternalMappings : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("""
+            IF EXISTS (
+                SELECT 1
+                FROM [dbo].[ExternalUserMappings] AS [m]
+                INNER JOIN [dbo].[ExternalIdentityProviders] AS [p] ON [p].[Id] = [m].[ProviderId]
+                WHERE [p].[Scheme] <> N'legacy-subject')
+                THROW 51000, 'Cannot downgrade Identity while non-legacy external identity mappings exist.', 1;
+            """);
+
         // Restore the legacy subject column from the compatibility provider before
         // removing the normalized external identity mapping tables.
         migrationBuilder.AddColumn<string>(
