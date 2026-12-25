@@ -3,6 +3,7 @@ using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.ControlPlane.Authorization;
 using Aivon.Crm.Application.Customers;
+using Aivon.Crm.Domain;
 using Aivon.Crm.Infrastructure;
 using Aivon.Crm.Metadata;
 using Aivon.Metadata;
