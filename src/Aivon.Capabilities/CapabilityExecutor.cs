@@ -8,7 +8,8 @@ namespace Aivon.Capabilities;
 internal sealed class CapabilityExecutor(
     CapabilityRegistry registry,
     IServiceProvider services,
-    ICapabilityAuthorizer authorizer) : ICapabilityExecutor
+    ICapabilityAuthorizer authorizer,
+    ICapabilityTransactionBehavior transactionBehavior) : ICapabilityExecutor
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -23,7 +24,8 @@ internal sealed class CapabilityExecutor(
         if (registration.InputType != typeof(TInput) || registration.OutputType != typeof(TOutput))
             throw new InvalidOperationException($"The input/output contract for '{capabilityId}' does not match.");
 
-        var output = await ExecuteCoreAsync(registration, input!, context, cancellationToken);
+        var operationId = Guid.CreateVersion7();
+        var output = await ExecuteCoreAsync(registration, input!, context, operationId, cancellationToken);
         return output is null ? default! : (TOutput)output;
     }
 
@@ -50,7 +52,7 @@ internal sealed class CapabilityExecutor(
                 return Rejected(operationId, context, "INVALID_ARGUMENT", "Capability input cannot be null.");
 
             var executionContext = context with { IdempotencyKey = invocation.IdempotencyKey };
-            var output = await ExecuteCoreAsync(registration, input, executionContext, cancellationToken);
+            var output = await ExecuteCoreAsync(registration, input, executionContext, operationId, cancellationToken);
             var data = output is null
                 ? (JsonElement?)null
                 : JsonSerializer.SerializeToElement(output, registration.OutputType, JsonOptions);
@@ -106,6 +108,7 @@ internal sealed class CapabilityExecutor(
         CapabilityRegistration registration,
         object input,
         CapabilityExecutionContext context,
+        Guid operationId,
         CancellationToken cancellationToken)
     {
         var descriptor = registration.Descriptor;
@@ -143,6 +146,16 @@ internal sealed class CapabilityExecutor(
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(descriptor.Timeout);
+
+        if (descriptor.Kind == CapabilityKind.Command)
+        {
+            await using var transaction = await transactionBehavior.BeginAsync(
+                descriptor, input, context, operationId, timeout.Token);
+            var output = await registration.Invoke(services, input, context, timeout.Token);
+            await transaction.CommitAsync(output, timeout.Token);
+            return output;
+        }
+
         return await registration.Invoke(services, input, context, timeout.Token);
     }
 

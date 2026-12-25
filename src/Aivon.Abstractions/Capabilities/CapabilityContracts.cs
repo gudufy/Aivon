@@ -123,3 +123,20 @@ public interface ICapabilityExecutor
         CapabilityExecutionContext context,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>Begins the tenant-database transaction boundary for a command capability.</summary>
+public interface ICapabilityTransactionBehavior
+{
+    ValueTask<ICapabilityTransactionScope> BeginAsync(
+        CapabilityDescriptor capability,
+        object input,
+        CapabilityExecutionContext context,
+        Guid operationId,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>Commits business changes together with audit and outbox records.</summary>
+public interface ICapabilityTransactionScope : IAsyncDisposable
+{
+    Task CommitAsync(object? result, CancellationToken cancellationToken);
+}

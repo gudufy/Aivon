@@ -35,6 +35,7 @@ public static class CapabilityServiceCollectionExtensions
         services.TryAddSingleton<CapabilityRegistry>();
         services.TryAddScoped<ICapabilityExecutor, CapabilityExecutor>();
         services.TryAddScoped<ICapabilityAuthorizer, DenyAllCapabilityAuthorizer>();
+        services.TryAddScoped<ICapabilityTransactionBehavior, MissingCapabilityTransactionBehavior>();
         return services;
     }
 
@@ -79,4 +80,16 @@ internal sealed class DenyAllCapabilityAuthorizer : ICapabilityAuthorizer
         CapabilityExecutionContext context,
         CancellationToken cancellationToken) =>
         ValueTask.FromResult(false);
+}
+
+internal sealed class MissingCapabilityTransactionBehavior : ICapabilityTransactionBehavior
+{
+    public ValueTask<ICapabilityTransactionScope> BeginAsync(
+        CapabilityDescriptor capability,
+        object input,
+        CapabilityExecutionContext context,
+        Guid operationId,
+        CancellationToken cancellationToken) =>
+        ValueTask.FromException<ICapabilityTransactionScope>(
+            new InvalidOperationException("Command capabilities require a tenant transaction, audit and outbox provider."));
 }

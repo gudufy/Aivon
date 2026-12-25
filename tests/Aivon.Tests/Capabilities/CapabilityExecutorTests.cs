@@ -9,7 +9,7 @@ namespace Aivon.Tests.Capabilities;
 public sealed class CapabilityExecutorTests
 {
     private static readonly CapabilityDescriptor Descriptor =
-        new("math.double", "Double a number", "Returns the input multiplied by two.");
+        new("math.double", "Double a number", "Returns the input multiplied by two.") { Kind = CapabilityKind.Query };
 
     [Fact]
     public async Task Capability_execution_is_denied_by_default()
@@ -116,7 +116,7 @@ public sealed class CapabilityExecutorTests
     {
         var services = CreateAuthorizedServices();
         services.AddCapability<PositiveInput, int, PositiveHandler>(
-            new CapabilityDescriptor("math.positive", "Positive", "Positive number only."));
+            new CapabilityDescriptor("math.positive", "Positive", "Positive number only.") { Kind = CapabilityKind.Query });
         await using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var executor = scope.ServiceProvider.GetRequiredService<ICapabilityExecutor>();
@@ -137,6 +137,7 @@ public sealed class CapabilityExecutorTests
         services.AddCapability<int, int, SlowHandler>(
             new CapabilityDescriptor("math.slow", "Slow", "Waits indefinitely.")
             {
+                Kind = CapabilityKind.Query,
                 Timeout = TimeSpan.FromMilliseconds(20)
             });
         await using var provider = services.BuildServiceProvider();
