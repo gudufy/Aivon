@@ -96,7 +96,7 @@ internal static class AuthEndpoints
                 sessionId = session.Id,
                 tenantSelectionRequired = tenantIds.Count != 1
             });
-        }).AllowAnonymous();
+        }).AllowAnonymous().RequireRateLimiting("auth-login");
 
         group.MapPost("/logout", async (
             HttpContext httpContext,
