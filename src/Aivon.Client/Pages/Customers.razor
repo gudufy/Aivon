@@ -56,52 +56,12 @@
         </div>
         <EditForm Model="@_model" OnValidSubmit="@SaveAsync">
             <DataAnnotationsValidator />
-            <div class="editor-grid">
-                <div class="form-field">
-                    <label>@FieldLabel("Name", "客户名称") <span class="required">*</span></label>
-                    <InputText class="form-input" @bind-Value="_model.Name" />
-                    <ValidationMessage For="@(() => _model.Name)" />
-                </div>
-                <div class="form-field">
-                    <label>@FieldLabel("ShortName", "客户简称")</label>
-                    <InputText class="form-input" @bind-Value="_model.ShortName" />
-                </div>
-                @if (!_isEditing)
-                {
-                    <div class="form-field">
-                        <label>客户类型</label>
-                        <InputSelect class="form-input" @bind-Value="_model.Type">
-                            @foreach (var option in FieldOptions("Type"))
-                            {
-                                <option value="@option.Value">@option.Label</option>
-                            }
-                        </InputSelect>
-                    </div>
-                }
-                @if (HasField("ContactPhone"))
-                {
-                    <div class="form-field">
-                        <label>@FieldLabel("ContactPhone", "联系电话")</label>
-                        <InputText class="form-input" @bind-Value="_model.ContactPhone" disabled="@ContactPhoneReadOnly" />
-                        <ValidationMessage For="@(() => _model.ContactPhone)" />
-                    </div>
-                }
-                @if (HasField("Email"))
-                {
-                    <div class="form-field">
-                        <label>@FieldLabel("Email", "电子邮箱")</label>
-                        <InputText class="form-input" @bind-Value="_model.Email" disabled="@EmailReadOnly" />
-                        <ValidationMessage For="@(() => _model.Email)" />
-                    </div>
-                }
-                @if (HasField("Address"))
-                {
-                    <div class="form-field full-field">
-                        <label>@FieldLabel("Address", "联系地址")</label>
-                        <InputText class="form-input" @bind-Value="_model.Address" disabled="@AddressReadOnly" />
-                    </div>
-                }
-            </div>
+            <ValidationSummary />
+            @if (ActiveForm is not null)
+            {
+                <DynamicFormRenderer Definition="@ActiveForm" Values="@_formValues"
+                                      ValueChanged="@OnFormFieldChanged" />
+            }
             <div class="editor-actions">
                 <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@CloseEditor" />
                 <RadzenButton Text="@(_isEditing ? "保存修改" : "保存客户")" Icon="save" ButtonType="ButtonType.Submit"
@@ -408,6 +368,7 @@
     private string? _error;
     private CustomerDetailDto? _selected;
     private readonly CustomerEditorModel _model = new();
+    private Dictionary<string, object?> _formValues = new(StringComparer.OrdinalIgnoreCase);
     private bool _showOwnerEditor;
     private IReadOnlyList<TenantMemberOption> _tenantMembers = [];
     private string _selectedOwnerUserId = "";
@@ -446,8 +407,9 @@
     private IReadOnlyList<FormFieldDefinitionDto> ActiveFormFields =>
         (_isEditing ? _editForm : _createForm)?.Fields ?? [];
 
-    private string FormTitle => (_isEditing ? _editForm : _createForm)?.Title
-        ?? (_isEditing ? "编辑客户" : "新增客户");
+    private FormDefinitionDto? ActiveForm => _isEditing ? _editForm : _createForm;
+
+    private string FormTitle => ActiveForm?.Title ?? (_isEditing ? "编辑客户" : "新增客户");
 
     private bool HasField(string name) =>
         ActiveFormFields.Any(x => string.Equals(x.Name, name, StringComparison.Ordinal));
@@ -463,8 +425,6 @@
         ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.Label
         ?? fallback;
 
-    private IReadOnlyList<FormFieldOptionDto> FieldOptions(string name) =>
-        ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.Options ?? [];
 
     private async Task LoadDataAsync(LoadDataArgs args)
     {
@@ -526,6 +486,7 @@
         _selected = null;
         _isEditing = false;
         _editingRowVersion = null;
+        RefreshFormValues();
         _showEditor = true;
     }
 
@@ -550,6 +511,7 @@
             _model.Address = detail.Address;
             _editingRowVersion = detail.RowVersion;
             _isEditing = true;
+            RefreshFormValues();
             _showEditor = true;
         }
         catch (AivonApiException exception)
@@ -559,6 +521,37 @@
     }
 
     private void CloseEditor() => _showEditor = false;
+
+    private void RefreshFormValues()
+    {
+        _formValues = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Name"] = _model.Name,
+            ["ShortName"] = _model.ShortName,
+            ["Type"] = _model.Type,
+            ["ContactPhone"] = _model.ContactPhone,
+            ["Email"] = _model.Email,
+            ["Address"] = _model.Address
+        };
+    }
+
+    private Task OnFormFieldChanged(FormFieldValueChanged change)
+    {
+        switch (change.FieldName)
+        {
+            case "Name": _model.Name = change.Value?.ToString() ?? string.Empty; break;
+            case "ShortName": _model.ShortName = change.Value?.ToString(); break;
+            case "Type":
+                if (int.TryParse(change.Value?.ToString(), out var type))
+                    _model.Type = type;
+                break;
+            case "ContactPhone": _model.ContactPhone = change.Value?.ToString(); break;
+            case "Email": _model.Email = change.Value?.ToString(); break;
+            case "Address": _model.Address = change.Value?.ToString(); break;
+        }
+        _formValues[change.FieldName] = change.Value;
+        return Task.CompletedTask;
+    }
 
     private async Task SaveAsync()
     {
