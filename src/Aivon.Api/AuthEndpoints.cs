@@ -91,7 +91,8 @@ internal static class AuthEndpoints
                 userName = user.UserName,
                 displayName = user.DisplayName,
                 email = user.Email,
-                tenantId = principal.FindFirstValue("tenant_id")
+                tenantId = principal.FindFirstValue("tenant_id"),
+                organizationId = principal.FindFirstValue("organization_id")
             });
         }).RequireAuthorization();
 
@@ -143,6 +144,71 @@ internal static class AuthEndpoints
                 user, isPersistent: false,
                 [new Claim("tenant_id", request.TenantId.ToString())]);
             return Results.Ok(new { tenantId = request.TenantId });
+        }).RequireAuthorization();
+
+        group.MapGet("/organizations", async (
+            ClaimsPrincipal principal,
+            UserManager<UserRecord> userManager,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var user = await userManager.GetUserAsync(principal);
+            if (user is null || !user.IsActive ||
+                !Guid.TryParse(principal.FindFirstValue("tenant_id"), out var tenantId))
+                return Results.Unauthorized();
+
+            var organizations = await db.OrganizationMembers.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.UserId == user.Id &&
+                            x.Status == 1 && x.Organization.Status == 1 &&
+                            x.Membership.IsActive &&
+                            x.Membership.Status == TenantMembershipStatus.Active)
+                .OrderByDescending(x => x.IsPrimary)
+                .ThenBy(x => x.Organization.Name)
+                .Select(x => new
+                {
+                    id = x.OrganizationId,
+                    name = x.Organization.Name,
+                    code = x.Organization.Code,
+                    position = x.Position,
+                    isPrimary = x.IsPrimary
+                })
+                .ToListAsync(cancellationToken);
+            return Results.Ok(organizations);
+        }).RequireAuthorization();
+
+        group.MapPost("/switch-organization", async (
+            SwitchOrganizationRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            UserManager<UserRecord> userManager,
+            SignInManager<UserRecord> signInManager,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            if (request.OrganizationId == Guid.Empty ||
+                !Guid.TryParse(httpContext.User.FindFirstValue("tenant_id"), out var tenantId))
+                return Results.BadRequest(new { error = "INVALID_ORGANIZATION" });
+
+            var user = await userManager.GetUserAsync(httpContext.User);
+            if (user is null || !user.IsActive)
+                return Results.Unauthorized();
+
+            var isMember = await db.OrganizationMembers.AsNoTracking().AnyAsync(x =>
+                x.TenantId == tenantId && x.OrganizationId == request.OrganizationId &&
+                x.UserId == user.Id && x.Status == 1 && x.Organization.Status == 1 &&
+                x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active,
+                cancellationToken);
+            if (!isMember)
+                return Results.Forbid();
+
+            await signInManager.SignInWithClaimsAsync(user, false,
+            [
+                new Claim("tenant_id", tenantId.ToString()),
+                new Claim("organization_id", request.OrganizationId.ToString())
+            ]);
+            return Results.Ok(new { tenantId, organizationId = request.OrganizationId });
         }).RequireAuthorization();
 
         group.MapGet("/permissions", async (
@@ -310,4 +376,5 @@ internal static class AuthEndpoints
 
     private sealed record LoginRequest(string UserName, string Password, bool RememberMe = false);
     private sealed record SwitchTenantRequest(Guid TenantId);
+    private sealed record SwitchOrganizationRequest(Guid OrganizationId);
 }
