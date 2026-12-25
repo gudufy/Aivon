@@ -154,6 +154,9 @@ internal sealed class CapabilityExecutor(
         {
             CapabilityIdempotencyConflictException e =>
                 Rejected(operationId, context, "IDEMPOTENCY_CONFLICT", e.Message),
+            CapabilityConcurrencyException e =>
+                new CapabilityResult(CapabilityResultStatus.Conflict, operationId, null, null,
+                    [new CapabilityError("CONCURRENCY_CONFLICT", e.Message)], context.CorrelationId),
             UnauthorizedAccessException e =>
                 Rejected(operationId, context, "FORBIDDEN", e.Message),
             ValidationException e =>
