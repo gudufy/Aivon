@@ -1,7 +1,9 @@
 using Aivon.ControlPlane;
 using Aivon.ControlPlane.Persistence;
+using Aivon.Crm;
 using Aivon.Migrations.Control;
 using Aivon.Migrations.Tenant;
+using Aivon.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -17,45 +19,55 @@ if (string.IsNullOrWhiteSpace(controlConnection))
 
 var builder = Host.CreateApplicationBuilder([]);
 builder.Services.AddAivonControlPlane(controlConnection);
+builder.Services.AddAivon(modules => modules.AddModule<CrmModule>());
 builder.Services.AddAivonTenantDatabaseMigrationExecution();
 
 using var host = builder.Build();
-await using var scope = host.Services.CreateAsyncScope();
-var controlDb = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
+await host.StartAsync();
 
-if (!controlDb.Database.GetMigrations().Any())
-    throw new InvalidOperationException(
-        "No Control Database migrations were found. Generate and review the ControlDbContext initial migration before running this tool.");
-
-Console.WriteLine("Applying Control Database migrations...");
-await controlDb.Database.MigrateAsync();
-
-if (command.ControlOnly)
+try
 {
-    Console.WriteLine("Control Database migration completed.");
-    return;
-}
+    await using var scope = host.Services.CreateAsyncScope();
+    var controlDb = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
 
-if (command.StorageGroupId is Guid storageGroupId)
+    if (!controlDb.Database.GetMigrations().Any())
+        throw new InvalidOperationException(
+            "No Control Database migrations were found. Generate and review the ControlDbContext initial migration before running this tool.");
+
+    Console.WriteLine("Applying Control Database migrations...");
+    await controlDb.Database.MigrateAsync();
+
+    if (command.ControlOnly)
+    {
+        Console.WriteLine("Control Database migration completed.");
+        return;
+    }
+
+    if (command.StorageGroupId is Guid storageGroupId)
+    {
+        var migrator = scope.ServiceProvider.GetRequiredService<ITenantDatabaseMigrator>();
+        await migrator.MigrateAsync(storageGroupId, CancellationToken.None);
+        Console.WriteLine($"Tenant storage group {storageGroupId} migration completed.");
+        return;
+    }
+
+    var batchRunner = scope.ServiceProvider.GetRequiredService<ITenantDatabaseMigrationBatchRunner>();
+    var results = await batchRunner.MigrateAllAsync(command.MaxConcurrency, CancellationToken.None);
+    foreach (var result in results)
+    {
+        var status = result.Succeeded ? "Succeeded" : "Failed";
+        Console.WriteLine($"{result.StorageGroupId}: {status}");
+        if (!result.Succeeded && result.ErrorMessage is not null)
+            Console.Error.WriteLine(result.ErrorMessage);
+    }
+
+    if (results.Any(result => !result.Succeeded))
+        Environment.ExitCode = 1;
+}
+finally
 {
-    var migrator = scope.ServiceProvider.GetRequiredService<ITenantDatabaseMigrator>();
-    await migrator.MigrateAsync(storageGroupId, CancellationToken.None);
-    Console.WriteLine($"Tenant storage group {storageGroupId} migration completed.");
-    return;
+    await host.StopAsync();
 }
-
-var batchRunner = scope.ServiceProvider.GetRequiredService<ITenantDatabaseMigrationBatchRunner>();
-var results = await batchRunner.MigrateAllAsync(command.MaxConcurrency, CancellationToken.None);
-foreach (var result in results)
-{
-    var status = result.Succeeded ? "Succeeded" : "Failed";
-    Console.WriteLine($"{result.StorageGroupId}: {status}");
-    if (!result.Succeeded && result.ErrorMessage is not null)
-        Console.Error.WriteLine(result.ErrorMessage);
-}
-
-if (results.Any(result => !result.Succeeded))
-    Environment.ExitCode = 1;
 
 internal sealed record MigrationCommand(bool ControlOnly, Guid? StorageGroupId, int MaxConcurrency)
 {

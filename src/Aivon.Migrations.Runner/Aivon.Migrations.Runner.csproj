@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Aivon.ControlPlane/Aivon.ControlPlane.csproj" />
+    <ProjectReference Include="../Modules/CRM/Aivon.Crm/Aivon.Crm.csproj" />
+    <ProjectReference Include="../Aivon.Runtime/Aivon.Runtime.csproj" />
     <ProjectReference Include="../Aivon.Migrations.Control/Aivon.Migrations.Control.csproj" />
     <ProjectReference Include="../Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

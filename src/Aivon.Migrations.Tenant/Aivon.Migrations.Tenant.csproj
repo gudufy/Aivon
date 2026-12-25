@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Aivon.ControlPlane/Aivon.ControlPlane.csproj" />
+    <ProjectReference Include="../Modules/CRM/Aivon.Crm/Aivon.Crm.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

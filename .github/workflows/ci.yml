@@ -22,6 +22,7 @@ jobs:
           --health-retries 30
     env:
       AIVON_SQLSERVER_TEST_CONNECTION: Server=localhost,1433;Database=AivonControlIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+      AIVON_TENANT_TEST_CONNECTION: Server=localhost,1433;Database=AivonTenantIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
