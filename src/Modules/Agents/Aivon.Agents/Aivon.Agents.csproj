@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aivon.Agents</AssemblyName>
+    <RootNamespace>Aivon.Agents</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Aivon.Abstractions/Aivon.Abstractions.csproj" />
+    <ProjectReference Include="../../../Aivon.ControlPlane/Aivon.ControlPlane.csproj" />
+    <ProjectReference Include="../../../Aivon.Capabilities/Aivon.Capabilities.csproj" />
+    <PackageReference Include="Microsoft.Agents.AI" Version="1.29.0" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>
