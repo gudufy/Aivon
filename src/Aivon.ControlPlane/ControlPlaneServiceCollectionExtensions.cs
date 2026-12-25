@@ -56,6 +56,8 @@ public static class ControlPlaneServiceCollectionExtensions
         services.AddScoped<IDataScopeResolver, ControlDbDataScopeResolver>();
         services.AddScoped<IResourceAuthorizationService, ResourceAuthorizationService>();
         services.AddScoped<ITenantDataScopeManagementService, TenantDataScopeManagementService>();
+        services.AddScoped<IFieldPermissionResolver, ControlDbFieldPermissionResolver>();
+        services.AddScoped<ITenantFieldPermissionManagementService, TenantFieldPermissionManagementService>();
         services.AddScoped<ITenantRoleManagementService, TenantRoleManagementService>();
         return services;
     }
