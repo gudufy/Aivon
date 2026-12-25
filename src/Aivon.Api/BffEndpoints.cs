@@ -4,6 +4,7 @@ using Aivon.Capabilities;
 using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Tenancy;
+using Aivon.Metadata;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -144,6 +145,52 @@ internal static class BffEndpoints
             }
             await signInManager.SignOutAsync();
             return Results.NoContent();
+        });
+
+        group.MapGet("/metadata/entities", async (
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            IEntityMetadataRegistry metadataRegistry,
+            MetadataFieldPermissionFilter fieldPermissionFilter,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var definitions = new List<EntityDefinition>();
+            foreach (var definition in metadataRegistry.GetAll().Where(x => x.IsEnabled))
+            {
+                definitions.Add(await fieldPermissionFilter.FilterAsync(
+                    resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
+                    definition, cancellationToken));
+            }
+            return Results.Ok(definitions);
+        });
+
+        group.MapGet("/metadata/entities/{entityId}", async (
+            string entityId,
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            IEntityMetadataRegistry metadataRegistry,
+            MetadataFieldPermissionFilter fieldPermissionFilter,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var definition = metadataRegistry.Get(entityId);
+            if (definition is null || !definition.IsEnabled)
+                return Results.NotFound();
+            var filtered = await fieldPermissionFilter.FilterAsync(
+                resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
+                definition, cancellationToken);
+            return Results.Ok(filtered);
         });
 
         group.MapGet("/capabilities", async (
