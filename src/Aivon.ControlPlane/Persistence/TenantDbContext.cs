@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Aivon.ControlPlane.Persistence;
@@ -19,8 +20,18 @@ public sealed class TenantDbContext(
     private readonly IReadOnlyCollection<ITenantModelContributor> _modelContributors =
         modelContributors?.ToArray() ?? throw new ArgumentNullException(nameof(modelContributors));
 
+    internal string ModelContributorCacheKey => string.Join("|",
+        _modelContributors.Select(x => x.GetType().AssemblyQualifiedName)
+            .OrderBy(x => x, StringComparer.Ordinal));
+
     public Guid CurrentTenantId { get; } = tenantId != Guid.Empty
         ? tenantId : throw new ArgumentException("Tenant ID cannot be empty.", nameof(tenantId));
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        base.OnConfiguring(optionsBuilder);
+        optionsBuilder.ReplaceService<IModelCacheKeyFactory, TenantModelCacheKeyFactory>();
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -129,4 +140,22 @@ public sealed class TenantDbContext(
                 throw new InvalidOperationException("A tenant entity cannot be changed outside the current tenant.");
         }
     }
+}
+
+/// <summary>
+/// Includes module model contributors in EF Core's model cache key. TenantDbContext's model
+/// is composed dynamically, so caching by context type alone can reuse an incomplete model
+/// when a different tenant module set is used by another context instance.
+/// </summary>
+public sealed class TenantModelCacheKeyFactory : IModelCacheKeyFactory
+{
+    public object Create(DbContext context, bool designTime)
+    {
+        if (context is TenantDbContext tenantContext)
+            return new TenantModelCacheKey(context.GetType(), tenantContext.ModelContributorCacheKey, designTime);
+
+        return new TenantModelCacheKey(context.GetType(), string.Empty, designTime);
+    }
+
+    private sealed record TenantModelCacheKey(Type ContextType, string Contributors, bool DesignTime);
 }
