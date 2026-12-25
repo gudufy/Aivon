@@ -13,6 +13,7 @@ public static class TenantMigrationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<ITenantDatabaseMigrator, TenantDatabaseMigrator>();
+        services.AddScoped<ITenantDatabaseMigrationBatchRunner, TenantDatabaseMigrationBatchRunner>();
         return services;
     }
 }
