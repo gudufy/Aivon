@@ -125,6 +125,29 @@ public sealed class TenantOrganizationSqlServerTests
             Assert.False(await resourceAuthorization.AuthorizeAsync(
                 context, customerOutsideTree, "Customer", "crm.customer.view", CancellationToken.None));
 
+            var fieldPermissionManagement = scope.ServiceProvider
+                .GetRequiredService<ITenantFieldPermissionManagementService>();
+            await fieldPermissionManagement.SetAsync(
+                tenantId, roleId, "crm.customer", "ContactPhone", canRead: true, canWrite: false);
+            await fieldPermissionManagement.SetAsync(
+                tenantId, roleId, "crm.customer", "Email", canRead: false, canWrite: true);
+            var fieldPermissionResolver = scope.ServiceProvider.GetRequiredService<IFieldPermissionResolver>();
+            var fieldPolicy = new CustomerFieldPermissionPolicy(fieldPermissionResolver);
+            var detail = new CustomerDetail(
+                customerInTree.Id, customerInTree.Code, customerInTree.Name, null,
+                CustomerType.Company, CustomerStatus.Active, "123456", "private@example.test",
+                "Private address", null, leaf, DateTimeOffset.UtcNow, null, []);
+            var filteredDetail = await fieldPolicy.FilterReadableFieldsAsync(
+                context, detail, CancellationToken.None);
+            Assert.Equal("123456", filteredDetail.ContactPhone);
+            Assert.Null(filteredDetail.Email);
+            Assert.Null(filteredDetail.Address);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
+                await fieldPolicy.EnsureCanWriteAsync(
+                    context, CancellationToken.None, ("ContactPhone", true)));
+            await fieldPolicy.EnsureCanWriteAsync(
+                context, CancellationToken.None, ("Email", true));
+
             Assert.True(await organizations.RemoveMemberAsync(tenantId, child, userId));
             Assert.False(await authorizer.AuthorizeAsync(descriptor, context, CancellationToken.None));
             Assert.NotEqual(Guid.Empty, assignmentId);
