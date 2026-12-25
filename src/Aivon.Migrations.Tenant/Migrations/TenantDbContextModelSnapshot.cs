@@ -16,7 +16,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225105926_AddCapabilityIdempotency";
+    public override string LastMigrationId => "20261225111500_AddOutboxLeases";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -178,6 +178,15 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2000)
                     .HasColumnType("nvarchar(2000)");
 
+                b.Property<DateTimeOffset?>("LastAttemptAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("LeaseOwner")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                    .HasColumnType("datetimeoffset");
+
                 b.Property<DateTimeOffset>("OccurredAt")
                     .HasColumnType("datetimeoffset");
 
@@ -195,7 +204,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
 
                 b.HasAlternateKey("TenantId", "Id");
 
-                b.HasIndex("TenantId", "ProcessedAt", "OccurredAt");
+                b.HasIndex("TenantId", "ProcessedAt", "NextAttemptAt", "LeaseExpiresAt", "OccurredAt");
 
                 b.ToTable("OutboxMessages");
             });
