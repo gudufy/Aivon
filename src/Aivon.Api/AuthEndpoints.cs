@@ -33,17 +33,30 @@ internal static class AuthEndpoints
         {
             if (!await ValidateAntiforgeryAsync(antiforgery, httpContext))
                 return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
-            if (string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrEmpty(request.Password))
+            if (string.IsNullOrWhiteSpace(request.UserName) || request.UserName.Length > 256 ||
+                string.IsNullOrEmpty(request.Password))
                 return Results.BadRequest(new { error = "INVALID_CREDENTIALS" });
 
-            var user = await userManager.FindByNameAsync(request.UserName.Trim());
+            var normalizedUserName = request.UserName.Trim();
+            var user = await userManager.FindByNameAsync(normalizedUserName);
             if (user is null || !user.IsActive)
+            {
+                await RecordLoginAttemptAsync(db, httpContext, normalizedUserName, user?.Id,
+                    succeeded: false, failureCode: user is null ? "INVALID_CREDENTIALS" : "USER_DISABLED",
+                    cancellationToken);
                 return Results.Unauthorized();
+            }
 
             var passwordResult = await signInManager.CheckPasswordSignInAsync(
                 user, request.Password, lockoutOnFailure: true);
             if (!passwordResult.Succeeded)
+            {
+                await RecordLoginAttemptAsync(db, httpContext, normalizedUserName, user.Id,
+                    succeeded: false,
+                    failureCode: passwordResult.IsLockedOut ? "LOCKED_OUT" : "INVALID_CREDENTIALS",
+                    cancellationToken);
                 return Results.Unauthorized();
+            }
 
             var tenantIds = await db.TenantMemberships.AsNoTracking()
                 .Where(x => x.UserId == user.Id && x.IsActive &&
@@ -52,15 +65,35 @@ internal static class AuthEndpoints
                 .Select(x => x.TenantId)
                 .ToListAsync(cancellationToken);
 
-            var claims = tenantIds.Count == 1
-                ? new[] { new Claim("tenant_id", tenantIds[0].ToString()) }
-                : Array.Empty<Claim>();
+            var now = DateTimeOffset.UtcNow;
+            var session = CreateSession(user, tenantIds.Count == 1 ? tenantIds[0] : null,
+                httpContext, now, request.RememberMe);
+            db.SessionRecords.Add(session);
+            db.LoginAttempts.Add(new LoginAttemptRecord
+            {
+                Id = Guid.CreateVersion7(),
+                UserId = user.Id,
+                UserName = normalizedUserName,
+                IpAddress = GetIpAddress(httpContext),
+                UserAgent = GetUserAgent(httpContext),
+                Succeeded = true,
+                OccurredAt = now
+            });
+            db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                httpContext, "Authentication.LoginSucceeded", user.Id,
+                tenantIds.Count == 1 ? tenantIds[0] : null));
+            await db.SaveChangesAsync(cancellationToken);
+
+            var claims = new List<Claim> { new("sid", session.Id.ToString()) };
+            if (tenantIds.Count == 1)
+                claims.Add(new Claim("tenant_id", tenantIds[0].ToString()));
             await signInManager.SignInWithClaimsAsync(user, request.RememberMe, claims);
 
             return Results.Ok(new
             {
                 userId = user.Id,
                 displayName = user.DisplayName,
+                sessionId = session.Id,
                 tenantSelectionRequired = tenantIds.Count != 1
             });
         }).AllowAnonymous();
@@ -72,6 +105,20 @@ internal static class AuthEndpoints
         {
             if (!await ValidateAntiforgeryAsync(antiforgery, httpContext))
                 return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            if (Guid.TryParse(httpContext.User.FindFirstValue("sid"), out var sessionId) &&
+                Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            {
+                var session = await httpContext.RequestServices.GetRequiredService<ControlDbContext>()
+                    .SessionRecords.SingleOrDefaultAsync(x => x.Id == sessionId && x.UserId == userId);
+                if (session is not null && session.RevokedAt is null)
+                {
+                    session.RevokedAt = DateTimeOffset.UtcNow;
+                    var db = httpContext.RequestServices.GetRequiredService<ControlDbContext>();
+                    db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                        httpContext, "Authentication.Logout", userId, session.TenantId, "Session", session.Id));
+                    await db.SaveChangesAsync();
+                }
+            }
             await signInManager.SignOutAsync();
             return Results.NoContent();
         }).RequireAuthorization();
@@ -140,9 +187,22 @@ internal static class AuthEndpoints
             if (!isMember)
                 return Results.Forbid();
 
+            var sessionId = await GetActiveSessionIdAsync(db, httpContext.User, user.Id, cancellationToken);
+            if (sessionId is null)
+                return Results.Unauthorized();
+            var session = await db.SessionRecords.SingleAsync(x => x.Id == sessionId.Value, cancellationToken);
+            session.TenantId = request.TenantId;
+            session.LastSeenAt = DateTimeOffset.UtcNow;
+            db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                httpContext, "Tenant.Switched", user.Id, request.TenantId, "Tenant", request.TenantId));
+            await db.SaveChangesAsync(cancellationToken);
+
             await signInManager.SignInWithClaimsAsync(
                 user, isPersistent: false,
-                [new Claim("tenant_id", request.TenantId.ToString())]);
+                [
+                    new Claim("sid", session.Id.ToString()),
+                    new Claim("tenant_id", request.TenantId.ToString())
+                ]);
             return Results.Ok(new { tenantId = request.TenantId });
         }).RequireAuthorization();
 
@@ -206,8 +266,20 @@ internal static class AuthEndpoints
             if (!isMember)
                 return Results.Forbid();
 
+            var sessionId = await GetActiveSessionIdAsync(db, httpContext.User, user.Id, cancellationToken);
+            if (sessionId is null)
+                return Results.Unauthorized();
+            var session = await db.SessionRecords.SingleAsync(x => x.Id == sessionId.Value, cancellationToken);
+            session.TenantId = tenantId;
+            session.LastSeenAt = DateTimeOffset.UtcNow;
+            db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                httpContext, "Organization.Switched", user.Id, tenantId,
+                "Organization", request.OrganizationId));
+            await db.SaveChangesAsync(cancellationToken);
+
             await signInManager.SignInWithClaimsAsync(user, false,
             [
+                new Claim("sid", session.Id.ToString()),
                 new Claim("tenant_id", tenantId.ToString()),
                 new Claim("organization_id", request.OrganizationId.ToString())
             ]);
@@ -353,15 +425,116 @@ internal static class AuthEndpoints
                                 x.Status == TenantMembershipStatus.Active && x.Tenant.IsActive)
                     .Select(x => x.TenantId)
                     .ToListAsync(cancellationToken);
-                var claims = tenantIds.Count == 1
-                    ? new[] { new Claim("tenant_id", tenantIds[0].ToString()) }
-                    : Array.Empty<Claim>();
+                var now = DateTimeOffset.UtcNow;
+                var session = CreateSession(user, tenantIds.Count == 1 ? tenantIds[0] : null,
+                    httpContext, now, rememberMe: false);
+                db.SessionRecords.Add(session);
+                db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                    httpContext, "Authentication.ExternalLoginSucceeded", user.Id,
+                    tenantIds.Count == 1 ? tenantIds[0] : null));
+                await db.SaveChangesAsync(cancellationToken);
+
+                var claims = new List<Claim> { new("sid", session.Id.ToString()) };
+                if (tenantIds.Count == 1)
+                    claims.Add(new Claim("tenant_id", tenantIds[0].ToString()));
                 await signInManager.SignInWithClaimsAsync(user, false, claims);
                 return Results.Redirect("/");
             }).AllowAnonymous();
         }
 
         return endpoints;
+    }
+
+    private static SessionRecord CreateSession(
+        UserRecord user,
+        Guid? tenantId,
+        HttpContext httpContext,
+        DateTimeOffset now,
+        bool rememberMe) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = user.Id,
+            TenantId = tenantId,
+            SecurityStamp = user.SecurityStamp ?? string.Empty,
+            IpAddress = GetIpAddress(httpContext),
+            UserAgent = GetUserAgent(httpContext),
+            CreatedAt = now,
+            LastSeenAt = now,
+            ExpiresAt = now.Add(rememberMe ? TimeSpan.FromDays(30) : TimeSpan.FromHours(8))
+        };
+
+    private static SecurityAuditRecord CreateSecurityAudit(
+        HttpContext httpContext,
+        string eventType,
+        Guid? userId,
+        Guid? tenantId,
+        string? resourceType = null,
+        Guid? resourceId = null) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            UserId = userId,
+            EventType = eventType,
+            ResourceType = resourceType,
+            ResourceId = resourceId,
+            IpAddress = GetIpAddress(httpContext),
+            UserAgent = GetUserAgent(httpContext),
+            OccurredAt = DateTimeOffset.UtcNow
+        };
+
+    private static string? GetIpAddress(HttpContext httpContext) =>
+        httpContext.Connection.RemoteIpAddress?.ToString();
+
+    private static string? GetUserAgent(HttpContext httpContext)
+    {
+        var value = httpContext.Request.Headers.UserAgent.FirstOrDefault();
+        return value is { Length: > 512 } ? value[..512] : value;
+    }
+
+    private static async Task RecordLoginAttemptAsync(
+        ControlDbContext db,
+        HttpContext httpContext,
+        string userName,
+        Guid? userId,
+        bool succeeded,
+        string? failureCode,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        db.LoginAttempts.Add(new LoginAttemptRecord
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = userId,
+            UserName = userName,
+            IpAddress = GetIpAddress(httpContext),
+            UserAgent = GetUserAgent(httpContext),
+            Succeeded = succeeded,
+            FailureCode = failureCode,
+            OccurredAt = now
+        });
+        db.SecurityAuditRecords.Add(CreateSecurityAudit(
+            httpContext,
+            succeeded ? "Authentication.LoginSucceeded" : "Authentication.LoginFailed",
+            userId, null));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static async Task<Guid?> GetActiveSessionIdAsync(
+        ControlDbContext db,
+        ClaimsPrincipal principal,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(principal.FindFirstValue("sid"), out var sessionId))
+            return null;
+        var now = DateTimeOffset.UtcNow;
+        var session = await db.SessionRecords.SingleOrDefaultAsync(x =>
+            x.Id == sessionId && x.UserId == userId &&
+            x.RevokedAt == null && x.ExpiresAt > now,
+            cancellationToken);
+        return session?.Id;
     }
 
     internal static async Task<bool> ValidateAntiforgeryAsync(
