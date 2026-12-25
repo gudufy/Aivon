@@ -1,9 +1,12 @@
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane;
 using Aivon.ControlPlane.Authorization;
 using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Organizations;
 using Aivon.ControlPlane.Persistence;
+using Aivon.Crm.Application.Customers;
+using Aivon.Crm.Domain;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -31,6 +34,7 @@ public sealed class TenantOrganizationSqlServerTests
         services.AddLogging();
         services.AddSingleton(new PermissionDefinition("crm.customer.view", "View customer", "company.crm"));
         services.AddAivonControlPlane(connection);
+        services.AddScoped<IResourceDataScopePolicy<Customer>, CustomerDataScopePolicy>();
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ControlDbContext>>();
@@ -105,6 +109,21 @@ public sealed class TenantOrganizationSqlServerTests
             Assert.True(await authorizer.AuthorizeAsync(descriptor, context, CancellationToken.None));
             Assert.False(await authorizer.AuthorizeAsync(
                 descriptor, context with { OrganizationId = secondRoot }, CancellationToken.None));
+
+            var dataScopeManagement = scope.ServiceProvider.GetRequiredService<ITenantDataScopeManagementService>();
+            await dataScopeManagement.SetAsync(
+                tenantId, roleId, "Customer", "crm.customer.view", "OrganizationTree", secondRoot);
+            var resourceAuthorization = scope.ServiceProvider.GetRequiredService<IResourceAuthorizationService>();
+            var customerInTree = new Customer(
+                Guid.CreateVersion7(), tenantId, "ORG-001", "Customer in tree",
+                CustomerType.Company, userId, DateTimeOffset.UtcNow, organizationId: leaf);
+            var customerOutsideTree = new Customer(
+                Guid.CreateVersion7(), tenantId, "ORG-002", "Customer outside tree",
+                CustomerType.Company, userId, DateTimeOffset.UtcNow, organizationId: root);
+            Assert.True(await resourceAuthorization.AuthorizeAsync(
+                context, customerInTree, "Customer", "crm.customer.view", CancellationToken.None));
+            Assert.False(await resourceAuthorization.AuthorizeAsync(
+                context, customerOutsideTree, "Customer", "crm.customer.view", CancellationToken.None));
 
             Assert.True(await organizations.RemoveMemberAsync(tenantId, child, userId));
             Assert.False(await authorizer.AuthorizeAsync(descriptor, context, CancellationToken.None));
