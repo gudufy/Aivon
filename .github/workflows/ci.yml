@@ -23,6 +23,8 @@ jobs:
     env:
       AIVON_SQLSERVER_TEST_CONNECTION: Server=localhost,1433;Database=AivonControlIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
       AIVON_TENANT_TEST_CONNECTION: Server=localhost,1433;Database=AivonTenantIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+      AIVON_SHARED_TENANT_TEST_CONNECTION: Server=localhost,1433;Database=AivonSharedRouting;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+      AIVON_DEDICATED_TENANT_TEST_CONNECTION: Server=localhost,1433;Database=AivonDedicatedRouting;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -34,3 +36,7 @@ jobs:
         run: dotnet build Aivon.sln --configuration Release --no-restore
       - name: Test
         run: dotnet test Aivon.sln --configuration Release --no-build --no-restore
+      - name: Verify migration runner Control-only command
+        env:
+          AIVON_CONTROL_DATABASE: Server=localhost,1433;Database=AivonControlIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+        run: dotnet run --project src/Aivon.Migrations.Runner/Aivon.Migrations.Runner.csproj --configuration Release --no-build -- --control-only

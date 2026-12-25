@@ -1,0 +1,121 @@
+using Aivon.ControlPlane;
+using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Persistence;
+using Aivon.Crm.Infrastructure;
+using Aivon.Tenancy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Xunit;
+
+namespace Aivon.Tests.Tenancy;
+
+public sealed class TenantStorageRoutingSqlServerTests
+{
+    [Fact]
+    public async Task Shared_and_dedicated_storage_groups_route_to_their_physical_databases()
+    {
+        var controlConnection = Environment.GetEnvironmentVariable("AIVON_SQLSERVER_TEST_CONNECTION");
+        var sharedConnection = Environment.GetEnvironmentVariable("AIVON_SHARED_TENANT_TEST_CONNECTION");
+        var dedicatedConnection = Environment.GetEnvironmentVariable("AIVON_DEDICATED_TENANT_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(controlConnection) ||
+            string.IsNullOrWhiteSpace(sharedConnection) ||
+            string.IsNullOrWhiteSpace(dedicatedConnection))
+            return; // Local unit-test runs may omit SQL Server; CI always supplies all connections.
+
+        var sharedTenantA = Guid.CreateVersion7();
+        var sharedTenantB = Guid.CreateVersion7();
+        var dedicatedTenant = Guid.CreateVersion7();
+        var sharedGroupId = Guid.CreateVersion7();
+        var dedicatedGroupId = Guid.CreateVersion7();
+
+        var controlOptions = new DbContextOptionsBuilder<ControlDbContext>()
+            .UseSqlServer(controlConnection, sql => sql.MigrationsAssembly("Aivon.Migrations.Control"))
+            .Options;
+
+        await using (var setup = new ControlDbContext(controlOptions))
+        {
+            await setup.Database.MigrateAsync();
+            setup.Tenants.AddRange(
+                new TenantRecord { Id = sharedTenantA, Key = $"shared-a-{sharedTenantA:N}", Name = "Shared A" },
+                new TenantRecord { Id = sharedTenantB, Key = $"shared-b-{sharedTenantB:N}", Name = "Shared B" },
+                new TenantRecord { Id = dedicatedTenant, Key = $"dedicated-{dedicatedTenant:N}", Name = "Dedicated" });
+            setup.TenantStorageGroups.AddRange(
+                new TenantStorageGroupRecord
+                {
+                    Id = sharedGroupId, Name = "Shared integration group",
+                    Mode = (int)TenantDatabaseMode.Shared, Provider = "SqlServer",
+                    SecretReference = "shared-integration"
+                },
+                new TenantStorageGroupRecord
+                {
+                    Id = dedicatedGroupId, Name = "Dedicated integration group",
+                    Mode = (int)TenantDatabaseMode.Dedicated, Provider = "SqlServer",
+                    SecretReference = "dedicated-integration"
+                });
+            setup.TenantStorageBindings.AddRange(
+                new TenantStorageRecord { TenantId = sharedTenantA, StorageGroupId = sharedGroupId, BindingVersion = 1, Status = 1 },
+                new TenantStorageRecord { TenantId = sharedTenantB, StorageGroupId = sharedGroupId, BindingVersion = 1, Status = 1 },
+                new TenantStorageRecord { TenantId = dedicatedTenant, StorageGroupId = dedicatedGroupId, BindingVersion = 1, Status = 1 });
+            await setup.SaveChangesAsync();
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["TenantStorage:Connections:shared-integration"] = sharedConnection,
+                ["TenantStorage:Connections:dedicated-integration"] = dedicatedConnection
+            }).Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddAivonControlPlane(controlConnection);
+        services.AddScoped<ITenantModelContributor, CrmTenantModelContributor>();
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+
+        var resolver = scope.ServiceProvider.GetRequiredService<ITenantStorageResolver>();
+        var factory = scope.ServiceProvider.GetRequiredService<ITenantDbContextFactory>();
+
+        var bindingA = await resolver.ResolveAsync(sharedTenantA, CancellationToken.None);
+        var bindingB = await resolver.ResolveAsync(sharedTenantB, CancellationToken.None);
+        Assert.Equal(TenantDatabaseMode.Shared, bindingA.Mode);
+        Assert.Equal(bindingA.StorageGroupId, bindingB.StorageGroupId);
+        Assert.Equal(bindingA.SecretReference, bindingB.SecretReference);
+
+        await using var sharedDbA = await factory.CreateAsync(sharedTenantA, CancellationToken.None);
+        await using var sharedDbB = await factory.CreateAsync(sharedTenantB, CancellationToken.None);
+        Assert.Equal(sharedDbA.Database.GetDbConnection().Database, sharedDbB.Database.GetDbConnection().Database);
+        Assert.Equal("AivonSharedRouting", sharedDbA.Database.GetDbConnection().Database);
+        await sharedDbA.Database.MigrateAsync();
+
+        var dedicatedBinding = await resolver.ResolveAsync(dedicatedTenant, CancellationToken.None);
+        Assert.Equal(TenantDatabaseMode.Dedicated, dedicatedBinding.Mode);
+        await using var dedicatedDb = await factory.CreateAsync(dedicatedTenant, CancellationToken.None);
+        Assert.Equal("AivonDedicatedRouting", dedicatedDb.Database.GetDbConnection().Database);
+        Assert.NotEqual(sharedDbA.Database.GetDbConnection().Database, dedicatedDb.Database.GetDbConnection().Database);
+        await dedicatedDb.Database.MigrateAsync();
+
+        var controlDb = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
+        var extraDedicatedTenant = Guid.CreateVersion7();
+        controlDb.Tenants.Add(new TenantRecord
+        {
+            Id = extraDedicatedTenant,
+            Key = $"dedicated-extra-{extraDedicatedTenant:N}",
+            Name = "Invalid second dedicated tenant"
+        });
+        controlDb.TenantStorageBindings.Add(new TenantStorageRecord
+        {
+            TenantId = extraDedicatedTenant,
+            StorageGroupId = dedicatedGroupId,
+            BindingVersion = 1,
+            Status = 1
+        });
+        await controlDb.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => resolver.ResolveAsync(dedicatedTenant, CancellationToken.None));
+    }
+}
