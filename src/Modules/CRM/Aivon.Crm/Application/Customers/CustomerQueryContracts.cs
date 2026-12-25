@@ -60,7 +60,8 @@ public sealed record CustomerDetail(
     Guid? OrganizationId,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    IReadOnlyList<CustomerContactDetail> Contacts);
+    IReadOnlyList<CustomerContactDetail> Contacts,
+    string? RowVersion = null);
 
 /// <summary>Tenant and actor identifiers are deliberately omitted; the executor supplies trusted context.</summary>
 public sealed record CreateCustomerInput(
@@ -93,7 +94,8 @@ public sealed record UpdateCustomerInput(
     [property: System.ComponentModel.DataAnnotations.StringLength(254)]
     string? Email,
     [property: System.ComponentModel.DataAnnotations.StringLength(500)]
-    string? Address);
+    string? Address,
+    string? RowVersion = null);
 
 public sealed record DisableCustomerInput(Guid CustomerId);
 
