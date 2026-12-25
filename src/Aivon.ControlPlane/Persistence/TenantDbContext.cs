@@ -181,6 +181,8 @@ public sealed class TenantDbContext(
         _auditContext = auditContext;
     }
 
+    internal void ClearAuditContext() => _auditContext = null;
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         CaptureAuditDataChanges();
