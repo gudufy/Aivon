@@ -96,3 +96,29 @@ public sealed record UpdateCustomerInput(
 public sealed record DisableCustomerInput(Guid CustomerId);
 
 public sealed record AssignCustomerOwnerInput(Guid CustomerId, Guid? OwnerUserId);
+
+public sealed record CreateCustomerContactInput(
+    Guid CustomerId,
+    [property: System.ComponentModel.DataAnnotations.Required]
+    [property: System.ComponentModel.DataAnnotations.StringLength(160)]
+    string Name,
+    [property: System.ComponentModel.DataAnnotations.StringLength(100)]
+    string? Position,
+    [property: System.ComponentModel.DataAnnotations.Phone]
+    [property: System.ComponentModel.DataAnnotations.StringLength(50)]
+    string? Phone,
+    [property: System.ComponentModel.DataAnnotations.EmailAddress]
+    [property: System.ComponentModel.DataAnnotations.StringLength(254)]
+    string? Email,
+    bool IsPrimary = false);
+
+public sealed record AddCustomerFollowUpInput(
+    Guid CustomerId,
+    [property: System.ComponentModel.DataAnnotations.Required]
+    [property: System.ComponentModel.DataAnnotations.StringLength(40)]
+    string FollowUpType,
+    [property: System.ComponentModel.DataAnnotations.Required]
+    [property: System.ComponentModel.DataAnnotations.StringLength(4000)]
+    string Content,
+    DateTimeOffset FollowUpAt,
+    DateTimeOffset? NextFollowUpAt = null);

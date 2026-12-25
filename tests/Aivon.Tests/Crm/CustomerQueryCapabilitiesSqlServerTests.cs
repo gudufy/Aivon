@@ -75,12 +75,27 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.True(assigned);
         Assert.Equal(ownerId, (await ReadCustomerAsync(options, tenantA, created.Id)).OwnerUserId);
 
+        var contact = await executor.ExecuteAsync<CreateCustomerContactInput, CustomerContactDetail>(
+            "crm.customer-contact.create",
+            new CreateCustomerContactInput(created.Id, "Primary Contact", "Manager", "123456", "contact@example.test", true),
+            contextA);
+        Assert.True(contact.IsPrimary);
+        Assert.Equal("Primary Contact", contact.Name);
+
+        var followUpId = await executor.ExecuteAsync<AddCustomerFollowUpInput, Guid>(
+            "crm.customer.follow-up.add",
+            new AddCustomerFollowUpInput(created.Id, "Call", "Discussed requirements", DateTimeOffset.UtcNow),
+            contextA);
+        Assert.NotEqual(Guid.Empty, followUpId);
+
         var updated = await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
             "crm.customer.update",
             new UpdateCustomerInput(created.Id, "Updated by capability", null, null, null, null),
             contextA);
         Assert.NotNull(updated);
         Assert.Equal("Updated by capability", updated.Name);
+        Assert.Single(updated.Contacts);
+        Assert.Equal(contact.Id, updated.Contacts[0].Id);
 
         var disabled = await executor.ExecuteAsync<DisableCustomerInput, bool>(
             "crm.customer.disable", new DisableCustomerInput(created.Id), contextA);

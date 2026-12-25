@@ -69,6 +69,29 @@ public sealed class CrmModule : IAivonModule
                 Kind = CapabilityKind.Command,
                 Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
             });
+        services.AddCapability<CreateCustomerContactInput, CustomerContactDetail, CreateCustomerContactHandler>(
+            new CapabilityDescriptor(
+                "crm.customer-contact.create",
+                "新增客户联系人",
+                "为当前租户内的客户新增联系人。",
+                RequiredPermission: "crm.customer.update",
+                RiskLevel: CapabilityRiskLevel.Medium)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
+            });
+        services.AddCapability<AddCustomerFollowUpInput, Guid, AddCustomerFollowUpHandler>(
+            new CapabilityDescriptor(
+                "crm.customer.follow-up.add",
+                "新增客户跟进",
+                "向客户跟进历史追加一条不可覆盖的跟进记录。",
+                RequiredPermission: "crm.customer.update",
+                RiskLevel: CapabilityRiskLevel.Low)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.API |
+                           CapabilityExposure.MCP | CapabilityExposure.Workflow
+            });
         services.AddCapability<SearchCustomersInput, CustomerSearchResult, SearchCustomersHandler>(
             new CapabilityDescriptor(
                 "crm.customer.search",
