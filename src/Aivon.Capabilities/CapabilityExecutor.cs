@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,7 +10,9 @@ internal sealed class CapabilityExecutor(
     CapabilityRegistry registry,
     IServiceProvider services,
     ICapabilityAuthorizer authorizer,
-    ICapabilityTransactionBehavior transactionBehavior) : ICapabilityExecutor
+    ICapabilityTransactionBehavior transactionBehavior,
+    ICapabilityApprovalPolicyEvaluator approvalPolicyEvaluator,
+    ICapabilityApprovalService approvalService) : ICapabilityExecutor
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -53,59 +56,127 @@ internal sealed class CapabilityExecutor(
 
             var executionContext = context with { IdempotencyKey = invocation.IdempotencyKey };
             var execution = await ExecuteCoreAsync(registration, input, executionContext, operationId, cancellationToken);
-            var data = execution.Output is null
-                ? (JsonElement?)null
-                : JsonSerializer.SerializeToElement(execution.Output, registration.OutputType, JsonOptions);
-
+            return Succeeded(execution, registration, context);
+        }
+        catch (CapabilityApprovalRequiredException exception)
+        {
             return new CapabilityResult(
-                CapabilityResultStatus.Succeeded,
-                execution.OperationId,
+                CapabilityResultStatus.PendingApproval,
+                exception.OperationId,
+                exception.ApprovalId,
                 null,
-                data,
                 [],
                 context.CorrelationId);
         }
-        catch (CapabilityIdempotencyConflictException exception)
+        catch (Exception exception) when (TryMapFailure(exception, operationId, context, cancellationToken, out _))
         {
-            return Rejected(operationId, context, "IDEMPOTENCY_CONFLICT", exception.Message);
+            TryMapFailure(exception, operationId, context, cancellationToken, out var result);
+            return result!;
         }
-        catch (UnauthorizedAccessException exception)
+    }
+
+    public async ValueTask<CapabilityResult> ExecuteApprovedAsync(
+        Guid approvalId,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var operationId = Guid.CreateVersion7();
+        if (approvalId == Guid.Empty)
+            return Rejected(operationId, context, "APPROVAL_NOT_FOUND", "A valid approval ID is required.");
+
+        try
         {
-            return Rejected(operationId, context, "FORBIDDEN", exception.Message);
+            var snapshot = await approvalService.GetApprovedSnapshotAsync(
+                approvalId, context, cancellationToken);
+
+            if (!registry.TryGet(snapshot.CapabilityId, out var registration))
+                return Rejected(snapshot.OperationId, context, "CAPABILITY_NOT_FOUND",
+                    $"Capability '{snapshot.CapabilityId}' is not registered.");
+
+            if (snapshot.ContractVersion != registration.Descriptor.Version)
+                return Rejected(snapshot.OperationId, context, "CONTRACT_VERSION_MISMATCH",
+                    "The approved capability contract version is no longer supported.");
+
+            var input = JsonSerializer.Deserialize(
+                snapshot.ParametersSnapshot, registration.InputType, JsonOptions);
+            if (input is null)
+                return Rejected(snapshot.OperationId, context, "APPROVAL_INVALID_SNAPSHOT",
+                    "The approved parameter snapshot is invalid.");
+
+            var actualHash = Convert.ToHexString(SHA256.HashData(
+                JsonSerializer.SerializeToUtf8Bytes(input, registration.InputType, JsonOptions)));
+            if (!CryptographicOperations.FixedTimeEquals(
+                    Convert.FromHexString(actualHash), Convert.FromHexString(snapshot.ParametersHash)))
+                return Rejected(snapshot.OperationId, context, "APPROVAL_PARAMETER_MISMATCH",
+                    "The approved parameter snapshot failed integrity validation.");
+
+            var executionContext = context with
+            {
+                ApprovalId = snapshot.ApprovalId,
+                IdempotencyKey = snapshot.IdempotencyKey
+            };
+            var execution = await ExecuteCoreAsync(
+                registration, input, executionContext, snapshot.OperationId, cancellationToken);
+            return Succeeded(execution, registration, context);
         }
-        catch (ValidationException exception)
+        catch (Exception exception) when (TryMapFailure(exception, operationId, context, cancellationToken, out _))
         {
-            return Rejected(operationId, context, "INVALID_ARGUMENT", exception.Message);
+            TryMapFailure(exception, operationId, context, cancellationToken, out var result);
+            return result!;
         }
-        catch (JsonException exception)
+    }
+
+    private static CapabilityResult Succeeded(
+        CapabilityExecutionOutput execution,
+        CapabilityRegistration registration,
+        CapabilityExecutionContext context)
+    {
+        var data = execution.Output is null
+            ? (JsonElement?)null
+            : JsonSerializer.SerializeToElement(execution.Output, registration.OutputType, JsonOptions);
+        return new CapabilityResult(
+            CapabilityResultStatus.Succeeded,
+            execution.OperationId,
+            null,
+            data,
+            [],
+            context.CorrelationId);
+    }
+
+    private static bool TryMapFailure(
+        Exception exception,
+        Guid operationId,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken,
+        out CapabilityResult? result)
+    {
+        result = exception switch
         {
-            return Rejected(operationId, context, "INVALID_ARGUMENT", exception.Message);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return new CapabilityResult(
-                CapabilityResultStatus.Failed, operationId, null, null,
-                [new CapabilityError("TIMEOUT", "Capability execution exceeded its configured timeout.")],
-                context.CorrelationId);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (InvalidOperationException exception)
-        {
-            return new CapabilityResult(
-                CapabilityResultStatus.Failed, operationId, null, null,
-                [new CapabilityError("CAPABILITY_CONFIGURATION_ERROR", exception.Message)],
-                context.CorrelationId);
-        }
-        catch (Exception)
-        {
-            return new CapabilityResult(
-                CapabilityResultStatus.Failed, operationId, null, null,
-                [new CapabilityError("CAPABILITY_EXECUTION_FAILED", "Capability execution failed.")],
-                context.CorrelationId);
-        }
+            CapabilityIdempotencyConflictException e =>
+                Rejected(operationId, context, "IDEMPOTENCY_CONFLICT", e.Message),
+            UnauthorizedAccessException e =>
+                Rejected(operationId, context, "FORBIDDEN", e.Message),
+            ValidationException e =>
+                Rejected(operationId, context, "INVALID_ARGUMENT", e.Message),
+            JsonException e =>
+                Rejected(operationId, context, "INVALID_ARGUMENT", e.Message),
+            OperationCanceledException when !cancellationToken.IsCancellationRequested =>
+                new CapabilityResult(CapabilityResultStatus.Failed, operationId, null, null,
+                    [new CapabilityError("TIMEOUT", "Capability execution exceeded its configured timeout.")],
+                    context.CorrelationId),
+            OperationCanceledException => null,
+            InvalidOperationException e =>
+                new CapabilityResult(CapabilityResultStatus.Failed, operationId, null, null,
+                    [new CapabilityError("CAPABILITY_CONFIGURATION_ERROR", e.Message)], context.CorrelationId),
+            _ =>
+                new CapabilityResult(CapabilityResultStatus.Failed, operationId, null, null,
+                    [new CapabilityError("CAPABILITY_EXECUTION_FAILED", "Capability execution failed.")],
+                    context.CorrelationId)
+        };
+
+        if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            return false;
+        return true;
     }
 
     private async ValueTask<CapabilityExecutionOutput> ExecuteCoreAsync(
@@ -124,8 +195,6 @@ internal sealed class CapabilityExecutor(
             throw new UnauthorizedAccessException("An authenticated actor is required.");
         if ((descriptor.Exposure & ToExposure(context.CallerContext.Type)) == 0)
             throw new UnauthorizedAccessException($"Capability '{descriptor.Id}' is not exposed to caller '{context.CallerContext.Type}'.");
-        if (descriptor.RequiresApproval)
-            throw new InvalidOperationException("This capability requires an approval coordinator, which is not configured.");
         if (descriptor.RequiresIdempotencyKey && descriptor.Kind != CapabilityKind.Command)
             throw new InvalidOperationException("Idempotency keys are supported only for command capabilities.");
 
@@ -143,6 +212,26 @@ internal sealed class CapabilityExecutor(
                 validationResults,
                 validateAllProperties: true))
             throw new ValidationException(string.Join("; ", validationResults.Select(x => x.ErrorMessage)));
+
+        if (context.ApprovalId is null &&
+            await approvalPolicyEvaluator.RequiresApprovalAsync(descriptor, input, context, cancellationToken))
+        {
+            if (descriptor.Kind != CapabilityKind.Command)
+                throw new InvalidOperationException("Approval can only gate command capabilities.");
+            if (descriptor.ApprovalExpiresAfter <= TimeSpan.Zero ||
+                string.IsNullOrWhiteSpace(descriptor.ApprovalPermission))
+                throw new InvalidOperationException("The capability approval policy is invalid.");
+            if (string.IsNullOrWhiteSpace(context.IdempotencyKey))
+                throw new ValidationException("An idempotency key is required when requesting approval.");
+
+            var approval = await approvalService.CreateRequestAsync(
+                descriptor, input, context, operationId, cancellationToken);
+            throw new CapabilityApprovalRequiredException(approval.ApprovalId, operationId);
+        }
+
+        if ((descriptor.RequiresIdempotencyKey || context.ApprovalId is not null) &&
+            descriptor.Kind != CapabilityKind.Command)
+            throw new InvalidOperationException("Approved and idempotent capabilities must be commands.");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(descriptor.Timeout);
