@@ -46,8 +46,10 @@ jobs:
         env:
           AIVON_TENANT_DATABASE: Server=localhost,1433;Database=AivonTenantDesignTime;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
           AIVON_TENANT_ID: 11111111-1111-4111-8111-111111111111
-          AIVON_TENANT_MODEL_ASSEMBLIES: src/Modules/CRM/Aivon.Crm/bin/Release/net11.0/Aivon.Crm.dll
-        run: dotnet ef migrations add InitialTenantCrm --configuration Release --project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj --startup-project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj --output-dir Migrations
+          AIVON_TENANT_MODEL_ASSEMBLIES: ${{ github.workspace }}/src/Modules/CRM/Aivon.Crm/bin/Release/net11.0/Aivon.Crm.dll
+        run: |
+          test -f "$AIVON_TENANT_MODEL_ASSEMBLIES"
+          dotnet ef migrations add InitialTenantCrm --configuration Release --project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj --startup-project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj --output-dir Migrations
       - name: Build and test generated tenant migration
         run: |
           dotnet build Aivon.sln --configuration Release --no-restore
