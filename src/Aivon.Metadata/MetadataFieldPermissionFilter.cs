@@ -16,9 +16,12 @@ public sealed class MetadataFieldPermissionFilter(IFieldPermissionResolver resol
             tenantId, userId, organizationId, definition.Name, cancellationToken);
         var visibleFields = definition.Fields
             .Where(field => field.IsVisible &&
-                            permissions.CanRead(
-                                field.Name,
-                                field.DataClassification != MetadataDataClassification.Normal))
+                            (permissions.CanRead(
+                                 field.Name,
+                                 field.DataClassification != MetadataDataClassification.Normal) ||
+                             permissions.CanWrite(
+                                 field.Name,
+                                 field.DataClassification != MetadataDataClassification.Normal)))
             .Select(field => field with
             {
                 IsReadOnly = field.IsReadOnly ||
