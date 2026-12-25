@@ -245,21 +245,32 @@ public sealed class ListFormInstancesHandler(
             query = query.Where(x => x.FormDefinitionId == input.FormDefinitionId);
 
         var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
+        var rows = await query
             .OrderByDescending(x => x.UpdatedAt)
             .ThenBy(x => x.Id)
             .Skip((input.PageNumber - 1) * input.PageSize)
             .Take(input.PageSize)
-            .Select(x => new FormInstanceSummary(
+            .Select(x => new
+            {
                 x.Id,
                 x.FormDefinitionId,
                 x.FormVersion,
-                (int)x.Status,
+                x.Status,
                 x.DataVersion,
                 x.UpdatedAt,
                 x.ExpiresAt,
-                Convert.ToBase64String(x.RowVersion)))
+                x.RowVersion
+            })
             .ToListAsync(cancellationToken);
+        var items = rows.Select(x => new FormInstanceSummary(
+            x.Id,
+            x.FormDefinitionId,
+            x.FormVersion,
+            (int)x.Status,
+            x.DataVersion,
+            x.UpdatedAt,
+            x.ExpiresAt,
+            Convert.ToBase64String(x.RowVersion))).ToArray();
 
         return new FormInstanceListResult(items, totalCount, input.PageNumber, input.PageSize);
     }
