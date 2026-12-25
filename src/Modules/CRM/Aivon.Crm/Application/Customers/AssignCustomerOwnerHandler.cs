@@ -1,3 +1,4 @@
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +7,7 @@ namespace Aivon.Crm.Application.Customers;
 
 internal sealed class AssignCustomerOwnerHandler(
     ITenantDbContextFactory tenantDbContextFactory,
+    IResourceAuthorizationService resourceAuthorizationService,
     ICustomerOwnerAssignmentService ownerAssignment,
     TimeProvider timeProvider) : ICapabilityHandler<AssignCustomerOwnerInput, bool>
 {
@@ -24,6 +26,9 @@ internal sealed class AssignCustomerOwnerHandler(
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
             return false;
+        if (!await resourceAuthorizationService.AuthorizeAsync(
+                context, customer, "Customer", "crm.customer.assign-owner", cancellationToken))
+            throw new UnauthorizedAccessException("The caller cannot reassign this customer.");
 
         await ownerAssignment.AssignAsync(
             customer, context.TenantId, input.OwnerUserId, actorId,
