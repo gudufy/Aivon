@@ -61,9 +61,20 @@ public sealed record CustomerDetail(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     IReadOnlyList<CustomerContactDetail> Contacts,
-    string? RowVersion = null);
+    string? RowVersion = null,
+    IReadOnlyList<CustomerFollowUpDetail>? FollowUps = null,
+    IReadOnlyList<CustomerTagDetail>? Tags = null);
 
 /// <summary>Tenant and actor identifiers are deliberately omitted; the executor supplies trusted context.</summary>
+public sealed record CustomerFollowUpDetail(
+    Guid Id,
+    string FollowUpType,
+    string Content,
+    DateTimeOffset FollowUpAt,
+    DateTimeOffset? NextFollowUpAt,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt);
+
 public sealed record CreateCustomerInput(
     [property: System.ComponentModel.DataAnnotations.Required]
     [property: System.ComponentModel.DataAnnotations.StringLength(200)]
