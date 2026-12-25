@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Identity;
+
 namespace Aivon.ControlPlane.Entities;
 
 public sealed class TenantRecord
@@ -11,13 +13,22 @@ public sealed class TenantRecord
     public ICollection<TenantMembershipRecord> Memberships { get; set; } = [];
 }
 
-public sealed class UserRecord
+public sealed class UserRecord : IdentityUser<Guid>
 {
-    public Guid Id { get; set; }
-    public required string Subject { get; set; }
     public required string DisplayName { get; set; }
     public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? UpdatedAt { get; set; }
     public ICollection<TenantMembershipRecord> Memberships { get; set; } = [];
+    public ICollection<ExternalUserMappingRecord> ExternalMappings { get; set; } = [];
+}
+
+public enum TenantMembershipStatus
+{
+    Invited = 0,
+    Active = 1,
+    Suspended = 2,
+    Removed = 3
 }
 
 public sealed class TenantMembershipRecord
@@ -25,7 +36,33 @@ public sealed class TenantMembershipRecord
     public Guid TenantId { get; set; }
     public Guid UserId { get; set; }
     public bool IsActive { get; set; } = true;
+    public TenantMembershipStatus Status { get; set; } = TenantMembershipStatus.Active;
+    public DateTimeOffset? JoinedAt { get; set; }
+    public DateTimeOffset? LeftAt { get; set; }
     public TenantRecord Tenant { get; set; } = null!;
+    public UserRecord User { get; set; } = null!;
+}
+
+public sealed class ExternalIdentityProviderRecord
+{
+    public Guid Id { get; set; }
+    public required string Scheme { get; set; }
+    public required string DisplayName { get; set; }
+    public string? Authority { get; set; }
+    public string? ClientId { get; set; }
+    public bool IsEnabled { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public ICollection<ExternalUserMappingRecord> UserMappings { get; set; } = [];
+}
+
+public sealed class ExternalUserMappingRecord
+{
+    public Guid Id { get; set; }
+    public Guid ProviderId { get; set; }
+    public Guid UserId { get; set; }
+    public required string Subject { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public ExternalIdentityProviderRecord Provider { get; set; } = null!;
     public UserRecord User { get; set; } = null!;
 }
 
