@@ -13,11 +13,15 @@ Shared and Dedicated are both first-phase modes and use the same tenant entity m
 
 ## Tenant model and isolation
 
-Modules register tenant entities through ITenantModelContributor. Every entity implementing ITenantOwnedEntity receives a TenantId global query filter. TenantDbContext stamps TenantId on inserts and rejects updates/deletes carrying another tenant ID. The same context model and filter behavior applies to Shared and Dedicated databases.
+Modules register entities through ITenantModelContributor. Every ITenantOwnedEntity receives a TenantId global query filter. Inserts are stamped with the current TenantId; updates/deletes carrying another TenantId are rejected.
 
-Global filters are defense in depth, not authorization. Capability authorization and data-scope enforcement remain mandatory. Business entities must define tenant-aware unique constraints and composite foreign keys, typically (TenantId, Id). SQL Server concurrency-controlled entities use rowversion and expose opaque ETags at API boundaries.
+Tenant business entities with Guid Id implement ITenantIdentifiedEntity. TenantDbContext creates an alternate key on (TenantId, Id) and rewrites tenant-to-tenant relationships to composite (TenantId, ForeignId) -> (TenantId, Id) foreign keys. This prevents a tenant from linking its records to another tenant's principal record even if application-level validation is bypassed.
 
-Automated isolation tests use two tenant contexts against one shared database model and verify read filtering, insert stamping, and rejection of foreign-tenant writes.
+Entities requiring optimistic concurrency implement ITenantRowVersionedEntity. TenantDbContext configures RowVersion using EF Core IsRowVersion(), mapping to SQL Server rowversion. API/BFF layers expose it only as an opaque ETag and require If-Match on updates; raw rowversion bytes are not a public contract.
+
+Global filters and composite constraints are defense in depth, not authorization. Capability authorization and data-scope enforcement remain mandatory. Unique business indexes must include TenantId as the leading key; module model contributors must declare them accordingly.
+
+Automated tests verify shared-database query isolation, insert stamping, cross-tenant write rejection, composite tenant foreign keys, and rowversion concurrency metadata.
 
 ## Operations
 

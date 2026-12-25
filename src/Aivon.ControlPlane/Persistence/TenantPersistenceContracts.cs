@@ -17,7 +17,14 @@ public interface ITenantDbContextFactory
     Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken);
 }
 
-public interface ITenantOwnedEntity
+/// <summary>Marker for a tenant-owned entity with a Guid primary identifier.</summary>
+public interface ITenantIdentifiedEntity : ITenantOwnedEntity
 {
-    Guid TenantId { get; set; }
+    Guid Id { get; set; }
+}
+
+/// <summary>Marker for tenant entities that use SQL Server rowversion concurrency.</summary>
+public interface ITenantRowVersionedEntity : ITenantIdentifiedEntity
+{
+    byte[] RowVersion { get; set; }
 }

@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Aivon.ControlPlane.Persistence;
 
@@ -27,14 +28,58 @@ public sealed class TenantDbContext(
         foreach (var contributor in _modelContributors)
             contributor.Configure(modelBuilder);
 
-        foreach (var type in modelBuilder.Model.GetEntityTypes()
-                     .Where(x => typeof(ITenantOwnedEntity).IsAssignableFrom(x.ClrType)).ToArray())
+        var tenantTypes = modelBuilder.Model.GetEntityTypes()
+            .Where(x => typeof(ITenantOwnedEntity).IsAssignableFrom(x.ClrType)).ToArray();
+
+        foreach (var type in tenantTypes)
         {
             var parameter = Expression.Parameter(type.ClrType, "entity");
             var tenant = Expression.Call(typeof(EF), nameof(EF.Property), [typeof(Guid)],
                 parameter, Expression.Constant(nameof(ITenantOwnedEntity.TenantId)));
             var current = Expression.Property(Expression.Constant(this), nameof(CurrentTenantId));
             type.SetQueryFilter(Expression.Lambda(Expression.Equal(tenant, current), parameter));
+
+            if (typeof(ITenantRowVersionedEntity).IsAssignableFrom(type.ClrType))
+                modelBuilder.Entity(type.ClrType).Property(nameof(ITenantRowVersionedEntity.RowVersion)).IsRowVersion();
+
+            if (!typeof(ITenantIdentifiedEntity).IsAssignableFrom(type.ClrType))
+                continue;
+
+            var tenantIdProperty = type.FindProperty(nameof(ITenantOwnedEntity.TenantId))
+                ?? throw new InvalidOperationException($"Tenant entity '{type.ClrType.Name}' must map TenantId.");
+            var idProperty = type.FindProperty(nameof(ITenantIdentifiedEntity.Id))
+                ?? throw new InvalidOperationException($"Tenant entity '{type.ClrType.Name}' must map Id.");
+            if (idProperty.ClrType != typeof(Guid) || tenantIdProperty.ClrType != typeof(Guid))
+                throw new InvalidOperationException($"Tenant entity '{type.ClrType.Name}' must use Guid for Id and TenantId.");
+
+            if (type.FindKey([tenantIdProperty, idProperty]) is null)
+                type.AddKey([tenantIdProperty, idProperty]);
+        }
+
+        // Tenant-to-tenant relationships must carry TenantId in the FK as well.
+        foreach (var foreignKey in modelBuilder.Model.GetEntityTypes()
+                     .SelectMany(x => x.GetForeignKeys()).ToArray())
+        {
+            if (!typeof(ITenantOwnedEntity).IsAssignableFrom(foreignKey.DeclaringEntityType.ClrType) ||
+                !typeof(ITenantIdentifiedEntity).IsAssignableFrom(foreignKey.PrincipalEntityType.ClrType))
+                continue;
+
+            var principal = foreignKey.PrincipalEntityType;
+            var primaryKey = principal.FindPrimaryKey();
+            if (primaryKey is null || primaryKey.Properties.Count != 1 ||
+                primaryKey.Properties[0].Name != nameof(ITenantIdentifiedEntity.Id))
+                throw new InvalidOperationException(
+                    $"Tenant relationship from '{foreignKey.DeclaringEntityType.ClrType.Name}' must target a single Guid Id key.");
+
+            var principalTenantId = principal.FindProperty(nameof(ITenantOwnedEntity.TenantId))!;
+            var principalId = principal.FindProperty(nameof(ITenantIdentifiedEntity.Id)!);
+            var alternateKey = principal.FindKey([principalTenantId, principalId])
+                ?? throw new InvalidOperationException("Tenant alternate key was not created.");
+
+            var dependentTenantId = foreignKey.DeclaringEntityType.FindProperty(nameof(ITenantOwnedEntity.TenantId))
+                ?? throw new InvalidOperationException("Tenant dependent is missing TenantId.");
+            var dependentProperties = new[] { dependentTenantId }.Concat(foreignKey.Properties).ToArray();
+            foreignKey.SetProperties(dependentProperties, alternateKey);
         }
     }
 

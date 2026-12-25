@@ -43,8 +43,31 @@ public sealed class TenantDbContextIsolationTests
         var foreign = new TenantProbe { Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "foreign" };
         db.Attach(foreign);
         db.Entry(foreign).Property(x => x.Name).IsModified = true;
-
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+    }
+
+    [Fact]
+    public void Tenant_relationship_uses_composite_tenant_foreign_key()
+    {
+        using var db = CreateContext(Guid.NewGuid().ToString("N"), Guid.NewGuid());
+        var model = db.Model;
+        var parent = model.FindEntityType(typeof(TenantParent))!;
+        var child = model.FindEntityType(typeof(TenantChild))!;
+        Assert.NotNull(parent.FindKey([parent.FindProperty(nameof(TenantParent.TenantId))!,
+            parent.FindProperty(nameof(TenantParent.Id))!]));
+        var fk = Assert.Single(child.GetForeignKeys());
+        Assert.Equal(new[] { "TenantId", "ParentId" }, fk.Properties.Select(x => x.Name));
+        Assert.Equal(new[] { "TenantId", "Id" }, fk.PrincipalKey.Properties.Select(x => x.Name));
+    }
+
+    [Fact]
+    public void Rowversion_entity_is_configured_as_concurrency_token()
+    {
+        using var db = CreateContext(Guid.NewGuid().ToString("N"), Guid.NewGuid());
+        var entity = db.Model.FindEntityType(typeof(TenantVersionedProbe))!;
+        var rowVersion = entity.FindProperty(nameof(TenantVersionedProbe.RowVersion))!;
+        Assert.True(rowVersion.IsConcurrencyToken);
+        Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.OnAddOrUpdate, rowVersion.ValueGenerated);
     }
 
     [Fact]
@@ -64,17 +87,43 @@ public sealed class TenantDbContextIsolationTests
 
     private sealed class ProbeModelContributor : ITenantModelContributor
     {
-        public void Configure(ModelBuilder modelBuilder) => modelBuilder.Entity<TenantProbe>(entity =>
+        public void Configure(ModelBuilder modelBuilder)
         {
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.Name).HasMaxLength(100);
-        });
+            modelBuilder.Entity<TenantProbe>(e => e.HasKey(x => x.Id));
+            modelBuilder.Entity<TenantParent>(e => e.HasKey(x => x.Id));
+            modelBuilder.Entity<TenantChild>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne<TenantParent>().WithMany().HasForeignKey(x => x.ParentId);
+            });
+            modelBuilder.Entity<TenantVersionedProbe>(e => e.HasKey(x => x.Id));
+        }
     }
 
-    private sealed class TenantProbe : ITenantOwnedEntity
+    private sealed class TenantProbe : ITenantIdentifiedEntity
     {
         public Guid Id { get; set; }
         public Guid TenantId { get; set; }
         public string Name { get; set; } = string.Empty;
+    }
+
+    private sealed class TenantParent : ITenantIdentifiedEntity
+    {
+        public Guid Id { get; set; }
+        public Guid TenantId { get; set; }
+    }
+
+    private sealed class TenantChild : ITenantIdentifiedEntity
+    {
+        public Guid Id { get; set; }
+        public Guid TenantId { get; set; }
+        public Guid ParentId { get; set; }
+    }
+
+    private sealed class TenantVersionedProbe : ITenantRowVersionedEntity
+    {
+        public Guid Id { get; set; }
+        public Guid TenantId { get; set; }
+        public byte[] RowVersion { get; set; } = [];
     }
 }
