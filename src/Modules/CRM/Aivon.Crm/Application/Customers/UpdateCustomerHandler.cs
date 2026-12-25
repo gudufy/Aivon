@@ -9,6 +9,7 @@ namespace Aivon.Crm.Application.Customers;
 internal sealed class UpdateCustomerHandler(
     ITenantDbContextFactory tenantDbContextFactory,
     IResourceAuthorizationService resourceAuthorizationService,
+    CustomerFieldPermissionPolicy fieldPermissionPolicy,
     TimeProvider timeProvider) : ICapabilityHandler<UpdateCustomerInput, CustomerDetail?>
 {
     public async ValueTask<CustomerDetail?> HandleAsync(
@@ -31,6 +32,12 @@ internal sealed class UpdateCustomerHandler(
                 context, customer, "Customer", "crm.customer.update", cancellationToken))
             throw new UnauthorizedAccessException("The caller cannot update this customer.");
 
+        await fieldPermissionPolicy.EnsureCanWriteAsync(
+            context, cancellationToken,
+            ("ContactPhone", input.ContactPhone is not null),
+            ("Email", input.Email is not null),
+            ("Address", input.Address is not null));
+
         customer.UpdateBasicInfo(
             input.Name, input.ShortName, input.ContactPhone, input.Email, input.Address,
             actorId, timeProvider.GetUtcNow());
@@ -41,9 +48,10 @@ internal sealed class UpdateCustomerHandler(
             .Select(x => new CustomerContactDetail(x.Id, x.Name, x.Position, x.Phone, x.Email, x.IsPrimary, x.Status))
             .ToArray();
 
-        return new CustomerDetail(
+        var detail = new CustomerDetail(
             customer.Id, customer.Code, customer.Name, customer.ShortName, customer.Type,
             customer.Status, customer.ContactPhone, customer.Email, customer.Address,
             customer.OwnerUserId, customer.OrganizationId, customer.CreatedAt, customer.UpdatedAt, contacts);
+        return await fieldPermissionPolicy.FilterReadableFieldsAsync(context, detail, cancellationToken);
     }
 }
