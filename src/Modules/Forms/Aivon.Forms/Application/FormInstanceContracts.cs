@@ -60,3 +60,9 @@ public sealed record FormInstanceListResult(
     int TotalCount,
     int PageNumber,
     int PageSize);
+
+public sealed record CompleteFormInstanceInput(
+    Guid FormInstanceId,
+    Guid BusinessObjectId,
+    int DataVersion,
+    string RowVersion);
