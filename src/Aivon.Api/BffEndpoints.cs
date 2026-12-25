@@ -81,7 +81,8 @@ internal static class BffEndpoints
             var member = await db.OrganizationMembers.AsNoTracking().AnyAsync(x =>
                 x.TenantId == tenantId && x.OrganizationId == request.OrganizationId &&
                 x.UserId == user.Id && x.Status == 1 && x.Organization.Status == 1 &&
-                x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active,
+                x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active &&
+                x.Membership.Tenant.IsActive && x.Membership.User.IsActive,
                 cancellationToken);
             if (!member)
                 return Results.Forbid();
