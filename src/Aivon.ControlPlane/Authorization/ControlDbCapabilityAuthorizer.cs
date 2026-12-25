@@ -34,7 +34,12 @@ internal sealed class ControlDbCapabilityAuthorizer(
             ((assignment.ScopeType == "Tenant" && assignment.ScopeId == null) ||
              (context.OrganizationId != null &&
               assignment.ScopeType == "Organization" &&
-              assignment.ScopeId == context.OrganizationId)) &&
+              assignment.ScopeId == context.OrganizationId &&
+              db.OrganizationMembers.Any(member =>
+                  member.TenantId == assignment.TenantId &&
+                  member.OrganizationId == assignment.ScopeId &&
+                  member.UserId == assignment.UserId &&
+                  member.Status == 1 && member.Organization.Status == 1))) &&
             assignment.Membership.IsActive &&
             assignment.Membership.Status == TenantMembershipStatus.Active &&
             assignment.Membership.Tenant.IsActive &&
