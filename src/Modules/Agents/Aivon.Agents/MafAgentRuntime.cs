@@ -11,6 +11,7 @@ namespace Aivon.Agents.Runtime;
 public sealed class MafAgentRuntime(
     IAgentRegistry agentRegistry,
     IAgentModelClientResolver modelClientResolver,
+    AgentCapabilityToolFactory capabilityToolFactory,
     ILoggerFactory loggerFactory,
     IServiceProvider services) : IAgentRuntime
 {
@@ -28,14 +29,15 @@ public sealed class MafAgentRuntime(
             ?? throw new InvalidOperationException(
                 $"No IChatClient is registered for agent model key '{definition.ModelKey}'.");
 
+        var tools = capabilityToolFactory.CreateTools(definition, request);
         var agent = new ChatClientAgent(
             chatClient,
             definition.Instructions,
             definition.Id,
             definition.Description,
-            tools: null,
-            loggerFactory,
-            services);
+            tools: tools,
+            loggerFactory: loggerFactory,
+            services: services);
 
         AgentSession session;
         if (string.IsNullOrWhiteSpace(request.SessionStateJson))
