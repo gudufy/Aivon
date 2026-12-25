@@ -119,3 +119,38 @@ public sealed class CapabilityApprovalAction : ITenantIdentifiedEntity, IAuditEx
     public DateTimeOffset OccurredAt { get; set; }
     public CapabilityApprovalRequest Approval { get; set; } = null!;
 }
+
+
+public enum FormInstanceStatus
+{
+    Draft = 1,
+    Editing = 2,
+    Validating = 3,
+    Invalid = 4,
+    ReadyForReview = 5,
+    WaitingForApproval = 6,
+    Submitted = 7,
+    Cancelled = 8,
+    Expired = 9
+}
+
+/// <summary>Tenant-scoped persisted draft; never represents committed business data.</summary>
+public sealed class FormInstance : ITenantRowVersionedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public required string FormDefinitionId { get; set; }
+    public int FormVersion { get; set; }
+    public Guid OwnerUserId { get; set; }
+    public Guid? ConversationId { get; set; }
+    public Guid? AgentRunId { get; set; }
+    public Guid? ArtifactId { get; set; }
+    public Guid? BusinessObjectId { get; set; }
+    public FormInstanceStatus Status { get; set; } = FormInstanceStatus.Draft;
+    public required string FormDataJson { get; set; }
+    public int DataVersion { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
