@@ -195,9 +195,10 @@ public sealed class TenantCapabilityTransactionBehavior(
                 CompletedAt = completedAt
             });
 
+            var eventId = Guid.CreateVersion7();
             var payload = JsonSerializer.Serialize(new
             {
-                EventId = Guid.CreateVersion7(),
+                EventId = eventId,
                 TenantId = context.TenantId,
                 OperationId = operationId,
                 CapabilityId = capability.Id,
@@ -211,7 +212,7 @@ public sealed class TenantCapabilityTransactionBehavior(
 
             db.OutboxMessages.Add(new OutboxMessage
             {
-                Id = Guid.CreateVersion7(),
+                Id = eventId,
                 TenantId = context.TenantId,
                 EventType = "Aivon.Capability.Executed.v1",
                 PayloadJson = payload,
