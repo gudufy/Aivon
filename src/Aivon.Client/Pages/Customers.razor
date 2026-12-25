@@ -25,7 +25,7 @@
         <RadzenTextBox @bind-Value="_keyword" Placeholder="客户名称、编号或简称" Style="width:100%" />
     </div>
     <div class="filter-field">
-        <label>客户类型</label>
+        <label>@FieldLabel("Type", "客户类型")</label>
         <select class="form-input" @bind="_typeFilter">
             <option value="">全部类型</option>
             <option value="1">企业客户</option>
@@ -48,7 +48,7 @@
     <section class="editor-card">
         <div class="section-heading">
             <div>
-                <h2>@(_isEditing ? "编辑客户" : "新增客户")</h2>
+                <h2>@FormTitle</h2>
                 <p>@(_isEditing ? "修改通过 crm.customer.update 能力提交，并使用 RowVersion 防止覆盖他人更新。" : "客户资料将通过 crm.customer.create 能力提交。")</p>
             </div>
             <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Click="@CloseEditor" />
@@ -57,12 +57,12 @@
             <DataAnnotationsValidator />
             <div class="editor-grid">
                 <div class="form-field">
-                    <label>客户名称 <span class="required">*</span></label>
+                    <label>@FieldLabel("Name", "客户名称") <span class="required">*</span></label>
                     <InputText class="form-input" @bind-Value="_model.Name" />
                     <ValidationMessage For="@(() => _model.Name)" />
                 </div>
                 <div class="form-field">
-                    <label>客户简称</label>
+                    <label>@FieldLabel("ShortName", "客户简称")</label>
                     <InputText class="form-input" @bind-Value="_model.ShortName" />
                 </div>
                 @if (!_isEditing)
@@ -364,7 +364,8 @@
     private RadzenDataGrid<CustomerListItemDto>? _grid;
     private List<CustomerListItemDto> _items = [];
     private HashSet<string> _capabilities = new(StringComparer.Ordinal);
-    private EntityDefinitionDto? _metadata;
+    private FormDefinitionDto? _createForm;
+    private FormDefinitionDto? _editForm;
     private int _count;
     private bool _loading;
     private bool _saving;
@@ -397,7 +398,8 @@
         {
             var capabilities = await Api.GetAsync<List<CapabilityDescriptorDto>>("/api/bff/capabilities");
             _capabilities = capabilities.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
-            _metadata = await Api.GetAsync<EntityDefinitionDto>("/api/bff/metadata/entities/crm.customer");
+            _createForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.create");
+            _editForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.edit");
         }
         catch (AivonApiException exception)
         {
@@ -407,18 +409,24 @@
 
     private bool Can(string capabilityId) => _capabilities.Contains(capabilityId);
 
+    private IReadOnlyList<FormFieldDefinitionDto> ActiveFormFields =>
+        (_isEditing ? _editForm : _createForm)?.Fields ?? [];
+
+    private string FormTitle => (_isEditing ? _editForm : _createForm)?.Title
+        ?? (_isEditing ? "编辑客户" : "新增客户");
+
     private bool HasField(string name) =>
-        _metadata?.Fields.Any(x => string.Equals(x.Name, name, StringComparison.Ordinal)) == true;
+        ActiveFormFields.Any(x => string.Equals(x.Name, name, StringComparison.Ordinal));
 
     private bool FieldReadOnly(string name) =>
-        _metadata?.Fields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.IsReadOnly != false;
+        ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.ReadOnly != false;
 
     private bool ContactPhoneReadOnly => FieldReadOnly("ContactPhone");
     private bool EmailReadOnly => FieldReadOnly("Email");
     private bool AddressReadOnly => FieldReadOnly("Address");
 
     private string FieldLabel(string name, string fallback) =>
-        _metadata?.Fields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.DisplayName
+        ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.Label
         ?? fallback;
 
     private async Task LoadDataAsync(LoadDataArgs args)
