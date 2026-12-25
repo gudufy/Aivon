@@ -31,7 +31,7 @@ jobs:
         env:
           AIVON_TENANT_DATABASE: Server=localhost;Database=AivonTenantDesignTime;Trusted_Connection=True;TrustServerCertificate=True
           AIVON_TENANT_ID: 6c1c3e9a-2e80-4d4c-9e3f-6a6d7c5e4f31
-          AIVON_TENANT_MODEL_ASSEMBLIES: src/Modules/CRM/Aivon.Crm/bin/Debug/net11.0/Aivon.Crm.dll
+          AIVON_TENANT_MODEL_ASSEMBLIES: ${{ github.workspace }}/src/Modules/CRM/Aivon.Crm/bin/Debug/net11.0/Aivon.Crm.dll
         run: dotnet ef migrations add AddCapabilityAuditOutbox --project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj --startup-project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj --output-dir Migrations
       - name: Build generated migration
         run: dotnet build Aivon.sln --configuration Release --no-restore
