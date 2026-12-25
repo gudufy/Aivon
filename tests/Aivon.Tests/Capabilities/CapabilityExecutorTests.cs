@@ -301,7 +301,7 @@ public sealed class CapabilityExecutorTests
 
     private sealed class FakeApprovalService : ICapabilityApprovalService
     {
-        public CapabilityApprovalRequestResult CreateResult { get; init; }
+        public CapabilityApprovalRequestResult CreateResult { get; init; } = new(Guid.Empty, DateTimeOffset.MinValue);
         public CapabilityApprovalSnapshot Snapshot { get; init; } = null!;
         public CapabilityExecutionContext? LastContext { get; private set; }
 
