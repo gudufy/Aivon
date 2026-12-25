@@ -18,7 +18,9 @@ public sealed class DefaultFormDefinitionGenerator : IFormDefinitionGenerator
             throw new ArgumentOutOfRangeException(nameof(purpose));
 
         var fields = entity.Fields
-            .Where(field => field.IsVisible && !IsFrameworkField(field.Name))
+            .Where(field => field.IsVisible &&
+                            !IsFrameworkField(field.Name) &&
+                            !(purpose == FormPurpose.Create && field.IsReadOnly))
             .Select((field, index) => ToFormField(field, purpose, index))
             .ToArray();
 
