@@ -8,6 +8,7 @@ using Aivon.ControlPlane.Authorization;
 using Aivon.ControlPlane.Tenancy;
 using Aivon.Runtime;
 using Aivon.Tenancy;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +24,7 @@ public static class ControlPlaneServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(controlDatabaseConnectionString);
         services.AddAivonTenancy();
+        services.AddDataProtection().SetApplicationName("Aivon");
         services.TryAddSingleton(TimeProvider.System);
         services.AddDbContextFactory<ControlDbContext>(options =>
             options.UseSqlServer(controlDatabaseConnectionString,
