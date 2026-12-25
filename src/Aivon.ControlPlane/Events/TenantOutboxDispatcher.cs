@@ -21,7 +21,7 @@ internal sealed class TenantOutboxDispatcher(
         if (tenantId == Guid.Empty) throw new ArgumentException("Tenant ID cannot be empty.", nameof(tenantId));
         if (batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
 
-        var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
+        await using var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var messages = await db.OutboxMessages
             .Where(x => x.ProcessedAt == null &&
