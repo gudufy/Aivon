@@ -93,7 +93,7 @@ public sealed record CapabilityInvocation(
     JsonElement Arguments,
     string? IdempotencyKey = null);
 
-public enum CapabilityResultStatus { Succeeded, Rejected, PendingApproval, Failed }
+public enum CapabilityResultStatus { Succeeded, Rejected, PendingApproval, Failed, Conflict }
 
 public sealed record CapabilityError(string Code, string Message, string? Field = null);
 
@@ -216,4 +216,6 @@ public interface ICapabilityTransactionScope : IAsyncDisposable
 }
 
 public sealed class CapabilityIdempotencyConflictException(string message) : Exception(message);
+
+public sealed class CapabilityConcurrencyException(string message) : Exception(message);
 
