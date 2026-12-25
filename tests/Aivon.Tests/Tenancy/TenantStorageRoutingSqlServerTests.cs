@@ -75,6 +75,7 @@ public sealed class TenantStorageRoutingSqlServerTests
         services.AddSingleton<IConfiguration>(configuration);
         services.AddAivonControlPlane(routingControlConnection);
         services.AddScoped<ITenantModelContributor, CrmTenantModelContributor>();
+        services.AddAivonTenantDatabaseMigrationExecution();
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
 
@@ -87,20 +88,35 @@ public sealed class TenantStorageRoutingSqlServerTests
         Assert.Equal(bindingA.StorageGroupId, bindingB.StorageGroupId);
         Assert.Equal(bindingA.SecretReference, bindingB.SecretReference);
 
-        await using var sharedDbA = await factory.CreateAsync(sharedTenantA, CancellationToken.None);
-        await using var sharedDbB = await factory.CreateAsync(sharedTenantB, CancellationToken.None);
-        Assert.Equal(sharedDbA.Database.GetDbConnection().Database, sharedDbB.Database.GetDbConnection().Database);
-        Assert.Equal("AivonSharedRouting", sharedDbA.Database.GetDbConnection().Database);
-        await sharedDbA.Database.MigrateAsync();
+        var batchRunner = scope.ServiceProvider.GetRequiredService<ITenantDatabaseMigrationBatchRunner>();
+        var migrationResults = await batchRunner.MigrateAllAsync(2, CancellationToken.None);
+        Assert.Equal(2, migrationResults.Count);
+        Assert.All(migrationResults, result => Assert.True(result.Succeeded, result.ErrorMessage));
+
+        var controlDb = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
+        var migrationRecords = await controlDb.StorageMigrationRecords.AsNoTracking().ToListAsync();
+        Assert.Equal(2, migrationRecords.Count);
+        Assert.All(migrationRecords, record => Assert.Equal(StorageMigrationStatus.Succeeded, record.Status));
+        Assert.Single(migrationRecords, record => record.StorageGroupId == sharedGroupId);
+        Assert.Single(migrationRecords, record => record.StorageGroupId == dedicatedGroupId);
 
         var dedicatedBinding = await resolver.ResolveAsync(dedicatedTenant, CancellationToken.None);
         Assert.Equal(TenantDatabaseMode.Dedicated, dedicatedBinding.Mode);
+        await using var sharedDbA = await factory.CreateAsync(sharedTenantA, CancellationToken.None);
+        await using var sharedDbB = await factory.CreateAsync(sharedTenantB, CancellationToken.None);
         await using var dedicatedDb = await factory.CreateAsync(dedicatedTenant, CancellationToken.None);
+        Assert.Equal(sharedDbA.Database.GetDbConnection().Database, sharedDbB.Database.GetDbConnection().Database);
+        Assert.Equal("AivonSharedRouting", sharedDbA.Database.GetDbConnection().Database);
         Assert.Equal("AivonDedicatedRouting", dedicatedDb.Database.GetDbConnection().Database);
         Assert.NotEqual(sharedDbA.Database.GetDbConnection().Database, dedicatedDb.Database.GetDbConnection().Database);
-        await dedicatedDb.Database.MigrateAsync();
 
-        var controlDb = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
+        var sharedTableCount = await sharedDbA.Database.SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS [Value] FROM sys.tables WHERE name = N'CRM_Customers'").SingleAsync();
+        var dedicatedTableCount = await dedicatedDb.Database.SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS [Value] FROM sys.tables WHERE name = N'CRM_Customers'").SingleAsync();
+        Assert.Equal(1, sharedTableCount);
+        Assert.Equal(1, dedicatedTableCount);
+
         var extraDedicatedTenant = Guid.CreateVersion7();
         controlDb.Tenants.Add(new TenantRecord
         {
