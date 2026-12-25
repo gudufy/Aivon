@@ -40,7 +40,7 @@ internal sealed class ControlDbDataScopeResolver(
                               member.TenantId == tenantId &&
                               member.OrganizationId == x.ScopeId &&
                               member.UserId == userId &&
-                              member.Status == 1 && member.Organization.Status == 1)))
+                              member.Status == 1 && member.Organization.Status == 1))))
                 .Select(x => new { x.RoleId, x.ScopeType, x.ScopeId })
                 .ToListAsync(cancellationToken);
 
