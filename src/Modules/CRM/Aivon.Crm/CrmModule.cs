@@ -6,6 +6,7 @@ using Aivon.Crm.Metadata;
 using Aivon.Metadata;
 using Aivon.Modules;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Aivon.Crm;
 
@@ -15,6 +16,7 @@ public sealed class CrmModule : IAivonModule
 
     public void ConfigureServices(IServiceCollection services)
     {
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ITenantModelContributor, CrmTenantModelContributor>();
         services.AddScoped<ICustomerOwnerAssignmentService, CustomerOwnerAssignmentService>();
         services.AddEntityMetadata(CustomerMetadata.Create());
