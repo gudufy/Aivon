@@ -1,0 +1,47 @@
+name: Scaffold Control Identity Migration
+
+on:
+  push:
+    branches: [ "feature/phase-1-foundation" ]
+    paths:
+      - "tools/scaffold-control-identity.request"
+
+permissions:
+  contents: write
+
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/phase-1-foundation
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Restore
+        run: dotnet restore src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj
+      - name: Build migration project
+        run: dotnet build src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj --configuration Release --no-restore
+      - name: Install EF tooling
+        run: dotnet tool install --global dotnet-ef --version 11.0.1
+      - name: Scaffold migration from the authoritative EF model
+        env:
+          AIVON_CONTROL_DATABASE: Server=localhost;Database=AivonDesignTime;User Id=sa;Password=DesignTimeOnly_123!;TrustServerCertificate=True;Encrypt=False
+        run: >
+          dotnet ef migrations add AddIdentityAndExternalMappings
+          --project src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj
+          --startup-project src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj
+          --output-dir Migrations
+          --no-build
+      - name: Commit generated migration and snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/Aivon.Migrations.Control/Migrations
+          if git diff --cached --quiet; then
+            echo "No migration changes were generated."
+            exit 1
+          fi
+          git commit -m "db: scaffold ASP.NET Identity and external identity migration"
+          git push origin HEAD:feature/phase-1-foundation
