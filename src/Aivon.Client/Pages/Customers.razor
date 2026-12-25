@@ -40,6 +40,32 @@
     </div>
 </div>
 
+@if (_drafts.Count > 0)
+{
+    <section class="drafts-card">
+        <div class="section-heading">
+            <div>
+                <h2>未完成草稿</h2>
+                <p>草稿已加密保存在当前租户，可继续填写或取消。</p>
+            </div>
+        </div>
+        @foreach (var draft in _drafts)
+        {
+            <div class="draft-row" @key="draft.Id">
+                <div>
+                    <strong>新增客户</strong>
+                    <span>最近保存：@draft.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                </div>
+                <div class="row-actions">
+                    <RadzenButton Text="继续填写" Size="ButtonSize.Small" Click="@(() => ResumeDraftAsync(draft.Id))" />
+                    <RadzenButton Text="取消草稿" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light"
+                                  Click="@(() => CancelDraftAsync(draft))" />
+                </div>
+            </div>
+        }
+    </section>
+}
+
 @if (!string.IsNullOrWhiteSpace(_error))
 {
     <div class="form-error page-error">@_error</div>
@@ -63,8 +89,17 @@
                 <DynamicFormRenderer Definition="@activeForm" Values="@_formValues"
                                       ValueChanged="@OnFormFieldChanged" />
             }
+            @if (!_isEditing && _activeDraft is not null)
+            {
+                <p class="draft-saved-hint">草稿已保存 · @(_activeDraft.UpdatedAt.ToLocalTime().ToString("HH:mm"))</p>
+            }
             <div class="editor-actions">
                 <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@CloseEditor" />
+                @if (!_isEditing && (Can("form.instance.create") || _activeDraft is not null && Can("form.instance.save")))
+                {
+                    <RadzenButton Text="保存草稿" Icon="save_as" ButtonStyle="ButtonStyle.Light"
+                                  Click="@SaveDraftAsync" IsBusy="@_savingDraft" Disabled="@_savingDraft" />
+                }
                 <RadzenButton Text="@(_isEditing ? "保存修改" : "保存客户")" Icon="save" ButtonType="ButtonType.Submit"
                               IsBusy="@_saving" Disabled="@_saving" />
             </div>
@@ -363,6 +398,7 @@
     private int _count;
     private bool _loading;
     private bool _saving;
+    private bool _savingDraft;
     private bool _showEditor;
     private bool _isEditing;
     private string? _editingRowVersion;
@@ -372,6 +408,9 @@
     private CustomerDetailDto? _selected;
     private readonly CustomerEditorModel _model = new();
     private Dictionary<string, object?> _formValues = new(StringComparer.OrdinalIgnoreCase);
+    private List<FormInstanceSummaryDto> _drafts = [];
+    private FormInstanceDetailDto? _activeDraft;
+    private string _createIdempotencyKey = Guid.CreateVersion7().ToString("N");
     private bool _showOwnerEditor;
     private IReadOnlyList<TenantMemberOption> _tenantMembers = [];
     private string _selectedOwnerUserId = "";
@@ -405,6 +444,8 @@
             _createForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.create");
             _editForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.edit");
             _metadata = await Api.GetAsync<EntityDefinitionDto>("/api/bff/metadata/entities/crm.customer");
+            if (Can("form.instance.list"))
+                await LoadDraftsAsync();
         }
         catch (AivonApiException exception)
         {
@@ -503,6 +544,8 @@
         _selected = null;
         _isEditing = false;
         _editingRowVersion = null;
+        _activeDraft = null;
+        _createIdempotencyKey = Guid.CreateVersion7().ToString("N");
         RefreshFormValues();
         _showEditor = true;
     }
@@ -569,6 +612,181 @@
         }
         _formValues[change.FieldName] = change.Value;
         return Task.CompletedTask;
+    }
+
+    private async Task LoadDraftsAsync()
+    {
+        try
+        {
+            var result = await Api.ExecuteCapabilityAsync<FormInstanceListResultDto>(
+                "form.instance.list",
+                new { formDefinitionId = "crm.customer.create", pageNumber = 1, pageSize = 10 });
+            _drafts = result?.Items.ToList() ?? [];
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+            _drafts = [];
+        }
+    }
+
+    private async Task<bool> SaveDraftCoreAsync()
+    {
+        try
+        {
+            var formDataJson = JsonSerializer.Serialize(new
+            {
+                name = _model.Name,
+                shortName = _model.ShortName,
+                type = _model.Type,
+                contactPhone = _model.ContactPhone,
+                email = _model.Email,
+                address = _model.Address
+            });
+            if (_activeDraft is null)
+            {
+                _activeDraft = await Api.ExecuteCapabilityAsync<FormInstanceDetailDto>(
+                    "form.instance.create",
+                    new
+                    {
+                        formDefinitionId = "crm.customer.create",
+                        formVersion = _createForm?.Version ?? 1,
+                        formDataJson
+                    },
+                    requiresIdempotencyKey: true,
+                    idempotencyKey: _createIdempotencyKey);
+                if (_activeDraft is not null)
+                    _createIdempotencyKey = _activeDraft.Id.ToString("N");
+            }
+            else
+            {
+                _activeDraft = await Api.ExecuteCapabilityAsync<FormInstanceDetailDto>(
+                    "form.instance.save",
+                    new
+                    {
+                        formInstanceId = _activeDraft.Id,
+                        formDataJson,
+                        dataVersion = _activeDraft.DataVersion,
+                        rowVersion = _activeDraft.RowVersion
+                    });
+            }
+            return _activeDraft is not null;
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.StatusCode == 409
+                ? "草稿已在其他会话中更新，请重新加载后再保存。"
+                : exception.Message;
+            return false;
+        }
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        _savingDraft = true;
+        _error = null;
+        try
+        {
+            if (await SaveDraftCoreAsync())
+            {
+                Notifications.Notify(NotificationSeverity.Success, "草稿已保存", "可稍后从未完成草稿继续填写。");
+                if (Can("form.instance.list"))
+                    await LoadDraftsAsync();
+            }
+        }
+        finally
+        {
+            _savingDraft = false;
+        }
+    }
+
+    private async Task ResumeDraftAsync(Guid draftId)
+    {
+        _error = null;
+        try
+        {
+            var draft = await Api.ExecuteCapabilityAsync<FormInstanceDetailDto>(
+                "form.instance.get", new { formInstanceId = draftId });
+            if (draft is null)
+                return;
+            using var document = JsonDocument.Parse(draft.FormDataJson);
+            var root = document.RootElement;
+            _model.Name = ReadDraftString(root, "Name") ?? string.Empty;
+            _model.ShortName = ReadDraftString(root, "ShortName");
+            _model.ContactPhone = ReadDraftString(root, "ContactPhone");
+            _model.Email = ReadDraftString(root, "Email");
+            _model.Address = ReadDraftString(root, "Address");
+            _model.Type = ReadDraftInt(root, "Type") ?? 1;
+            _activeDraft = draft;
+            _createIdempotencyKey = draft.Id.ToString("N");
+            _selected = null;
+            _isEditing = false;
+            _editingRowVersion = null;
+            RefreshFormValues();
+            _showEditor = true;
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        catch (JsonException)
+        {
+            _error = "草稿内容无法解析，请联系管理员。";
+        }
+    }
+
+    private async Task CancelDraftAsync(FormInstanceSummaryDto draft)
+    {
+        _error = null;
+        try
+        {
+            var detail = await Api.ExecuteCapabilityAsync<FormInstanceDetailDto>(
+                "form.instance.get", new { formInstanceId = draft.Id });
+            if (detail is null)
+                return;
+            await Api.ExecuteCapabilityAsync<bool>(
+                "form.instance.cancel",
+                new
+                {
+                    formInstanceId = detail.Id,
+                    dataVersion = detail.DataVersion,
+                    rowVersion = detail.RowVersion
+                });
+            if (_activeDraft?.Id == draft.Id)
+            {
+                _activeDraft = null;
+                _showEditor = false;
+            }
+            await LoadDraftsAsync();
+            Notifications.Notify(NotificationSeverity.Success, "草稿已取消", "草稿已从未完成列表中移除。");
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private static string? ReadDraftString(JsonElement root, string name)
+    {
+        foreach (var property in root.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                return property.Value.ValueKind == JsonValueKind.String
+                    ? property.Value.GetString()
+                    : property.Value.ToString();
+        }
+        return null;
+    }
+
+    private static int? ReadDraftInt(JsonElement root, string name)
+    {
+        foreach (var property in root.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                property.Value.TryGetInt32(out var value))
+                return value;
+        }
+        return null;
     }
 
     private async Task SaveAsync()
