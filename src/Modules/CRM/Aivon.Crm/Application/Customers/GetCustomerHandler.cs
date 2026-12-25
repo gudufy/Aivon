@@ -8,7 +8,8 @@ namespace Aivon.Crm.Application.Customers;
 
 internal sealed class GetCustomerHandler(
     ITenantDbContextFactory tenantDbContextFactory,
-    IResourceAuthorizationService resourceAuthorizationService)
+    IResourceAuthorizationService resourceAuthorizationService,
+    CustomerFieldPermissionPolicy fieldPermissionPolicy)
     : ICapabilityHandler<GetCustomerInput, CustomerDetail?>
 {
     public async ValueTask<CustomerDetail?> HandleAsync(
