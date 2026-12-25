@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../Aivon.Abstractions/Aivon.Abstractions.csproj" />
     <ProjectReference Include="../Aivon.Runtime/Aivon.Runtime.csproj" />
+    <ProjectReference Include="../Aivon.Capabilities/Aivon.Capabilities.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
   </ItemGroup>

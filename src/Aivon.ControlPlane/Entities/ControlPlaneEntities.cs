@@ -25,7 +25,6 @@ public sealed class TenantMembershipRecord
     public Guid TenantId { get; set; }
     public Guid UserId { get; set; }
     public bool IsActive { get; set; } = true;
-    public string Role { get; set; } = "Member";
     public TenantRecord Tenant { get; set; } = null!;
     public UserRecord User { get; set; } = null!;
 }
@@ -52,4 +51,56 @@ public sealed class TenantStorageRecord
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public TenantRecord Tenant { get; set; } = null!;
     public TenantStorageGroupRecord StorageGroup { get; set; } = null!;
+}
+
+public sealed class PermissionDefinitionRecord
+{
+    public Guid Id { get; set; }
+    public required string Code { get; set; }
+    public required string Name { get; set; }
+    public required string ModuleId { get; set; }
+    public bool IsEnabled { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public ICollection<RolePermissionRecord> RolePermissions { get; set; } = [];
+}
+
+public sealed class TenantRoleRecord
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public required string Code { get; set; }
+    public required string Name { get; set; }
+    public string? Description { get; set; }
+    public bool IsSystem { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public ICollection<RolePermissionRecord> Permissions { get; set; } = [];
+    public ICollection<TenantMemberRoleRecord> Assignments { get; set; } = [];
+}
+
+public sealed class RolePermissionRecord
+{
+    public Guid TenantId { get; set; }
+    public Guid RoleId { get; set; }
+    public Guid PermissionId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public TenantRoleRecord Role { get; set; } = null!;
+    public PermissionDefinitionRecord Permission { get; set; } = null!;
+}
+
+public sealed class TenantMemberRoleRecord
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid UserId { get; set; }
+    public Guid RoleId { get; set; }
+    public string ScopeType { get; set; } = "Tenant";
+    public Guid? ScopeId { get; set; }
+    public DateTimeOffset? ValidFrom { get; set; }
+    public DateTimeOffset? ValidTo { get; set; }
+    public int Status { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public TenantMembershipRecord Membership { get; set; } = null!;
+    public TenantRoleRecord Role { get; set; } = null!;
 }

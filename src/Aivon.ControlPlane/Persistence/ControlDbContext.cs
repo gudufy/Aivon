@@ -11,6 +11,10 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
     public DbSet<TenantStorageGroupRecord> TenantStorageGroups => Set<TenantStorageGroupRecord>();
     public DbSet<TenantStorageRecord> TenantStorageBindings => Set<TenantStorageRecord>();
     public DbSet<StorageMigrationRecord> StorageMigrationRecords => Set<StorageMigrationRecord>();
+    public DbSet<PermissionDefinitionRecord> PermissionDefinitions => Set<PermissionDefinitionRecord>();
+    public DbSet<TenantRoleRecord> TenantRoles => Set<TenantRoleRecord>();
+    public DbSet<RolePermissionRecord> RolePermissions => Set<RolePermissionRecord>();
+    public DbSet<TenantMemberRoleRecord> TenantMemberRoles => Set<TenantMemberRoleRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,7 +38,6 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
         modelBuilder.Entity<TenantMembershipRecord>(e =>
         {
             e.ToTable("TenantMemberships"); e.HasKey(x => new { x.TenantId, x.UserId });
-            e.Property(x => x.Role).HasMaxLength(80).IsRequired();
             e.HasOne(x => x.Tenant).WithMany(x => x.Memberships).HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.User).WithMany(x => x.Memberships).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.UserId, x.IsActive });
@@ -52,6 +55,54 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.Property(x => x.BindingVersion).IsRequired(); e.Property(x => x.Status).IsRequired();
             e.HasOne(x => x.StorageGroup).WithMany(x => x.Bindings)
                 .HasForeignKey(x => x.StorageGroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<PermissionDefinitionRecord>(e =>
+        {
+            e.ToTable("PermissionDefinitions"); e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ModuleId).HasMaxLength(128).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => new { x.ModuleId, x.IsEnabled });
+        });
+        modelBuilder.Entity<TenantRoleRecord>(e =>
+        {
+            e.ToTable("TenantRoles"); e.HasKey(x => x.Id);
+            e.HasAlternateKey(x => new { x.TenantId, x.Id });
+            e.Property(x => x.Code).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.IsActive });
+        });
+        modelBuilder.Entity<RolePermissionRecord>(e =>
+        {
+            e.ToTable("RolePermissions");
+            e.HasKey(x => new { x.TenantId, x.RoleId, x.PermissionId });
+            e.HasOne(x => x.Role).WithMany(x => x.Permissions)
+                .HasForeignKey(x => new { x.TenantId, x.RoleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Permission).WithMany(x => x.RolePermissions)
+                .HasForeignKey(x => x.PermissionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.PermissionId);
+        });
+        modelBuilder.Entity<TenantMemberRoleRecord>(e =>
+        {
+            e.ToTable("TenantMemberRoles"); e.HasKey(x => x.Id);
+            e.Property(x => x.ScopeType).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Status).IsRequired();
+            e.HasOne(x => x.Membership).WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.UserId })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Role).WithMany(x => x.Assignments)
+                .HasForeignKey(x => new { x.TenantId, x.RoleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.Status });
+            e.HasIndex(x => new { x.TenantId, x.RoleId, x.Status });
+            e.HasIndex(x => new { x.TenantId, x.ScopeType, x.ScopeId });
         });
         modelBuilder.Entity<StorageMigrationRecord>(e =>
         {

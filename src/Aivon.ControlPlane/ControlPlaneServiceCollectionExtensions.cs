@@ -1,10 +1,13 @@
+using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
+using Aivon.ControlPlane.Authorization;
 using Aivon.ControlPlane.Tenancy;
 using Aivon.Runtime;
 using Aivon.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Aivon.ControlPlane;
 
@@ -23,6 +26,8 @@ public static class ControlPlaneServiceCollectionExtensions
         services.AddScoped<IIdentityReferenceResolver, ControlDbIdentityReferenceResolver>();
         services.AddSingleton<ITenantConnectionStringResolver, ConfigurationTenantConnectionStringResolver>();
         services.AddScoped<ITenantDbContextFactory, TenantDbContextFactory>();
+        services.Replace(ServiceDescriptor.Scoped<ICapabilityAuthorizer, ControlDbCapabilityAuthorizer>());
+        services.AddScoped<IPermissionDefinitionSynchronizer, PermissionDefinitionSynchronizer>();
         return services;
     }
 }

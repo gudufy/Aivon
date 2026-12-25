@@ -1,5 +1,6 @@
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
+using Aivon.ControlPlane.Authorization;
 using Aivon.Crm.Application.Customers;
 using Aivon.Crm.Infrastructure;
 using Aivon.Crm.Metadata;
@@ -20,6 +21,11 @@ public sealed class CrmModule : IAivonModule
         services.AddScoped<ITenantModelContributor, CrmTenantModelContributor>();
         services.AddScoped<ICustomerOwnerAssignmentService, CustomerOwnerAssignmentService>();
         services.AddEntityMetadata(CustomerMetadata.Create());
+        services.AddPermissionDefinition("crm.customer.view", "查看客户", "company.crm");
+        services.AddPermissionDefinition("crm.customer.create", "创建客户", "company.crm");
+        services.AddPermissionDefinition("crm.customer.update", "修改客户", "company.crm");
+        services.AddPermissionDefinition("crm.customer.disable", "停用客户", "company.crm");
+        services.AddPermissionDefinition("crm.customer.assign-owner", "分配客户负责人", "company.crm");
 
         services.AddAivonCapabilities();
         services.AddCapability<CreateCustomerInput, CustomerDetail, CreateCustomerHandler>(
