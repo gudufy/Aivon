@@ -116,6 +116,13 @@ public sealed class AuthApiClient(
                    "/auth/tenants", cancellationToken) ?? [];
     }
 
+    public async Task<IReadOnlyList<TenantMemberOption>> GetTenantMembersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await httpClient.GetFromJsonAsync<List<TenantMemberOption>>(
+                   "/api/bff/tenant-members", cancellationToken) ?? [];
+    }
+
     public async Task<IReadOnlyList<OrganizationOption>> GetOrganizationsAsync(
         CancellationToken cancellationToken = default)
     {
@@ -160,6 +167,7 @@ public sealed class AuthApiClient(
 
 public sealed record TenantOption(Guid Id, string Key, string Name);
 public sealed record OrganizationOption(Guid Id, string Name, string Code, string? Position, bool IsPrimary);
+public sealed record TenantMemberOption(Guid Id, string DisplayName, string? UserName);
 
 public sealed class CustomerApiClient(
     HttpClient httpClient,
