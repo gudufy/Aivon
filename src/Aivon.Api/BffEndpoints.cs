@@ -5,6 +5,7 @@ using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Tenancy;
 using Aivon.Metadata;
+using Aivon.Forms;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -198,6 +199,77 @@ internal static class BffEndpoints
                 resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
                 definition, cancellationToken);
             return Results.Ok(filtered);
+        });
+
+        group.MapGet("/forms/{formId}", async (
+            string formId,
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            IFormDefinitionRegistry formRegistry,
+            IEntityMetadataRegistry metadataRegistry,
+            MetadataFieldPermissionFilter fieldPermissionFilter,
+            CapabilityRegistry capabilityRegistry,
+            ICapabilityAuthorizer authorizer,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var form = formRegistry.Get(formId);
+            if (form is null)
+                return Results.NotFound();
+            var entity = metadataRegistry.Get(form.EntityType);
+            if (entity is null || !entity.IsEnabled)
+                return Results.NotFound();
+
+            var filteredEntity = await fieldPermissionFilter.FilterAsync(
+                resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
+                entity, cancellationToken);
+            var allowedFields = filteredEntity.Fields.ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+            var fields = form.Fields
+                .Where(field => allowedFields.ContainsKey(field.Name))
+                .Select(field =>
+                {
+                    var metadata = allowedFields[field.Name];
+                    var readOnly = field.ReadOnly || metadata.IsReadOnly || entity.IsReadOnly;
+                    return field with { ReadOnly = readOnly, Disabled = field.Disabled || readOnly };
+                })
+                .ToArray();
+            var fieldNames = fields.Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var sections = form.Sections
+                .Select(section => section with
+                {
+                    FieldNames = section.FieldNames.Where(fieldNames.Contains).ToArray()
+                })
+                .ToArray();
+
+            var actor = CreateActor(httpContext.User);
+            var context = new CapabilityExecutionContext(
+                resolution.Tenant.TenantId,
+                actor,
+                new CallerContext(CapabilityCallerType.UI),
+                Guid.CreateVersion7())
+            {
+                OrganizationId = GetOrganizationId(httpContext.User)
+            };
+            var actions = new List<FormActionDefinition>();
+            foreach (var action in form.Actions)
+            {
+                if (string.IsNullOrWhiteSpace(action.CapabilityId))
+                {
+                    actions.Add(action);
+                    continue;
+                }
+                if (!capabilityRegistry.TryGet(action.CapabilityId, out var capability) ||
+                    !await authorizer.AuthorizeAsync(capability.Descriptor, context, cancellationToken))
+                    continue;
+                actions.Add(action);
+            }
+
+            return Results.Ok(form with { Fields = fields, Sections = sections, Actions = actions });
         });
 
         group.MapGet("/capabilities", async (
