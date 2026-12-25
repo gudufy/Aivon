@@ -18,7 +18,7 @@ public sealed class CapabilityAuditRecord : ITenantIdentifiedEntity
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset CompletedAt { get; set; }
 }
-public sealed class OutboxMessage : ITenantIdentifiedEntity
+public sealed class OutboxMessage : ITenantRowVersionedEntity
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -26,8 +26,13 @@ public sealed class OutboxMessage : ITenantIdentifiedEntity
     public required string PayloadJson { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
     public DateTimeOffset? ProcessedAt { get; set; }
+    public DateTimeOffset? NextAttemptAt { get; set; }
+    public DateTimeOffset? LastAttemptAt { get; set; }
+    public Guid? LeaseOwner { get; set; }
+    public DateTimeOffset? LeaseExpiresAt { get; set; }
     public int Attempts { get; set; }
     public string? LastError { get; set; }
+    public byte[] RowVersion { get; set; } = [];
 }
 
 public enum CapabilityIdempotencyStatus

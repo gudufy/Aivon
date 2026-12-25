@@ -61,7 +61,7 @@ public sealed class TenantDbContext(
             e.Property(x => x.EventType).HasMaxLength(200).IsRequired();
             e.Property(x => x.PayloadJson).IsRequired();
             e.Property(x => x.LastError).HasMaxLength(2000);
-            e.HasIndex(x => new { x.TenantId, x.ProcessedAt, x.OccurredAt });
+            e.HasIndex(x => new { x.TenantId, x.ProcessedAt, x.NextAttemptAt, x.LeaseExpiresAt, x.OccurredAt });
         });
         modelBuilder.Entity<CapabilityIdempotencyRecord>(e =>
         {
