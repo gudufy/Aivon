@@ -36,6 +36,7 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
         {
             e.ToTable("Users");
             e.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
             e.Property(x => x.IsActive).HasDefaultValue(true);
             e.HasIndex(x => x.IsActive);
         });
@@ -58,6 +59,7 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.ToTable("ExternalIdentityProviders"); e.HasKey(x => x.Id);
             e.Property(x => x.Scheme).HasMaxLength(100).IsRequired();
             e.Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
             e.Property(x => x.Authority).HasMaxLength(500);
             e.Property(x => x.ClientId).HasMaxLength(300);
             e.HasIndex(x => x.Scheme).IsUnique();
@@ -66,6 +68,7 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
         {
             e.ToTable("ExternalUserMappings"); e.HasKey(x => x.Id);
             e.Property(x => x.Subject).HasMaxLength(300).IsRequired();
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
             e.HasIndex(x => new { x.ProviderId, x.Subject }).IsUnique();
             e.HasIndex(x => new { x.UserId, x.ProviderId }).IsUnique();
             e.HasOne(x => x.Provider).WithMany(x => x.UserMappings)
