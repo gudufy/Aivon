@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Tenancy;
 using Microsoft.EntityFrameworkCore;
