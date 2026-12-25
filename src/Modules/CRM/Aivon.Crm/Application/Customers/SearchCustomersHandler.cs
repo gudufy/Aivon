@@ -1,3 +1,4 @@
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Crm.Domain;
@@ -5,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Aivon.Crm.Application.Customers;
 
-internal sealed class SearchCustomersHandler(ITenantDbContextFactory tenantDbContextFactory)
+internal sealed class SearchCustomersHandler(
+    ITenantDbContextFactory tenantDbContextFactory,
+    IDataScopeResolver dataScopeResolver,
+    IResourceDataScopePolicy<Customer> dataScopePolicy)
     : ICapabilityHandler<SearchCustomersInput, CustomerSearchResult>
 {
     public async ValueTask<CustomerSearchResult> HandleAsync(
@@ -13,8 +17,15 @@ internal sealed class SearchCustomersHandler(ITenantDbContextFactory tenantDbCon
         CapabilityExecutionContext context,
         CancellationToken cancellationToken)
     {
+        if (context.Actor.UserId is not Guid userId || userId == Guid.Empty)
+            throw new UnauthorizedAccessException("An authenticated user actor is required.");
+
+        var scope = await dataScopeResolver.ResolveAsync(
+            context.TenantId, userId, context.OrganizationId,
+            "Customer", "crm.customer.view", cancellationToken);
         var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
-        IQueryable<Customer> query = db.Set<Customer>().AsNoTracking();
+        IQueryable<Customer> query = dataScopePolicy.Apply(
+            db.Set<Customer>().AsNoTracking(), scope);
 
         var keyword = input.Keyword?.Trim();
         if (!string.IsNullOrWhiteSpace(keyword))
