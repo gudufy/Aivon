@@ -43,8 +43,12 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.Path = "/";
 });
-var keyRingPath = builder.Configuration["DataProtection:KeyRingPath"] ??
-                   Path.Combine(AppContext.BaseDirectory, "key-ring");
+var configuredKeyRingPath = builder.Configuration["DataProtection:KeyRingPath"];
+if (string.IsNullOrWhiteSpace(configuredKeyRingPath) && builder.Environment.IsProduction())
+    throw new InvalidOperationException(
+        "DataProtection:KeyRingPath must point to durable shared storage in production.");
+var keyRingPath = configuredKeyRingPath ??
+                  Path.Combine(builder.Environment.ContentRootPath, ".aivon-keyring");
 Directory.CreateDirectory(keyRingPath);
 builder.Services.AddDataProtection()
     .SetApplicationName("Aivon")
@@ -202,7 +206,6 @@ if (controlPlaneConfigured)
     app.MapAivonBffEndpoints();
 }
 
-app.MapFallbackToFile("index.html");
 app.MapFallbackToFile("index.html");
 
 app.Run();
