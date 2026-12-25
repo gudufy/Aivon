@@ -51,6 +51,11 @@ internal sealed class TenantDatabaseMigrator(
         // Shared groups have many bindings but share one physical schema. Creating one
         // context for any active tenant resolves the same StorageGroup connection.
         await using var tenantDb = await tenantDbContextFactory.CreateAsync(tenantIds[0], cancellationToken);
+        var migrations = tenantDb.Database.GetMigrations().ToArray();
+        if (migrations.Length == 0)
+            throw new InvalidOperationException(
+                "No tenant database migrations were found. Generate migrations from the complete set of active tenant model contributors before running this operation.");
+
         var applied = (await tenantDb.Database.GetAppliedMigrationsAsync(cancellationToken)).ToArray();
         var pending = (await tenantDb.Database.GetPendingMigrationsAsync(cancellationToken)).ToArray();
         var fromVersion = applied.LastOrDefault() ?? "0";
