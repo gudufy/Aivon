@@ -27,5 +27,6 @@ public static class CustomerMetadata
             new("Status", "状态", MetadataFieldKind.Enum, IsFilterable: true,
                 Options: [new("1", "正常"), new("2", "已停用")])
         ],
-        Description: "CRM 客户基础资料");
+        Description: "CRM 客户基础资料",
+        RequiredPermission: "crm.customer.view");
 }
