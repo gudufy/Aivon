@@ -1,4 +1,6 @@
+using Aivon.Abstractions.Auditing;
 using Aivon.ControlPlane.Entities;
+using System.Text.Json;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -18,6 +20,9 @@ public sealed class TenantDbContext(
     Guid tenantId,
     IEnumerable<ITenantModelContributor> modelContributors) : DbContext(options)
 {
+    private TenantAuditContext? _auditContext;
+    private bool _capturingAudit;
+
     private readonly IReadOnlyCollection<ITenantModelContributor> _modelContributors =
         modelContributors?.ToArray() ?? throw new ArgumentNullException(nameof(modelContributors));
 
@@ -34,16 +39,17 @@ public sealed class TenantDbContext(
         optionsBuilder.ReplaceService<IModelCacheKeyFactory, TenantModelCacheKeyFactory>();
     }
 
-    public DbSet<CapabilityAuditRecord> CapabilityAudits => Set<CapabilityAuditRecord>();
+    public DbSet<AuditRecord> AuditRecords => Set<AuditRecord>();
+    public DbSet<AuditDataChangeRecord> AuditDataChanges => Set<AuditDataChangeRecord>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<CapabilityIdempotencyRecord> CapabilityIdempotencyRecords => Set<CapabilityIdempotencyRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        modelBuilder.Entity<CapabilityAuditRecord>(e =>
+        modelBuilder.Entity<AuditRecord>(e =>
         {
-            e.ToTable("CapabilityAudits"); e.HasKey(x => x.Id);
+            e.ToTable("AuditRecords"); e.HasKey(x => x.Id);
             e.Property(x => x.CapabilityId).HasMaxLength(160).IsRequired();
             e.Property(x => x.CallerType).HasMaxLength(40).IsRequired();
             e.Property(x => x.CallerId).HasMaxLength(200);
@@ -54,6 +60,17 @@ public sealed class TenantDbContext(
             e.HasIndex(x => new { x.TenantId, x.OperationId }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.CapabilityId, x.CompletedAt });
             e.HasIndex(x => new { x.TenantId, x.ActorId, x.CompletedAt });
+        });
+        modelBuilder.Entity<AuditDataChangeRecord>(e =>
+        {
+            e.ToTable("AuditDataChanges"); e.HasKey(x => x.Id);
+            e.Property(x => x.EntityType).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Operation).HasMaxLength(40).IsRequired();
+            e.Property(x => x.ChangedFieldsJson).IsRequired();
+            e.Property(x => x.CapabilityId).HasMaxLength(160).IsRequired();
+            e.Property(x => x.CallerType).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId, x.OccurredAt });
+            e.HasIndex(x => new { x.TenantId, x.OperationId });
         });
         modelBuilder.Entity<OutboxMessage>(e =>
         {
@@ -156,16 +173,101 @@ public sealed class TenantDbContext(
         }
     }
 
+    internal void SetAuditContext(TenantAuditContext auditContext)
+    {
+        ArgumentNullException.ThrowIfNull(auditContext);
+        if (auditContext.TenantId != CurrentTenantId)
+            throw new InvalidOperationException("Audit context tenant does not match the current tenant database.");
+        _auditContext = auditContext;
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        CaptureAuditDataChanges();
         StampAndValidateTenant();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        CaptureAuditDataChanges();
         StampAndValidateTenant();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void CaptureAuditDataChanges()
+    {
+        if (_auditContext is null || _capturingAudit)
+            return;
+
+        _capturingAudit = true;
+        try
+        {
+            var entries = ChangeTracker.Entries<ITenantOwnedEntity>()
+                .Where(x => x.Entity is not IAuditExcludedEntity &&
+                            x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                .ToArray();
+
+            foreach (var entry in entries)
+            {
+                var operation = entry.State switch
+                {
+                    EntityState.Added => "Created",
+                    EntityState.Modified => "Updated",
+                    EntityState.Deleted => "Deleted",
+                    _ => null
+                };
+                if (operation is null)
+                    continue;
+
+                var fields = entry.Properties
+                    .Where(property => property.Metadata.Name is not nameof(ITenantIdentifiedEntity.Id)
+                        and not nameof(ITenantOwnedEntity.TenantId)
+                        and not nameof(ITenantRowVersionedEntity.RowVersion))
+                    .Where(property => entry.State != EntityState.Modified || property.IsModified)
+                    .Select(property =>
+                    {
+                        var sensitive = property.Metadata.PropertyInfo?
+                            .IsDefined(typeof(AuditSensitiveAttribute), inherit: true) == true;
+                        object? before = entry.State == EntityState.Added ? null : property.OriginalValue;
+                        object? after = entry.State == EntityState.Deleted ? null : property.CurrentValue;
+                        return new
+                        {
+                            Field = property.Metadata.Name,
+                            Before = sensitive ? null : before,
+                            After = sensitive ? null : after,
+                            Redacted = sensitive
+                        };
+                    })
+                    .ToArray();
+
+                if (fields.Length == 0)
+                    continue;
+
+                var entityId = entry.Entity is ITenantIdentifiedEntity identified
+                    ? identified.Id : Guid.Empty;
+
+                AuditDataChanges.Add(new AuditDataChangeRecord
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = CurrentTenantId,
+                    EntityType = entry.Metadata.ClrType.FullName ?? entry.Metadata.ClrType.Name,
+                    EntityId = entityId,
+                    Operation = operation,
+                    ChangedFieldsJson = JsonSerializer.Serialize(fields),
+                    ActorId = _auditContext.ActorId,
+                    CapabilityId = _auditContext.CapabilityId,
+                    OperationId = _auditContext.OperationId,
+                    CorrelationId = _auditContext.CorrelationId,
+                    CallerType = _auditContext.CallerType,
+                    OccurredAt = _auditContext.OccurredAt
+                });
+            }
+        }
+        finally
+        {
+            _capturingAudit = false;
+        }
     }
 
     private void StampAndValidateTenant()

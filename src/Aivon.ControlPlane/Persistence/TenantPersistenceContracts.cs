@@ -45,4 +45,5 @@ public sealed record TenantAuditContext(
     string CapabilityId,
     Guid OperationId,
     Guid CorrelationId,
-    string CallerType);
+    string CallerType,
+    DateTimeOffset OccurredAt);
