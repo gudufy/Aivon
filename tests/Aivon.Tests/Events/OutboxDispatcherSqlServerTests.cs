@@ -55,7 +55,7 @@ public sealed class OutboxDispatcherSqlServerTests
         var firstPublisher = new RecordingOutboxPublisher(retryId);
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<ILogger<TenantOutboxDispatcher>>(NullLogger<TenantOutboxDispatcher>.Instance);
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddScoped<ITenantDbContextFactory>(_ => new TestTenantDbContextFactory(options));
         services.AddSingleton<IOutboxEventPublisher>(firstPublisher);
         services.AddAivonOutboxDispatching();
@@ -87,7 +87,7 @@ public sealed class OutboxDispatcherSqlServerTests
         var retryPublisher = new RecordingOutboxPublisher();
         var retryServices = new ServiceCollection();
         retryServices.AddLogging();
-        retryServices.AddSingleton<ILogger<TenantOutboxDispatcher>>(NullLogger<TenantOutboxDispatcher>.Instance);
+        retryServices.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         retryServices.AddScoped<ITenantDbContextFactory>(_ => new TestTenantDbContextFactory(options));
         retryServices.AddSingleton<IOutboxEventPublisher>(retryPublisher);
         retryServices.AddAivonOutboxDispatching();
