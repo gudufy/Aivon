@@ -411,19 +411,8 @@
 
     private string FormTitle => ActiveForm?.Title ?? (_isEditing ? "编辑客户" : "新增客户");
 
-    private bool HasField(string name) =>
-        ActiveFormFields.Any(x => string.Equals(x.Name, name, StringComparison.Ordinal));
-
     private bool FieldReadOnly(string name) =>
         ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.ReadOnly != false;
-
-    private bool ContactPhoneReadOnly => FieldReadOnly("ContactPhone");
-    private bool EmailReadOnly => FieldReadOnly("Email");
-    private bool AddressReadOnly => FieldReadOnly("Address");
-
-    private string FieldLabel(string name, string fallback) =>
-        ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.Label
-        ?? fallback;
 
 
     private async Task LoadDataAsync(LoadDataArgs args)
