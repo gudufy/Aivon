@@ -126,7 +126,7 @@ public sealed class TenantStorageRoutingSqlServerTests
         Assert.NotNull(recoveredRecord.CompletedAt);
         Assert.Null(recoveredRecord.LeaseExpiresAt);
         Assert.All(migrationRecords, record => Assert.Equal(StorageMigrationStatus.Succeeded, record.Status));
-        Assert.Single(migrationRecords, record => record.StorageGroupId == sharedGroupId);
+        Assert.Equal(2, migrationRecords.Count(record => record.StorageGroupId == sharedGroupId));
         Assert.Single(migrationRecords, record => record.StorageGroupId == dedicatedGroupId);
 
         var dedicatedBinding = await resolver.ResolveAsync(dedicatedTenant, CancellationToken.None);

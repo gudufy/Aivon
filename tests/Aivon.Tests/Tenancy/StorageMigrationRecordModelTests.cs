@@ -1,7 +1,6 @@
 using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Xunit;
 
 namespace Aivon.Tests.Tenancy;
@@ -17,18 +16,42 @@ public sealed class StorageMigrationRecordModelTests
 
         var entity = db.Model.FindEntityType(typeof(StorageMigrationRecord))!;
         Assert.Equal("StorageMigrationRecords", entity.GetTableName());
-        Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.StorageGroupId)));
-        Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.FromVersion)));
-        Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.ToVersion)));
-        Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.Status)));
-        Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.StartedAt)));
-        Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.CompletedAt)));
-        Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.ErrorMessage)));
-        Assert.NotNull(entity.FindProperty(nameof(StorageMigrationRecord.Operator)));
+
+        foreach (var property in new[]
+        {
+            nameof(StorageMigrationRecord.StorageGroupId),
+            nameof(StorageMigrationRecord.DatabaseId),
+            nameof(StorageMigrationRecord.TenantId),
+            nameof(StorageMigrationRecord.ModuleId),
+            nameof(StorageMigrationRecord.PluginId),
+            nameof(StorageMigrationRecord.ArtifactHash),
+            nameof(StorageMigrationRecord.FromVersion),
+            nameof(StorageMigrationRecord.ToVersion),
+            nameof(StorageMigrationRecord.Status),
+            nameof(StorageMigrationRecord.StartedAt),
+            nameof(StorageMigrationRecord.LastHeartbeatAt),
+            nameof(StorageMigrationRecord.LeaseExpiresAt),
+            nameof(StorageMigrationRecord.WorkerId),
+            nameof(StorageMigrationRecord.Attempt),
+            nameof(StorageMigrationRecord.CompletedAt),
+            nameof(StorageMigrationRecord.ErrorMessage),
+            nameof(StorageMigrationRecord.Operator)
+        })
+            Assert.NotNull(entity.FindProperty(property));
+
+        Assert.True(entity.FindProperty(nameof(StorageMigrationRecord.Status))!.IsConcurrencyToken);
+        Assert.True(entity.FindProperty(nameof(StorageMigrationRecord.WorkerId))!.IsConcurrencyToken);
 
         var runningLease = Assert.Single(entity.GetIndexes(), x =>
             x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(StorageMigrationRecord.StorageGroupId)]));
         Assert.Equal("[Status] = 1", runningLease.GetFilter());
-        Assert.Equal(DeleteBehavior.Restrict, Assert.Single(entity.GetForeignKeys()).DeleteBehavior);
+
+        var storageGroupForeignKey = Assert.Single(entity.GetForeignKeys(), x =>
+            x.Properties.Select(p => p.Name).SequenceEqual([nameof(StorageMigrationRecord.StorageGroupId)]));
+        Assert.Equal(DeleteBehavior.Restrict, storageGroupForeignKey.DeleteBehavior);
+
+        var tenantForeignKey = Assert.Single(entity.GetForeignKeys(), x =>
+            x.Properties.Select(p => p.Name).SequenceEqual([nameof(StorageMigrationRecord.TenantId)]));
+        Assert.Equal(DeleteBehavior.Restrict, tenantForeignKey.DeleteBehavior);
     }
 }
