@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Aivon.ControlPlane.Capabilities;
 
-internal sealed class TenantCapabilityApprovalService(
+public sealed class TenantCapabilityApprovalService(
     ITenantDbContextFactory tenantDbContextFactory,
     ICapabilityAuthorizer authorizer,
     CapabilityRegistry registry,
