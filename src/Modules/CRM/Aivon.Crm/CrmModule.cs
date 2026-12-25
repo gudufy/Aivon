@@ -28,10 +28,16 @@ public sealed class CrmModule : IAivonModule
         var customerMetadata = CustomerMetadata.Create();
         services.AddEntityMetadata(customerMetadata);
         var formGenerator = new DefaultFormDefinitionGenerator();
-        services.AddFormDefinition(formGenerator.Generate(
-            customerMetadata, FormPurpose.Create, "crm.customer.create"));
-        services.AddFormDefinition(formGenerator.Generate(
-            customerMetadata, FormPurpose.Edit, "crm.customer.update"));
+        var createForm = formGenerator.Generate(
+            customerMetadata, FormPurpose.Create, "crm.customer.create");
+        services.AddFormDefinition(ExcludeFields(
+            createForm, "OwnerUserId", "OrganizationId", "Status"));
+
+        var editForm = formGenerator.Generate(
+            customerMetadata, FormPurpose.Edit, "crm.customer.update");
+        services.AddFormDefinition(ExcludeFields(
+            editForm, "Type", "OwnerUserId", "OrganizationId", "Status"));
+
         services.AddFormDefinition(formGenerator.Generate(
             customerMetadata, FormPurpose.View));
         services.AddPermissionDefinition("crm.customer.view", "查看客户", "company.crm");
@@ -160,6 +166,18 @@ public sealed class CrmModule : IAivonModule
                 Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.API |
                            CapabilityExposure.MCP | CapabilityExposure.Workflow
             });
+    }
+
+    private static FormDefinition ExcludeFields(FormDefinition form, params string[] excludedNames)
+    {
+        var excluded = excludedNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var fields = form.Fields.Where(field => !excluded.Contains(field.Name)).ToArray();
+        var visibleNames = fields.Select(field => field.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var sections = form.Sections.Select(section => section with
+        {
+            FieldNames = section.FieldNames.Where(visibleNames.Contains).ToArray()
+        }).ToArray();
+        return form with { Fields = fields, Sections = sections };
     }
 
     public ValueTask InitializeAsync(IServiceProvider services, CancellationToken cancellationToken) =>
