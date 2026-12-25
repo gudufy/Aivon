@@ -7,6 +7,21 @@ public sealed class CustomerFieldPermissionPolicy(IFieldPermissionResolver resol
 {
     private const string EntityId = "crm.customer";
 
+    public async ValueTask<CustomerWritableFields> GetWritableFieldsAsync(
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.Actor.UserId is not Guid userId || userId == Guid.Empty)
+            throw new UnauthorizedAccessException("An authenticated user actor is required.");
+
+        var permissions = await resolver.ResolveAsync(
+            context.TenantId, userId, context.OrganizationId, EntityId, cancellationToken);
+        return new CustomerWritableFields(
+            permissions.CanWrite("ContactPhone", sensitive: true),
+            permissions.CanWrite("Email", sensitive: true),
+            permissions.CanWrite("Address", sensitive: true));
+    }
+
     public async ValueTask EnsureCanWriteAsync(
         CapabilityExecutionContext context,
         CancellationToken cancellationToken,
@@ -66,3 +81,5 @@ public sealed class CustomerFieldPermissionPolicy(IFieldPermissionResolver resol
         };
     }
 }
+
+public sealed record CustomerWritableFields(bool ContactPhone, bool Email, bool Address);
