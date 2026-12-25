@@ -220,3 +220,47 @@ public sealed class CancelFormInstanceHandler(
         return true;
     }
 }
+
+
+public sealed class ListFormInstancesHandler(
+    ITenantDbContextFactory tenantDbContextFactory)
+    : ICapabilityHandler<ListFormInstancesInput, FormInstanceListResult>
+{
+    public async ValueTask<FormInstanceListResult> HandleAsync(
+        ListFormInstancesInput input,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        var ownerUserId = CreateFormInstanceHandler.RequireUser(context);
+        if (input.PageNumber < 1 || input.PageSize is < 1 or > 100)
+            throw new ValidationException("Invalid form draft page request.");
+
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var query = db.FormInstances.AsNoTracking()
+            .Where(x => x.OwnerUserId == ownerUserId &&
+                        x.Status != FormInstanceStatus.Submitted &&
+                        x.Status != FormInstanceStatus.Cancelled &&
+                        x.Status != FormInstanceStatus.Expired);
+        if (!string.IsNullOrWhiteSpace(input.FormDefinitionId))
+            query = query.Where(x => x.FormDefinitionId == input.FormDefinitionId);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(x => x.UpdatedAt)
+            .ThenBy(x => x.Id)
+            .Skip((input.PageNumber - 1) * input.PageSize)
+            .Take(input.PageSize)
+            .Select(x => new FormInstanceSummary(
+                x.Id,
+                x.FormDefinitionId,
+                x.FormVersion,
+                (int)x.Status,
+                x.DataVersion,
+                x.UpdatedAt,
+                x.ExpiresAt,
+                Convert.ToBase64String(x.RowVersion)))
+            .ToListAsync(cancellationToken);
+
+        return new FormInstanceListResult(items, totalCount, input.PageNumber, input.PageSize);
+    }
+}
