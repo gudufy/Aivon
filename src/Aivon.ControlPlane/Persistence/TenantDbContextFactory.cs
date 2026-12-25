@@ -4,7 +4,8 @@ namespace Aivon.ControlPlane.Persistence;
 
 internal sealed class TenantDbContextFactory(
     ITenantStorageResolver storageResolver,
-    ITenantConnectionStringResolver connectionStrings) : ITenantDbContextFactory
+    ITenantConnectionStringResolver connectionStrings,
+    IEnumerable<ITenantModelContributor> modelContributors) : ITenantDbContextFactory
 {
     public async Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken)
     {
@@ -20,6 +21,6 @@ internal sealed class TenantDbContextFactory(
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Tenant database connection string is empty.");
         var options = new DbContextOptionsBuilder<TenantDbContext>().UseSqlServer(connectionString).Options;
-        return new TenantDbContext(options, tenantId);
+        return new TenantDbContext(options, tenantId, modelContributors);
     }
 }
