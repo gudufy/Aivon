@@ -57,7 +57,26 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         await using var scope = provider.CreateAsyncScope();
         var executor = scope.ServiceProvider.GetRequiredService<ICapabilityExecutor>();
 
-        var contextA = new CapabilityExecutionContext(tenantA, Guid.CreateVersion7(), "UI", Guid.CreateVersion7());
+        var actorA = Guid.CreateVersion7();
+        var contextA = new CapabilityExecutionContext(tenantA, actorA, "UI", Guid.CreateVersion7());
+        var created = await executor.ExecuteAsync<CreateCustomerInput, CustomerDetail>(
+            "crm.customer.create",
+            new CreateCustomerInput("Created by capability", "Capability", CustomerType.Company, "123456", "created@example.test", "Tokyo"),
+            contextA);
+        Assert.StartsWith("CUS-", created.Code);
+        Assert.Equal(actorA, (await ReadCustomerAsync(options, tenantA, created.Id)).CreatedBy);
+
+        var updated = await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
+            "crm.customer.update",
+            new UpdateCustomerInput(created.Id, "Updated by capability", null, null, null, null),
+            contextA);
+        Assert.NotNull(updated);
+        Assert.Equal("Updated by capability", updated.Name);
+
+        var disabled = await executor.ExecuteAsync<DisableCustomerInput, bool>(
+            "crm.customer.disable", new DisableCustomerInput(created.Id), contextA);
+        Assert.True(disabled);
+
         var searchA = await executor.ExecuteAsync<SearchCustomersInput, CustomerSearchResult>(
             "crm.customer.search", new SearchCustomersInput("Acme"), contextA);
         Assert.Equal(1, searchA.TotalCount);
@@ -77,6 +96,12 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             "crm.customer.get", new GetCustomerInput(customerAId), contextA);
         Assert.NotNull(visibleCustomer);
         Assert.Equal(customerAId, visibleCustomer.Id);
+    }
+
+    private static async Task<Customer> ReadCustomerAsync(DbContextOptions<TenantDbContext> options, Guid tenantId, Guid customerId)
+    {
+        await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
+        return await db.Set<Customer>().IgnoreQueryFilters().SingleAsync(x => x.Id == customerId);
     }
 
     private sealed class TestTenantDbContextFactory(DbContextOptions<TenantDbContext> options) : ITenantDbContextFactory

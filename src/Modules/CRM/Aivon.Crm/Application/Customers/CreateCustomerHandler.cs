@@ -24,8 +24,9 @@ internal sealed class CreateCustomerHandler(
         var now = timeProvider.GetUtcNow();
         var id = Guid.CreateVersion7();
         var code = $"CUS-{now:yyyyMMdd}-{id.ToString("N")[..8].ToUpperInvariant()}";
-        var customer = new Customer(id, tenantId, code, input.Name, input.Type, actorId, now);
-        customer.UpdateBasicInfo(input.Name, input.ShortName, input.ContactPhone, input.Email, input.Address, actorId, now);
+        var customer = new Customer(
+            id, tenantId, code, input.Name, input.Type, actorId, now,
+            input.ShortName, input.ContactPhone, input.Email, input.Address);
         db.Add(customer);
         await db.SaveChangesAsync(cancellationToken);
 

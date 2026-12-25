@@ -29,7 +29,18 @@ public sealed class Customer : ITenantRowVersionedEntity
     Guid ITenantOwnedEntity.TenantId { get => TenantId; set => TenantId = value; }
     byte[] ITenantRowVersionedEntity.RowVersion { get => RowVersion; set => RowVersion = value; }
 
-    public Customer(Guid id, Guid tenantId, string code, string name, CustomerType type, Guid createdBy, DateTimeOffset createdAt)
+    public Customer(
+        Guid id,
+        Guid tenantId,
+        string code,
+        string name,
+        CustomerType type,
+        Guid createdBy,
+        DateTimeOffset createdAt,
+        string? shortName = null,
+        string? contactPhone = null,
+        string? email = null,
+        string? address = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("Customer ID cannot be empty.", nameof(id));
         if (tenantId == Guid.Empty) throw new ArgumentException("Tenant ID cannot be empty.", nameof(tenantId));
@@ -37,7 +48,12 @@ public sealed class Customer : ITenantRowVersionedEntity
         TenantId = tenantId;
         Code = Required(code, 50, nameof(code));
         Name = Required(name, 200, nameof(name));
+        if (!Enum.IsDefined(type)) throw new ArgumentOutOfRangeException(nameof(type));
         Type = type;
+        ShortName = Optional(shortName, 100, nameof(shortName));
+        ContactPhone = Optional(contactPhone, 50, nameof(contactPhone));
+        Email = Optional(email, 254, nameof(email));
+        Address = Optional(address, 500, nameof(address));
         CreatedBy = createdBy;
         CreatedAt = createdAt.ToUniversalTime();
         Status = CustomerStatus.Active;
