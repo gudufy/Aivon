@@ -111,7 +111,8 @@ internal sealed class TenantRoleManagementService(
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var memberExists = await db.TenantMemberships.AnyAsync(x =>
             x.TenantId == tenantId && x.UserId == userId &&
-            x.IsActive && x.Tenant.IsActive && x.User.IsActive, cancellationToken);
+            x.IsActive && x.Status == TenantMembershipStatus.Active &&
+            x.Tenant.IsActive && x.User.IsActive, cancellationToken);
         if (!memberExists)
             throw new InvalidOperationException("Only an active member of the tenant can receive a role.");
 
