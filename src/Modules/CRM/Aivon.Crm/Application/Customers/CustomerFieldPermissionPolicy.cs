@@ -77,6 +77,12 @@ public sealed class CustomerFieldPermissionPolicy(IFieldPermissionResolver resol
                 Name = permissions.CanRead("Contacts.Name", sensitive: true) ? contact.Name : "[Restricted]",
                 Phone = permissions.CanRead("Contacts.Phone", sensitive: true) ? contact.Phone : null,
                 Email = permissions.CanRead("Contacts.Email", sensitive: true) ? contact.Email : null
+            }).ToArray(),
+            FollowUps = detail.FollowUps?.Select(followUp => followUp with
+            {
+                Content = permissions.CanRead("FollowUps.Content", sensitive: true)
+                    ? followUp.Content
+                    : "[Restricted]"
             }).ToArray()
         };
     }
