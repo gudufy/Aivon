@@ -80,7 +80,6 @@ public sealed class TenantStorageRoutingSqlServerTests
         await using var scope = provider.CreateAsyncScope();
 
         var resolver = scope.ServiceProvider.GetRequiredService<ITenantStorageResolver>();
-        var factory = scope.ServiceProvider.GetRequiredService<ITenantDbContextFactory>();
 
         var bindingA = await resolver.ResolveAsync(sharedTenantA, CancellationToken.None);
         var bindingB = await resolver.ResolveAsync(sharedTenantB, CancellationToken.None);
@@ -131,9 +130,15 @@ public sealed class TenantStorageRoutingSqlServerTests
 
         var dedicatedBinding = await resolver.ResolveAsync(dedicatedTenant, CancellationToken.None);
         Assert.Equal(TenantDatabaseMode.Dedicated, dedicatedBinding.Mode);
-        await using var sharedDbA = await factory.CreateAsync(sharedTenantA, CancellationToken.None);
-        await using var sharedDbB = await factory.CreateAsync(sharedTenantB, CancellationToken.None);
-        await using var dedicatedDb = await factory.CreateAsync(dedicatedTenant, CancellationToken.None);
+        await using var tenantScopeA = provider.CreateAsyncScope();
+        await using var tenantScopeB = provider.CreateAsyncScope();
+        await using var dedicatedScope = provider.CreateAsyncScope();
+        var sharedDbA = await tenantScopeA.ServiceProvider.GetRequiredService<ITenantDbContextFactory>()
+            .CreateAsync(sharedTenantA, CancellationToken.None);
+        var sharedDbB = await tenantScopeB.ServiceProvider.GetRequiredService<ITenantDbContextFactory>()
+            .CreateAsync(sharedTenantB, CancellationToken.None);
+        var dedicatedDb = await dedicatedScope.ServiceProvider.GetRequiredService<ITenantDbContextFactory>()
+            .CreateAsync(dedicatedTenant, CancellationToken.None);
         Assert.Equal(sharedDbA.Database.GetDbConnection().Database, sharedDbB.Database.GetDbConnection().Database);
         Assert.Equal("AivonSharedRouting", sharedDbA.Database.GetDbConnection().Database);
         Assert.Equal("AivonDedicatedRouting", dedicatedDb.Database.GetDbConnection().Database);
