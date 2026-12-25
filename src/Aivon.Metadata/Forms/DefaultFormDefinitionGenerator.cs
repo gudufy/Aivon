@@ -171,6 +171,7 @@ public static class FormEngineServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<IFormDefinitionGenerator, DefaultFormDefinitionGenerator>();
         services.TryAddSingleton<IFormDefinitionRegistry, FormDefinitionRegistry>();
+        services.TryAddSingleton<FormDefinitionPermissionFilter>();
         return services;
     }
 
