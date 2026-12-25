@@ -104,7 +104,7 @@ public sealed class CapabilityApprovalSqlServerTests
             Assert.Equal(CapabilityApprovalStatus.Executed, persistedApproval.Status);
             Assert.NotNull(persistedApproval.ExecutedAt);
             Assert.Equal(approverId, persistedApproval.ApproverId);
-            Assert.Equal(1, await db.Customers.CountAsync(x => x.Code == "AP-001"));
+            Assert.Equal(1, await db.Set<Customer>().CountAsync(x => x.Code == "AP-001"));
             Assert.Equal(1, await db.AuditRecords.CountAsync(x => x.OperationId == operationId));
             Assert.Equal(1, await db.OutboxMessages.CountAsync(x => x.TenantId == tenantId));
             Assert.Contains(await db.CapabilityApprovalActions.Where(x => x.ApprovalId == created.ApprovalId)
@@ -148,7 +148,7 @@ public sealed class CapabilityApprovalSqlServerTests
             var afterRollback = await db.CapabilityApprovalRequests.AsNoTracking()
                 .SingleAsync(x => x.Id == rollbackRequest.ApprovalId);
             Assert.Equal(CapabilityApprovalStatus.Approved, afterRollback.Status);
-            Assert.Equal(0, await db.Customers.CountAsync(x => x.Code == "AP-002"));
+            Assert.Equal(0, await db.Set<Customer>().CountAsync(x => x.Code == "AP-002"));
             Assert.Equal(1, await db.AuditRecords.CountAsync(x => x.OperationId == operationId));
             Assert.Equal(1, await db.OutboxMessages.CountAsync(x => x.TenantId == tenantId));
         }
