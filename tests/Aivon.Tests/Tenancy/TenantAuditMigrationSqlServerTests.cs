@@ -45,7 +45,7 @@ public sealed class TenantAuditMigrationSqlServerTests
                      CorrelationId, OperationId, InputType, InputHash, ResultType, ResultStatus,
                      StartedAt, CompletedAt)
                 VALUES
-                    ({auditId}, {tenantId}, {"crm.customer.create"}, {1}, {actorId}, {"User"}, {null},
+                    ({auditId}, {tenantId}, {"crm.customer.create"}, {1}, {actorId}, {"User"}, NULL,
                      {correlationId}, {operationId}, {"CreateCustomerInput"}, {new string('A', 64)},
                      {"CustomerDetail"}, {"Succeeded"}, {startedAt}, {completedAt})
                 """);
