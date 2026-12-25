@@ -36,6 +36,13 @@ public sealed class AddOutboxLeases : Migration
             type: "datetimeoffset",
             nullable: true);
 
+        migrationBuilder.AddColumn<byte[]>(
+            name: "RowVersion",
+            table: "OutboxMessages",
+            type: "rowversion",
+            rowVersion: true,
+            nullable: false);
+
         migrationBuilder.CreateIndex(
             name: "IX_OutboxMessages_TenantId_ProcessedAt_NextAttemptAt_LeaseExpiresAt_OccurredAt",
             table: "OutboxMessages",
@@ -51,6 +58,7 @@ public sealed class AddOutboxLeases : Migration
         migrationBuilder.DropColumn(name: "LastAttemptAt", table: "OutboxMessages");
         migrationBuilder.DropColumn(name: "LeaseOwner", table: "OutboxMessages");
         migrationBuilder.DropColumn(name: "LeaseExpiresAt", table: "OutboxMessages");
+        migrationBuilder.DropColumn(name: "RowVersion", table: "OutboxMessages");
 
         migrationBuilder.CreateIndex(
             name: "IX_OutboxMessages_TenantId_ProcessedAt_OccurredAt",
