@@ -39,7 +39,7 @@ internal sealed class ControlDbFieldPermissionResolver(
                               member.TenantId == tenantId &&
                               member.OrganizationId == x.ScopeId &&
                               member.UserId == userId &&
-                              member.Status == 1 && member.Organization.Status == 1)))
+                              member.Status == 1 && member.Organization.Status == 1))))
             .Select(x => x.RoleId)
             .Distinct()
             .ToArrayAsync(cancellationToken);
