@@ -13,7 +13,7 @@ internal sealed class SearchCustomersHandler(ITenantDbContextFactory tenantDbCon
         CapabilityExecutionContext context,
         CancellationToken cancellationToken)
     {
-        await using var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         IQueryable<Customer> query = db.Set<Customer>().AsNoTracking();
 
         var keyword = input.Keyword?.Trim();

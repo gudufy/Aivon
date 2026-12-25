@@ -19,7 +19,7 @@ internal sealed class ChangeCustomerTagHandler(
         if (context.Actor.UserId is not Guid actorId || actorId == Guid.Empty)
             throw new UnauthorizedAccessException("An authenticated user actor is required.");
 
-        await using var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var customer = await db.Set<Customer>()
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
@@ -41,14 +41,12 @@ internal sealed class ChangeCustomerTagHandler(
                 return false;
             db.Add(new CustomerTagMapping(
                 Guid.CreateVersion7(), context.TenantId, input.CustomerId, input.TagId, timeProvider.GetUtcNow()));
-            await db.SaveChangesAsync(cancellationToken);
             return true;
         }
 
         if (mapping is null)
             return false;
         db.Remove(mapping);
-        await db.SaveChangesAsync(cancellationToken);
         return true;
     }
 }

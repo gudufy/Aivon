@@ -13,7 +13,7 @@ internal sealed class GetCustomerHandler(ITenantDbContextFactory tenantDbContext
         CapabilityExecutionContext context,
         CancellationToken cancellationToken)
     {
-        await using var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var customer = await db.Set<Customer>()
             .AsNoTracking()
             .Include(x => x.Contacts)

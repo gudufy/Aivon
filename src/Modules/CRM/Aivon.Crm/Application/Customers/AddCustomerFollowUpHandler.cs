@@ -19,7 +19,7 @@ internal sealed class AddCustomerFollowUpHandler(
         if (context.Actor.UserId is not Guid actorId || actorId == Guid.Empty)
             throw new UnauthorizedAccessException("An authenticated user actor is required.");
 
-        await using var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var customer = await db.Set<Customer>()
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
@@ -31,7 +31,6 @@ internal sealed class AddCustomerFollowUpHandler(
             Guid.CreateVersion7(), context.TenantId, customer.Id, input.FollowUpType, input.Content,
             input.FollowUpAt, input.NextFollowUpAt, actorId, timeProvider.GetUtcNow());
         db.Add(followUp);
-        await db.SaveChangesAsync(cancellationToken);
         return followUp.Id;
     }
 }
