@@ -16,7 +16,8 @@ This file tracks repository implementation against the approved AI Native .NET a
 - Typed capability registration and handler contracts.
 - Unified registry and typed / JSON invocation entry points.
 - Contract-version, exposure, enabled-state, tenant, actor, input-size, DataAnnotations and timeout checks.
-- Command transaction behavior: business rows, capability audit and tenant Outbox records commit in the same tenant database transaction.
+- Command transaction behavior: business rows, AuditRecords, AuditDataChanges and tenant Outbox records commit in the same tenant database transaction.
+- Row-level create/update/delete diffs are captured from EF change tracking; properties marked AuditSensitive retain the field name/change marker but never persist old/new values.
 - Tenant-scoped idempotency keys with input-hash conflict detection and original-result replay.
 - Deny-by-default authorization.
 - Control Database-backed tenant RBAC authorizer with active membership, role, permission, validity-window and tenant-scope checks.
@@ -40,7 +41,7 @@ This file tracks repository implementation against the approved AI Native .NET a
 - Shared groups migrate once; Dedicated groups migrate independently.
 - Migration history is recorded in Control DB.
 - Migration attempts use a filtered unique Running lease, heartbeat and expiry recovery.
-- Tenant Outbox dispatcher claims messages with rowversion leases, publishes at least once, retries with exponential backoff, and processes tenants with bounded concurrency.
+- Tenant Outbox dispatcher claims messages with rowversion leases, publishes at least once, retries with exponential backoff, recovers expired leases, and processes tenants with bounded concurrency. A durable publisher adapter is supplied by the host.
 - Web host startup does not automatically run migrations.
 
 ### CRM vertical slice
@@ -53,7 +54,7 @@ This file tracks repository implementation against the approved AI Native .NET a
 
 ### Verification
 - SQL Server integration tests cover Control and Tenant migrations, Shared/Dedicated routing, tenant isolation, composite foreign keys, CRM commands, RBAC authorization and migration runner execution.
-- CI builds the full solution, runs 52 tests and executes the migration runner against Shared and Dedicated SQL Server databases.
+- CI builds the full solution, runs 53 tests and executes the migration runner against Shared and Dedicated SQL Server databases.
 
 ## Remaining work
 
@@ -62,7 +63,7 @@ The following are not to be treated as implemented until code and tests exist:
 1. Production authentication configuration, ASP.NET Core Identity/OIDC, API authorization, WASM BFF/cookie flow and antiforgery.
 2. Organization model and organization-scoped role assignment validation.
 3. Resource-based authorization, Data Scope (Self / Assigned / Organization / OrganizationTree / Tenant) and field-level authorization.
-4. Capability pipeline completion: approval coordinator, row-level data-change audit, audit retention/redaction and standardized error mapping.
+4. Capability pipeline completion: approval coordinator, failed-command audit policy, audit retention and standardized error mapping.
 5. API Capability adapter and secure endpoint exposure.
 6. Metadata-driven QueryDefinition engine, Standard CRUD generator, Form Engine and Dynamic UI renderer.
 7. MAF / MEAI / MCP adapters, Agent session/task runtime and tool discovery.

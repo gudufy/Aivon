@@ -62,12 +62,12 @@ The API currently exposes `/health/live`, `/health/ready` and `/api`.
 - Tenant and actor identifiers must come from trusted server-side identity context, never from client capability payloads.
 - Tenant-owned entities retain `TenantId`; tenant relationships use composite tenant foreign keys.
 - Shared and Dedicated storage bindings are resolved server-side through secret references.
-- Production secret-manager integration and full authentication/BFF configuration remain deployment work.
+- Production secret-manager integration and full authentication/BFF configuration remain deployment work. The Outbox worker also requires a host-provided durable IOutboxEventPublisher adapter before it is enabled.
 
 ## Current implementation status
 
-The repository has working SQL Server Control/Tenant persistence, Shared/Dedicated routing, explicit migrations, a bounded migration runner with leases/heartbeats, tenant RBAC, a CRM vertical slice, and a tenant-local Capability transaction boundary with idempotency, audit, Outbox persistence and a leased/retrying Outbox dispatcher.
+The repository has working SQL Server Control/Tenant persistence, Shared/Dedicated routing, explicit migrations, a bounded migration runner with leases/heartbeats, tenant RBAC, a CRM vertical slice, and a tenant-local Capability transaction boundary with idempotency, capability and row-level audit records, sensitive-field redaction, Outbox persistence and a leased/retrying Outbox dispatcher.
 
 The current CI suite includes SQL Server integration coverage and runs the migration runner across Shared and Dedicated storage groups. See [Phase 1 implementation status](docs/development/phase-1-foundation.md) for implemented boundaries and remaining work.
 
-This is not yet a complete production application framework: authentication/BFF, resource and data-scope authorization, approval coordination and row-level audit diffs, Dynamic UI/Form engines, Agent/Workflow/MCP adapters and plugin lifecycle remain to be implemented.
+This is not yet a complete production application framework: authentication/BFF, resource and data-scope authorization, approval coordination, audit retention/failure-audit policy, Dynamic UI/Form engines, Agent/Workflow/MCP adapters and plugin lifecycle remain to be implemented.
