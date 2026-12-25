@@ -123,8 +123,8 @@ public sealed class FormInstanceSqlServerTests
                 """{"Name":"Acme","Email":"private@example.com","AdminOnly":"unexpected"}""",
                 CancellationToken.None);
 
-            Assert.DoesNotContain("Acme", encrypted, StringComparison.Ordinal);
-            Assert.DoesNotContain("private@example.com", encrypted, StringComparison.Ordinal);
+            Assert.False(encrypted.Contains("Acme", StringComparison.Ordinal));
+            Assert.False(encrypted.Contains("private@example.com", StringComparison.Ordinal));
             var restored = protector.Unprotect(tenantId, definition.Id, definition.Version, encrypted);
             using var json = System.Text.Json.JsonDocument.Parse(restored);
             Assert.Equal("Acme", json.RootElement.GetProperty("Name").GetString());
