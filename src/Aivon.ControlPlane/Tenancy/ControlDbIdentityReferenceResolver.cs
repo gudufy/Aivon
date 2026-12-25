@@ -15,6 +15,7 @@ internal sealed class ControlDbIdentityReferenceResolver(ControlDbContext contro
                 membership.TenantId == tenantId &&
                 membership.UserId == userId &&
                 membership.IsActive &&
+                membership.Status == TenantMembershipStatus.Active &&
                 membership.Tenant.IsActive &&
                 membership.User.IsActive,
             cancellationToken);
