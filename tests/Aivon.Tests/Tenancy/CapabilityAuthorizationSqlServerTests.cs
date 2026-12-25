@@ -38,7 +38,7 @@ public sealed class CapabilityAuthorizationSqlServerTests
             var tenantId = Guid.CreateVersion7();
             var userId = Guid.CreateVersion7();
             var tenant = new TenantRecord { Id = tenantId, Key = $"rbac-{tenantId:N}", Name = "RBAC tenant" };
-            var user = new UserRecord { Id = userId, Subject = $"subject-{userId:N}", DisplayName = "RBAC user" };
+            var user = new UserRecord { Id = userId, UserName = $"rbac-{userId:N}", NormalizedUserName = $"RBAC-{userId:N}", DisplayName = "RBAC user" };
 
             db.Tenants.Add(tenant);
             db.Users.Add(user);
