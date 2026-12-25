@@ -56,6 +56,12 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         services.AddScoped<ICapabilityTransactionBehavior, TenantCapabilityTransactionBehavior>();
         services.AddSingleton<IIdentityReferenceResolver>(new AllowActiveTenantMembers());
         new CrmModule().ConfigureServices(services);
+        services.AddCapability<FailingCommandInput, bool, FailingCommandHandler>(
+            new CapabilityDescriptor("test.command.fail-after-save", "Fail", "Rolls back the transaction.")
+            {
+                Kind = CapabilityKind.Command,
+                RequiredPermission = null
+            });
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var executor = scope.ServiceProvider.GetRequiredService<ICapabilityExecutor>();
@@ -141,6 +147,33 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             "crm.customer.get", new GetCustomerInput(customerAId), contextA);
         Assert.NotNull(visibleCustomer);
         Assert.Equal(customerAId, visibleCustomer.Id);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await executor.ExecuteAsync<FailingCommandInput, bool>(
+                "test.command.fail-after-save", new FailingCommandInput(), contextA));
+
+        var (auditCount, outboxCount) = await ReadAuditOutboxCountsAsync(options, tenantA);
+        Assert.Equal(9, auditCount);
+        Assert.Equal(9, outboxCount);
+
+        var createdByFailedCommand = await ReadCustomerByNameCountAsync(options, tenantA, "Must Roll Back");
+        Assert.Equal(0, createdByFailedCommand);
+    }
+
+    private static async Task<(int AuditCount, int OutboxCount)> ReadAuditOutboxCountsAsync(
+        DbContextOptions<TenantDbContext> options, Guid tenantId)
+    {
+        await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
+        var audits = await db.CapabilityAudits.CountAsync();
+        var outbox = await db.OutboxMessages.CountAsync();
+        return (audits, outbox);
+    }
+
+    private static async Task<int> ReadCustomerByNameCountAsync(
+        DbContextOptions<TenantDbContext> options, Guid tenantId, string name)
+    {
+        await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
+        return await db.Set<Customer>().CountAsync(x => x.Name == name);
     }
 
     private static async Task<int> ReadCustomerTagMappingCountAsync(DbContextOptions<TenantDbContext> options, Guid tenantId, Guid customerId)
@@ -153,6 +186,25 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
     {
         await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
         return await db.Set<Customer>().IgnoreQueryFilters().SingleAsync(x => x.Id == customerId);
+    }
+
+    public sealed record FailingCommandInput;
+
+    public sealed class FailingCommandHandler(ITenantDbContextFactory factory)
+        : ICapabilityHandler<FailingCommandInput, bool>
+    {
+        public async ValueTask<bool> HandleAsync(
+            FailingCommandInput input,
+            CapabilityExecutionContext context,
+            CancellationToken cancellationToken)
+        {
+            var db = await factory.CreateAsync(context.TenantId, cancellationToken);
+            db.Add(new Customer(
+                Guid.CreateVersion7(), context.TenantId, $"FAIL-{Guid.CreateVersion7():N}"[..13],
+                "Must Roll Back", CustomerType.Company, context.Actor.UserId!.Value, DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync(cancellationToken);
+            throw new InvalidOperationException("Expected test failure after an early SaveChanges.");
+        }
     }
 
     private sealed class TestTenantDbContextFactory(DbContextOptions<TenantDbContext> options)
