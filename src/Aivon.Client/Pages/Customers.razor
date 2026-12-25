@@ -1,6 +1,8 @@
 @page "/customers"
 @attribute [Authorize]
 @inject AivonApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject NotificationService Notifications
 
@@ -207,6 +209,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        var authState = await Authentication.GetAuthenticationStateAsync();
+        if (string.IsNullOrWhiteSpace(authState.User.FindFirst("tenant_id")?.Value))
+        {
+            Navigation.NavigateTo("/select-tenant");
+            return;
+        }
+
         try
         {
             var capabilities = await Api.GetAsync<List<CapabilityDescriptorDto>>("/api/bff/capabilities");
