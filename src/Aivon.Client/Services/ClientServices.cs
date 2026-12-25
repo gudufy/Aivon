@@ -280,7 +280,8 @@ public sealed record CustomerDetail(
     Guid? OwnerUserId,
     Guid? OrganizationId,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    string? RowVersion = null);
 
 public sealed record CreateCustomerRequest(
     string Name,
@@ -288,7 +289,8 @@ public sealed record CreateCustomerRequest(
     int Type,
     string? ContactPhone,
     string? Email,
-    string? Address);
+    string? Address,
+    string RowVersion);
 
 public sealed record UpdateCustomerRequest(
     Guid CustomerId,
