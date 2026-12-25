@@ -1,39 +1,89 @@
-# Phase 1 — Foundation
+# Foundation implementation status
 
-## Goal
-Create a buildable modular-monolith solution and prove runtime and capability contracts before expanding into tenancy, persistence, metadata-driven CRUD and AI.
+## Purpose
 
-## Projects
-- Aivon.Abstractions: stable contracts shared by modules.
-- Aivon.Runtime: module dependency ordering, startup and readiness.
-- Aivon.Capabilities: capability registry and guarded execution.
-- Aivon.Metadata: entity metadata contracts.
-- Aivon.Api: ASP.NET Core API host.
-- Aivon.Client: Blazor WebAssembly client.
+This file tracks repository implementation against the approved AI Native .NET architecture documents. The architecture documents remain the source of truth; this file records what is actually implemented and what remains.
 
-## Current implementation
-- Explicit module registration with dependency ordering.
-- Startup fails if a required module fails to initialize.
+## Implemented
+
+### Solution and runtime
+- .NET 11 solution with Abstractions, Runtime, Capabilities, Metadata, ControlPlane, API, WASM Client, migrations and CRM module projects.
+- Explicit module registration and dependency ordering.
+- Startup fails when a required module fails to initialize.
 - Runtime readiness is exposed separately from liveness.
-- Capability registration is explicit and typed.
-- Authorization defaults to deny; an application must provide a real authorizer before enabling capability execution.
-- The client is a separate WASM application. BFF cookie auth and API-origin configuration are not yet implemented.
 
-## Next vertical slice
-1. Add SQL Server provider and separate Control/Tenant DbContexts.
-2. Implement trusted tenant resolution and tenant database binding.
-3. Add a sample CRM module with Customer metadata and query/create capabilities.
-4. Add capability validation, audit and idempotency pipeline.
-5. Render metadata-driven customer list and forms in the client.
-6. Add an AI adapter only after capability execution is tested.
+### Capability foundation
+- Typed capability registration and handler contracts.
+- Unified registry and typed / JSON invocation entry points.
+- Contract-version, exposure, enabled-state, tenant, actor, input-size, DataAnnotations and timeout checks.
+- Deny-by-default authorization.
+- Control Database-backed tenant RBAC authorizer with active membership, role, permission, validity-window and tenant-scope checks.
+- Permission definition registration and explicit synchronization service.
 
-## Acceptance
-- dotnet build Aivon.sln -c Release succeeds.
-- Module ordering is deterministic; missing dependencies, duplicate IDs and cycles fail fast.
-- Startup readiness remains false until all required modules initialize.
-- Unknown capabilities and mismatched contracts fail closed.
-- A capability cannot execute unless an explicit authorizer grants it.
-- API liveness and readiness endpoints return distinct states.
+### Control Plane and tenancy
+- SQL Server ControlDbContext and TenantDbContext.
+- Control Database entities for users, tenants, memberships, storage groups and bindings.
+- Shared and Dedicated storage modes, with the same TenantDbContext and tenant-owned model.
+- Server-side tenant resolution and storage binding validation.
+- SecretReference-based connection string resolution (configuration adapter only; production secret manager is still required).
+- Tenant query filters, TenantId stamping/validation, composite tenant alternate keys and composite tenant foreign keys.
+- SQL Server rowversion mapping for tenant entities.
+- Tenant role, permission definition, role-permission and tenant-member-role tables.
+- Tenant role creation, permission assignment, membership-checked role assignment and revocation services.
 
-## Deliberate non-goals for this commit
-No production authentication, database migration, tenant routing, CRUD generator, Agent, Workflow, MCP, plugin hot reload or production BFF is implemented yet.
+### Explicit migrations
+- Separate Control and Tenant migration assemblies with design-time factories.
+- Control and CRM Tenant initial migrations committed.
+- Explicit migration runner supports Control-only, one StorageGroup and bounded all-tenant migration.
+- Shared groups migrate once; Dedicated groups migrate independently.
+- Migration history is recorded in Control DB.
+- Migration attempts use a filtered unique Running lease, heartbeat and expiry recovery.
+- Web host startup does not automatically run migrations.
+
+### CRM vertical slice
+- Customer, Contact, FollowUp, Tag and TagMapping domain entities.
+- Tenant-safe EF model, unique tenant customer/tag codes, composite tenant relationships and rowversion.
+- Customer metadata.
+- Customer create, update, disable, owner assignment, search and detail capabilities.
+- Contact creation, append-only follow-up, tag creation and tag attach/detach capabilities.
+- Owner assignment validates active tenant membership.
+
+### Verification
+- SQL Server integration tests cover Control and Tenant migrations, Shared/Dedicated routing, tenant isolation, composite foreign keys, CRM commands, RBAC authorization and migration runner execution.
+- CI builds the full solution, runs tests and executes the migration runner against Shared and Dedicated SQL Server databases.
+
+## Remaining work
+
+The following are not to be treated as implemented until code and tests exist:
+
+1. Production authentication configuration, ASP.NET Core Identity/OIDC, API authorization, WASM BFF/cookie flow and antiforgery.
+2. Organization model and organization-scoped role assignment validation.
+3. Resource-based authorization, Data Scope (Self / Assigned / Organization / OrganizationTree / Tenant) and field-level authorization.
+4. Capability pipeline completion: transaction / Unit of Work ownership, idempotency store, approval coordinator, business audit, Outbox and standardized error mapping.
+5. API Capability adapter and secure endpoint exposure.
+6. Metadata-driven QueryDefinition engine, Standard CRUD generator, Form Engine and Dynamic UI renderer.
+7. MAF / MEAI / MCP adapters, Agent session/task runtime and tool discovery.
+8. Workflow engine, approval workflows and Saga orchestration.
+9. Plugin package validation, dependency resolution, isolation, activation/deactivation and migration lifecycle.
+10. Full Control Plane coverage from the approved data model: platform roles, external logins, API clients, service identities, subscriptions, deployment and provisioning records.
+11. Production Secret Manager integration, operational recovery procedures and migration approval / artifact validation.
+12. Expand/Contract schema evolution and Shared/Dedicated tenant storage migration.
+13. Full observability, retention, audit redaction and operational dashboards.
+
+## Next implementation order
+
+1. Finish Capability execution transaction, idempotency, audit and Outbox boundaries.
+2. Complete authentication and trusted request context for API and WASM.
+3. Add resource authorization and Data Scope, then enforce them in CRM queries and commands.
+4. Build the customer list/detail/form vertical slice in the WASM client using the shared Capability and Metadata contracts.
+5. Add Dynamic UI and Form Engine.
+6. Add Agent, Workflow and MCP adapters only through the existing Capability execution boundary.
+7. Add plugin lifecycle and remaining platform operations.
+
+## Acceptance discipline
+
+- Do not claim a feature complete from interfaces or scaffolding alone.
+- Database changes require generated EF migrations and SQL Server integration tests.
+- Shared and Dedicated modes must both be exercised for tenant persistence changes.
+- Security tests must include cross-tenant and unauthorized cases.
+- CI success is required before a milestone is marked verified.
