@@ -54,7 +54,7 @@ public sealed class CreateFormInstanceHandler(
 
         db.FormInstances.Add(instance);
         await db.SaveChangesAsync(cancellationToken);
-        return ToDetail(instance, dataProtector, context.TenantId);
+        return await ToDetailAsync(instance, dataProtector, definition, context, cancellationToken);
     }
 
     internal static Guid RequireUser(CapabilityExecutionContext context) =>
@@ -62,10 +62,12 @@ public sealed class CreateFormInstanceHandler(
             ? userId
             : throw new UnauthorizedAccessException("A signed-in user is required for form drafts.");
 
-    internal static FormInstanceDetail ToDetail(
+    internal static async Task<FormInstanceDetail> ToDetailAsync(
         FormInstance instance,
         FormInstanceDataProtector dataProtector,
-        Guid tenantId) =>
+        FormDefinition definition,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken) =>
         new(
             instance.Id,
             instance.FormDefinitionId,
@@ -76,8 +78,13 @@ public sealed class CreateFormInstanceHandler(
             instance.ArtifactId,
             instance.BusinessObjectId,
             (int)instance.Status,
-            dataProtector.Unprotect(
-                tenantId, instance.FormDefinitionId, instance.FormVersion, instance.FormDataJson),
+            await dataProtector.UnprotectAsync(
+                context.TenantId,
+                RequireUser(context),
+                context.OrganizationId,
+                definition,
+                instance.FormDataJson,
+                cancellationToken),
             instance.DataVersion,
             instance.CreatedAt,
             instance.UpdatedAt,
@@ -134,7 +141,8 @@ public sealed class SaveFormInstanceHandler(
                 "This form draft was changed in another session. Reload it before saving.");
         }
 
-        return CreateFormInstanceHandler.ToDetail(instance, dataProtector, context.TenantId);
+        return await CreateFormInstanceHandler.ToDetailAsync(
+            instance, dataProtector, definition, context, cancellationToken);
     }
 
     internal static byte[] ParseRowVersion(string value)
@@ -157,6 +165,7 @@ public sealed class SaveFormInstanceHandler(
 
 public sealed class GetFormInstanceHandler(
     ITenantDbContextFactory tenantDbContextFactory,
+    IFormDefinitionRegistry formRegistry,
     FormInstanceDataProtector dataProtector,
     TimeProvider timeProvider)
     : ICapabilityHandler<GetFormInstanceInput, FormInstanceDetail?>
@@ -177,7 +186,11 @@ public sealed class GetFormInstanceHandler(
             instance.Status is not (FormInstanceStatus.Submitted or FormInstanceStatus.Cancelled))
             throw new ValidationException("This form draft has expired.");
 
-        return CreateFormInstanceHandler.ToDetail(instance, dataProtector, context.TenantId);
+        var definition = formRegistry.Get(instance.FormDefinitionId);
+        if (definition is null || definition.Version != instance.FormVersion)
+            throw new ValidationException("The form definition version required by this draft is unavailable.");
+        return await CreateFormInstanceHandler.ToDetailAsync(
+            instance, dataProtector, definition, context, cancellationToken);
     }
 }
 
