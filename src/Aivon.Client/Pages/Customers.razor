@@ -69,20 +69,29 @@
                         <option value="2">个人客户</option>
                     </InputSelect>
                 </div>
-                <div class="form-field">
-                    <label>联系电话</label>
-                    <InputText class="form-input" @bind-Value="_model.ContactPhone" />
-                    <ValidationMessage For="@(() => _model.ContactPhone)" />
-                </div>
-                <div class="form-field">
-                    <label>电子邮箱</label>
-                    <InputText class="form-input" @bind-Value="_model.Email" />
-                    <ValidationMessage For="@(() => _model.Email)" />
-                </div>
-                <div class="form-field full-field">
-                    <label>联系地址</label>
-                    <InputText class="form-input" @bind-Value="_model.Address" />
-                </div>
+                @if (HasField("ContactPhone"))
+                {
+                    <div class="form-field">
+                        <label>@FieldLabel("ContactPhone", "联系电话")</label>
+                        <InputText class="form-input" @bind-Value="_model.ContactPhone" />
+                        <ValidationMessage For="@(() => _model.ContactPhone)" />
+                    </div>
+                }
+                @if (HasField("Email"))
+                {
+                    <div class="form-field">
+                        <label>@FieldLabel("Email", "电子邮箱")</label>
+                        <InputText class="form-input" @bind-Value="_model.Email" />
+                        <ValidationMessage For="@(() => _model.Email)" />
+                    </div>
+                }
+                @if (HasField("Address"))
+                {
+                    <div class="form-field full-field">
+                        <label>@FieldLabel("Address", "联系地址")</label>
+                        <InputText class="form-input" @bind-Value="_model.Address" />
+                    </div>
+                }
             </div>
             <div class="editor-actions">
                 <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@CloseEditor" />
@@ -184,6 +193,7 @@
     private RadzenDataGrid<CustomerListItemDto>? _grid;
     private List<CustomerListItemDto> _items = [];
     private HashSet<string> _capabilities = new(StringComparer.Ordinal);
+    private EntityDefinitionDto? _metadata;
     private int _count;
     private bool _loading;
     private bool _saving;
@@ -200,7 +210,7 @@
         {
             var capabilities = await Api.GetAsync<List<CapabilityDescriptorDto>>("/api/bff/capabilities");
             _capabilities = capabilities.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
-            await Api.GetAsync<EntityDefinitionDto>("/api/bff/metadata/entities/crm.customer");
+            _metadata = await Api.GetAsync<EntityDefinitionDto>("/api/bff/metadata/entities/crm.customer");
         }
         catch (AivonApiException exception)
         {
@@ -209,6 +219,13 @@
     }
 
     private bool Can(string capabilityId) => _capabilities.Contains(capabilityId);
+
+    private bool HasField(string name) =>
+        _metadata?.Fields.Any(x => string.Equals(x.Name, name, StringComparison.Ordinal)) == true;
+
+    private string FieldLabel(string name, string fallback) =>
+        _metadata?.Fields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.DisplayName
+        ?? fallback;
 
     private async Task LoadDataAsync(LoadDataArgs args)
     {
