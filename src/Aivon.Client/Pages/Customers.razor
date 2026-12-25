@@ -58,8 +58,11 @@
                 </div>
                 <div class="row-actions">
                     <RadzenButton Text="继续填写" Size="ButtonSize.Small" Click="@(() => ResumeDraftAsync(draft.Id))" />
-                    <RadzenButton Text="取消草稿" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light"
-                                  Click="@(() => CancelDraftAsync(draft))" />
+                    @if (Can("form.instance.cancel"))
+                    {
+                        <RadzenButton Text="取消草稿" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light"
+                                      Click="@(() => CancelDraftAsync(draft))" />
+                    }
                 </div>
             </div>
         }
@@ -857,7 +860,10 @@
                     requiresIdempotencyKey: true,
                     idempotencyKey: _activeDraft?.Id.ToString("N") ?? _createIdempotencyKey);
 
-                if (_activeDraft is not null && created is not null)
+                if (created is null)
+                    throw new AivonApiException(500, "客户创建没有返回结果，请重试。");
+
+                if (_activeDraft is not null)
                 {
                     try
                     {
