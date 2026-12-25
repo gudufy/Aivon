@@ -15,7 +15,9 @@ public static class ControlPlaneServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(controlDatabaseConnectionString);
         services.AddAivonTenancy();
-        services.AddDbContext<ControlDbContext>(options => options.UseSqlServer(controlDatabaseConnectionString));
+        services.AddDbContext<ControlDbContext>(options =>
+            options.UseSqlServer(controlDatabaseConnectionString,
+                sql => sql.MigrationsAssembly("Aivon.Migrations.Control")));
         services.AddScoped<ITenantResolver, ClaimsTenantResolver>();
         services.AddScoped<ITenantStorageResolver, ControlDbTenantStorageResolver>();
         services.AddSingleton<ITenantConnectionStringResolver, ConfigurationTenantConnectionStringResolver>();

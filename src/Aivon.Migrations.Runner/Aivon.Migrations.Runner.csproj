@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Aivon.Migrations.Runner</AssemblyName>
+    <RootNamespace>Aivon.Migrations.Runner</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Aivon.ControlPlane/Aivon.ControlPlane.csproj" />
+    <ProjectReference Include="../Aivon.Migrations.Control/Aivon.Migrations.Control.csproj" />
+    <ProjectReference Include="../Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

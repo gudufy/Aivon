@@ -20,7 +20,9 @@ internal sealed class TenantDbContextFactory(
         var connectionString = await connectionStrings.ResolveAsync(binding.SecretReference, cancellationToken);
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Tenant database connection string is empty.");
-        var options = new DbContextOptionsBuilder<TenantDbContext>().UseSqlServer(connectionString).Options;
+        var options = new DbContextOptionsBuilder<TenantDbContext>()
+            .UseSqlServer(connectionString, sql => sql.MigrationsAssembly("Aivon.Migrations.Tenant"))
+            .Options;
         return new TenantDbContext(options, tenantId, modelContributors);
     }
 }
