@@ -1,3 +1,5 @@
+using Aivon.Capabilities;
+
 namespace Aivon.Abstractions.Authorization;
 
 public enum DataScopeType
