@@ -515,6 +515,7 @@
     {
         _formValues = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
+            ["Code"] = _selected?.Code,
             ["Name"] = _model.Name,
             ["ShortName"] = _model.ShortName,
             ["Type"] = _model.Type,
