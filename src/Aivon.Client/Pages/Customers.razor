@@ -29,8 +29,10 @@
         <label>@FieldLabel("Type", "客户类型")</label>
         <select class="form-input" @bind="_typeFilter">
             <option value="">全部类型</option>
-            <option value="1">企业客户</option>
-            <option value="2">个人客户</option>
+            @foreach (var option in CustomerTypeOptions)
+            {
+                <option value="@option.Value">@option.Label</option>
+            }
         </select>
     </div>
     <div class="toolbar-actions">
@@ -415,6 +417,9 @@
     private FormDefinitionDto? ActiveForm => _isEditing ? _editForm : _createForm;
 
     private string FormTitle => ActiveForm?.Title ?? (_isEditing ? "编辑客户" : "新增客户");
+
+    private IReadOnlyList<FormFieldOptionDto> CustomerTypeOptions =>
+        _createForm?.Fields.FirstOrDefault(x => x.Name == "Type")?.Options ?? [];
 
     private bool HasField(string name) =>
         _metadata?.Fields.Any(x => string.Equals(x.Name, name, StringComparison.Ordinal)) == true;
