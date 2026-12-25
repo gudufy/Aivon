@@ -1,6 +1,88 @@
 @inherits LayoutComponentBase
-<div class="shell">
-    <header class="topbar"><a class="brand" href="/">Aivon</a><span class="tagline">AI-Native Application Framework</span></header>
-    <main class="content">@Body</main>
-    <footer>Aivon · Framework bootstrap</footer>
+@inject AivonApiClient Api
+@inject NavigationManager Navigation
+
+<div class="app-shell">
+    <header class="app-topbar">
+        <a class="brand" href="/">Aivon</a>
+        <span class="brand-caption">AI-Native Business Platform</span>
+        <div class="topbar-spacer"></div>
+        @if (_user is not null)
+        {
+            <span class="user-name">@_user.DisplayName</span>
+            <RadzenButton Text="退出" Icon="logout" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                          Click="@LogoutAsync" />
+        }
+    </header>
+
+    <div class="app-body">
+        @if (_user is not null)
+        {
+            <aside class="sidebar">
+                <div class="nav-caption">工作台</div>
+                <NavLink href="/" Match="NavLinkMatch.All" class="nav-link">
+                    <span class="material-symbols-outlined">dashboard</span> 工作概览
+                </NavLink>
+                <div class="nav-caption">客户关系</div>
+                <NavLink href="/customers" class="nav-link">
+                    <span class="material-symbols-outlined">groups</span> 客户管理
+                </NavLink>
+                <div class="sidebar-bottom">
+                    <div class="tenant-label">当前租户</div>
+                    <div class="tenant-value">@(_user.TenantId ?? "尚未选择租户")</div>
+                </div>
+            </aside>
+        }
+        <main class="main-content">
+            @Body
+        </main>
+    </div>
 </div>
+
+<RadzenDialog />
+<RadzenNotification />
+<RadzenTooltip />
+<RadzenContextMenu />
+
+@code {
+    private CurrentUserDto? _user;
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var route = Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (route.StartsWith("login", StringComparison.OrdinalIgnoreCase))
+        {
+            _loaded = true;
+            return;
+        }
+
+        try
+        {
+            _user = await Api.GetAsync<CurrentUserDto>("/auth/me");
+            if (string.IsNullOrWhiteSpace(_user.TenantId) &&
+                !route.StartsWith("select-tenant", StringComparison.OrdinalIgnoreCase))
+            {
+                Navigation.NavigateTo("/select-tenant", replace: true);
+                return;
+            }
+        }
+        catch (AivonApiException exception) when (exception.StatusCode is 401 or 403)
+        {
+            Navigation.NavigateTo("/login", replace: true);
+        }
+        _loaded = true;
+    }
+
+    private async Task LogoutAsync()
+    {
+        try
+        {
+            await Api.PostAsync("/auth/logout", new { });
+        }
+        finally
+        {
+            Navigation.NavigateTo("/login", forceLoad: true);
+        }
+    }
+}
