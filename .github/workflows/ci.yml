@@ -36,7 +36,7 @@ jobs:
         run: dotnet build Aivon.sln --configuration Release --no-restore
       - name: Test
         run: dotnet test Aivon.sln --configuration Release --no-build --no-restore
-      - name: Verify migration runner Control-only command
+      - name: Run migration runner across all tenant groups
         env:
           AIVON_CONTROL_DATABASE: Server=localhost,1433;Database=AivonRoutingControlIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
           TenantStorage__Connections__shared-integration: Server=localhost,1433;Database=AivonSharedRouting;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False

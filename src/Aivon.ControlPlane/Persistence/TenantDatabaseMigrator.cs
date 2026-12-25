@@ -1,5 +1,8 @@
+using System.Security.Cryptography;
 using Aivon.ControlPlane.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Aivon.ControlPlane.Persistence;
 
@@ -14,9 +17,12 @@ public interface ITenantDatabaseMigrator
 
 internal sealed class TenantDatabaseMigrator(
     ControlDbContext controlDb,
+    IDbContextFactory<ControlDbContext> controlDbFactory,
     ITenantDbContextFactory tenantDbContextFactory) : ITenantDatabaseMigrator
 {
     private const string MigrationOperator = "MigrationWorker";
+    private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromMinutes(1);
 
     public async Task MigrateAsync(Guid storageGroupId, CancellationToken cancellationToken)
     {
@@ -48,8 +54,6 @@ internal sealed class TenantDatabaseMigrator(
         if (mode == Aivon.Tenancy.TenantDatabaseMode.Dedicated && tenantIds.Count != 1)
             throw new InvalidOperationException("A Dedicated storage group must have exactly one active tenant binding.");
 
-        // Shared groups have many bindings but share one physical schema. Creating one
-        // context for any active tenant resolves the same StorageGroup connection.
         await using var tenantDb = await tenantDbContextFactory.CreateAsync(tenantIds[0], cancellationToken);
         var migrations = tenantDb.Database.GetMigrations().ToArray();
         if (migrations.Length == 0)
@@ -58,28 +62,57 @@ internal sealed class TenantDatabaseMigrator(
 
         var applied = (await tenantDb.Database.GetAppliedMigrationsAsync(cancellationToken)).ToArray();
         var pending = (await tenantDb.Database.GetPendingMigrationsAsync(cancellationToken)).ToArray();
-        var fromVersion = applied.LastOrDefault() ?? "0";
+        var now = DateTimeOffset.UtcNow;
+
         if (pending.Length == 0)
+        {
+            // A worker may have applied the tenant schema and crashed before recording
+            // success in Control DB. Reconcile an expired lease from the database truth.
+            await ExpiredRunningRecords(storageGroupId, now)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.Status, StorageMigrationStatus.Succeeded)
+                    .SetProperty(x => x.CompletedAt, now)
+                    .SetProperty(x => x.LastHeartbeatAt, now)
+                    .SetProperty(x => x.LeaseExpiresAt, (DateTimeOffset?)null)
+                    .SetProperty(x => x.ErrorMessage, (string?)null), cancellationToken);
             return;
+        }
 
-        var toVersion = pending[^1];
+        // If the database still has pending migrations and the previous worker's lease
+        // expired, that attempt did not finish. Mark it failed before reserving a retry.
+        await ExpiredRunningRecords(storageGroupId, now)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Status, StorageMigrationStatus.Failed)
+                .SetProperty(x => x.CompletedAt, now)
+                .SetProperty(x => x.LastHeartbeatAt, now)
+                .SetProperty(x => x.LeaseExpiresAt, (DateTimeOffset?)null)
+                .SetProperty(x => x.ErrorMessage, "Migration worker lease expired before completion; a new attempt may retry."),
+                cancellationToken);
 
+        var workerId = Guid.CreateVersion7();
+        var attempt = await controlDb.StorageMigrationRecords.CountAsync(
+            x => x.StorageGroupId == storageGroupId, cancellationToken) + 1;
         var record = new StorageMigrationRecord
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             StorageGroupId = storageGroupId,
-            FromVersion = fromVersion,
-            ToVersion = toVersion,
+            TenantId = mode == Aivon.Tenancy.TenantDatabaseMode.Dedicated ? tenantIds[0] : null,
+            ArtifactHash = GetMigrationArtifactHash(tenantDb),
+            FromVersion = applied.LastOrDefault() ?? "0",
+            ToVersion = pending[^1],
             Status = StorageMigrationStatus.Running,
-            StartedAt = DateTimeOffset.UtcNow,
+            StartedAt = now,
+            LastHeartbeatAt = now,
+            LeaseExpiresAt = now.Add(LeaseDuration),
+            WorkerId = workerId,
+            Attempt = attempt,
             Operator = MigrationOperator
         };
         controlDb.StorageMigrationRecords.Add(record);
 
         try
         {
-            // The filtered unique index on Running records prevents two workers from
-            // migrating the same StorageGroup concurrently, including across processes.
+            // The filtered unique index on Running records is the cross-process lock.
             await controlDb.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException exception)
@@ -90,17 +123,42 @@ internal sealed class TenantDatabaseMigrator(
                 exception);
         }
 
+        using var heartbeatCts = new CancellationTokenSource();
+        using var migrationCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var heartbeatTask = MaintainLeaseAsync(record.Id, workerId, heartbeatCts.Token);
+
         try
         {
-            await tenantDb.Database.MigrateAsync(cancellationToken);
+            var migrationTask = tenantDb.Database.MigrateAsync(migrationCts.Token);
+            var firstCompleted = await Task.WhenAny(migrationTask, heartbeatTask);
+            if (firstCompleted == heartbeatTask)
+            {
+                migrationCts.Cancel();
+                await heartbeatTask;
+                throw new InvalidOperationException($"Migration lease for storage group '{storageGroupId}' stopped unexpectedly.");
+            }
+
+            await migrationTask;
+            heartbeatCts.Cancel();
+            await StopHeartbeatAsync(heartbeatTask);
+
+            var completedAt = DateTimeOffset.UtcNow;
             record.Status = StorageMigrationStatus.Succeeded;
-            record.CompletedAt = DateTimeOffset.UtcNow;
+            record.CompletedAt = completedAt;
+            record.LastHeartbeatAt = completedAt;
+            record.LeaseExpiresAt = null;
             await controlDb.SaveChangesAsync(cancellationToken);
         }
         catch (Exception exception)
         {
+            migrationCts.Cancel();
+            heartbeatCts.Cancel();
+            await IgnoreHeartbeatFailureAsync(heartbeatTask);
+
             record.Status = StorageMigrationStatus.Failed;
             record.CompletedAt = DateTimeOffset.UtcNow;
+            record.LastHeartbeatAt = record.CompletedAt;
+            record.LeaseExpiresAt = null;
             record.ErrorMessage = Truncate(exception.ToString(), 4000);
             try
             {
@@ -113,6 +171,55 @@ internal sealed class TenantDatabaseMigrator(
             }
             throw;
         }
+    }
+
+    private IQueryable<StorageMigrationRecord> ExpiredRunningRecords(Guid storageGroupId, DateTimeOffset now) =>
+        controlDb.StorageMigrationRecords.Where(x =>
+            x.StorageGroupId == storageGroupId &&
+            x.Status == StorageMigrationStatus.Running &&
+            ((x.LeaseExpiresAt != null && x.LeaseExpiresAt <= now) ||
+             (x.LeaseExpiresAt == null && x.StartedAt <= now.Subtract(LeaseDuration))));
+
+    private async Task MaintainLeaseAsync(Guid recordId, Guid workerId, CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(HeartbeatInterval);
+        while (await timer.WaitForNextTickAsync(cancellationToken))
+        {
+            await using var db = await controlDbFactory.CreateDbContextAsync(cancellationToken);
+            var now = DateTimeOffset.UtcNow;
+            var updated = await db.StorageMigrationRecords
+                .Where(x => x.Id == recordId &&
+                            x.WorkerId == workerId &&
+                            x.Status == StorageMigrationStatus.Running)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.LastHeartbeatAt, now)
+                    .SetProperty(x => x.LeaseExpiresAt, now.Add(LeaseDuration)), cancellationToken);
+
+            if (updated != 1)
+                throw new InvalidOperationException($"Migration lease for record '{recordId}' was lost.");
+        }
+    }
+
+    private static async Task StopHeartbeatAsync(Task heartbeatTask)
+    {
+        try { await heartbeatTask; }
+        catch (OperationCanceledException) { }
+    }
+
+    private static async Task IgnoreHeartbeatFailureAsync(Task heartbeatTask)
+    {
+        try { await heartbeatTask; }
+        catch { }
+    }
+
+    private static string? GetMigrationArtifactHash(TenantDbContext tenantDb)
+    {
+        var assembly = tenantDb.GetService<IMigrationsAssembly>().Assembly;
+        var location = assembly.Location;
+        if (string.IsNullOrWhiteSpace(location) || !File.Exists(location))
+            return null;
+        using var stream = File.OpenRead(location);
+        return Convert.ToHexString(SHA256.HashData(stream));
     }
 
     private static string Truncate(string value, int maxLength) =>

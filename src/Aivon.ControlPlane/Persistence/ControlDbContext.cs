@@ -62,8 +62,16 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.Property(x => x.Status).HasConversion<int>().IsRequired();
             e.Property(x => x.ErrorMessage).HasMaxLength(4000);
             e.Property(x => x.Operator).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ModuleId).HasMaxLength(128);
+            e.Property(x => x.PluginId).HasMaxLength(128);
+            e.Property(x => x.ArtifactHash).HasMaxLength(128);
+            e.Property(x => x.WorkerId).IsConcurrencyToken();
+            e.Property(x => x.Attempt).IsRequired();
             e.HasOne(x => x.StorageGroup).WithMany(x => x.MigrationRecords)
                 .HasForeignKey(x => x.StorageGroupId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<TenantRecord>().WithMany()
+                .HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.StorageGroupId, x.LeaseExpiresAt });
             e.HasIndex(x => new { x.StorageGroupId, x.StartedAt });
             // A filtered unique index is the cross-process lease: only one Running
             // migration attempt may exist for a StorageGroup at a time.

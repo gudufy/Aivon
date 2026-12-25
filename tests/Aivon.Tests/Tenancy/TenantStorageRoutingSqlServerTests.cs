@@ -98,8 +98,33 @@ public sealed class TenantStorageRoutingSqlServerTests
         Assert.Equal(2, repeatedResults.Count);
         Assert.All(repeatedResults, result => Assert.True(result.Succeeded, result.ErrorMessage));
 
+        var staleRecord = new StorageMigrationRecord
+        {
+            Id = Guid.CreateVersion7(),
+            StorageGroupId = sharedGroupId,
+            FromVersion = "before-crash",
+            ToVersion = "target",
+            Status = StorageMigrationStatus.Running,
+            StartedAt = DateTimeOffset.UtcNow.AddHours(-2),
+            LastHeartbeatAt = DateTimeOffset.UtcNow.AddHours(-2),
+            LeaseExpiresAt = DateTimeOffset.UtcNow.AddHours(-1),
+            WorkerId = Guid.CreateVersion7(),
+            Attempt = 1,
+            Operator = "CrashedWorker"
+        };
+        controlDb.StorageMigrationRecords.Add(staleRecord);
+        await controlDb.SaveChangesAsync();
+
+        var recoveryResults = await batchRunner.MigrateAllAsync(2, CancellationToken.None);
+        Assert.Equal(2, recoveryResults.Count);
+        Assert.All(recoveryResults, result => Assert.True(result.Succeeded, result.ErrorMessage));
+
         var migrationRecords = await controlDb.StorageMigrationRecords.AsNoTracking().ToListAsync();
-        Assert.Equal(2, migrationRecords.Count);
+        Assert.Equal(3, migrationRecords.Count);
+        var recoveredRecord = migrationRecords.Single(x => x.Id == staleRecord.Id);
+        Assert.Equal(StorageMigrationStatus.Succeeded, recoveredRecord.Status);
+        Assert.NotNull(recoveredRecord.CompletedAt);
+        Assert.Null(recoveredRecord.LeaseExpiresAt);
         Assert.All(migrationRecords, record => Assert.Equal(StorageMigrationStatus.Succeeded, record.Status));
         Assert.Single(migrationRecords, record => record.StorageGroupId == sharedGroupId);
         Assert.Single(migrationRecords, record => record.StorageGroupId == dedicatedGroupId);
