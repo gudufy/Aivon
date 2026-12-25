@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
+using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Capabilities;
 using Aivon.Crm;
 using Aivon.Crm.Application.Customers;
