@@ -211,6 +211,20 @@ public sealed class RolePermissionRecord
     public PermissionDefinitionRecord Permission { get; set; } = null!;
 }
 
+public sealed class FieldPermissionDefinitionRecord
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid RoleId { get; set; }
+    public required string EntityId { get; set; }
+    public required string FieldName { get; set; }
+    public bool CanRead { get; set; }
+    public bool CanWrite { get; set; }
+    public bool IsEnabled { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public TenantRoleRecord Role { get; set; } = null!;
+}
+
 public sealed class DataScopeDefinitionRecord
 {
     public Guid Id { get; set; }
