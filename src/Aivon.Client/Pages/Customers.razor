@@ -1,6 +1,7 @@
 @page "/customers"
 @attribute [Authorize]
 @inject AivonApiClient Api
+@inject AuthApiClient Auth
 @inject AuthenticationStateProvider Authentication
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -151,6 +152,11 @@
         }
 
         <div class="detail-tools">
+            @if (Can("crm.customer.assign-owner"))
+            {
+                <RadzenButton Text="分配负责人" Icon="person" Size="ButtonSize.Small"
+                              Click="@OpenOwnerEditorAsync" />
+            }
             @if (Can("crm.customer-contact.create"))
             {
                 <RadzenButton Text="添加联系人" Icon="person_add" Size="ButtonSize.Small"
@@ -167,6 +173,29 @@
                               Click="@(() => _showTagEditor = !_showTagEditor)" />
             }
         </div>
+
+        @if (_showOwnerEditor)
+        {
+            <section class="inline-editor">
+                <h3>分配客户负责人</h3>
+                <div class="editor-grid">
+                    <div class="form-field">
+                        <label>负责人</label>
+                        <select class="form-input" @bind="_selectedOwnerUserId">
+                            <option value="">未分配</option>
+                            @foreach (var member in _tenantMembers)
+                            {
+                                <option value="@member.Id">@member.DisplayName (@member.UserName)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="editor-actions">
+                    <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@(() => _showOwnerEditor = false)" />
+                    <RadzenButton Text="保存分配" Icon="save" Click="@AssignOwnerAsync" IsBusy="@_detailSaving" Disabled="@_detailSaving" />
+                </div>
+            </section>
+        }
 
         @if (_showContactEditor)
         {
@@ -377,6 +406,9 @@
     private string? _error;
     private CustomerDetailDto? _selected;
     private readonly CustomerEditorModel _model = new();
+    private bool _showOwnerEditor;
+    private IReadOnlyList<TenantMemberOption> _tenantMembers = [];
+    private string _selectedOwnerUserId = "";
     private bool _showContactEditor;
     private bool _showFollowUpEditor;
     private bool _showTagEditor;
@@ -617,6 +649,49 @@
         var customerId = _selected.Id;
         _selected = await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
             "crm.customer.get", new { customerId });
+    }
+
+    private async Task OpenOwnerEditorAsync()
+    {
+        if (_selected is null) return;
+        _error = null;
+        try
+        {
+            _tenantMembers = await Auth.GetTenantMembersAsync();
+            _selectedOwnerUserId = _selected.OwnerUserId?.ToString() ?? "";
+            _showOwnerEditor = true;
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private async Task AssignOwnerAsync()
+    {
+        if (_selected is null || _detailSaving) return;
+        _detailSaving = true;
+        try
+        {
+            Guid? ownerUserId = Guid.TryParse(_selectedOwnerUserId, out var parsedOwner)
+                ? parsedOwner
+                : null;
+            await Api.ExecuteCapabilityAsync<bool>(
+                "crm.customer.assign-owner",
+                new { customerId = _selected.Id, ownerUserId },
+                requiresIdempotencyKey: true);
+            Notifications.Notify(NotificationSeverity.Success, "负责人已更新", "客户负责人分配已保存。");
+            _showOwnerEditor = false;
+            await ReloadSelectedAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _detailSaving = false;
+        }
     }
 
     private async Task CreateContactAsync()
