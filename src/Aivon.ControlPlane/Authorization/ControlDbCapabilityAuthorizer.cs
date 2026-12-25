@@ -1,4 +1,5 @@
 using Aivon.Capabilities;
+using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Microsoft.EntityFrameworkCore;
 
