@@ -36,7 +36,7 @@ public sealed class FormInstanceDataProtector(
         var permissions = await fieldPermissionResolver.ResolveAsync(
             tenantId, userId, organizationId, definition.EntityType, cancellationToken);
         var allowedFields = definition.Fields
-            .Where(field => !field.ReadOnly &&
+            .Where(field => field.Visible && !field.ReadOnly &&
                 metadata.Fields.Any(meta =>
                     string.Equals(meta.Name, field.Name, StringComparison.OrdinalIgnoreCase) &&
                     meta.IsVisible &&
@@ -91,7 +91,7 @@ public sealed class FormInstanceDataProtector(
         var permissions = await fieldPermissionResolver.ResolveAsync(
             tenantId, userId, organizationId, definition.EntityType, cancellationToken);
         var readableFields = definition.Fields
-            .Where(field => metadata.Fields.Any(meta =>
+            .Where(field => field.Visible && metadata.Fields.Any(meta =>
                 string.Equals(meta.Name, field.Name, StringComparison.OrdinalIgnoreCase) &&
                 meta.IsVisible &&
                 permissions.CanRead(
