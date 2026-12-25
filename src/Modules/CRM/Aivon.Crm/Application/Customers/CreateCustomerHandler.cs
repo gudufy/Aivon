@@ -26,7 +26,7 @@ internal sealed class CreateCustomerHandler(
         var code = $"CUS-{now:yyyyMMdd}-{id.ToString("N")[..8].ToUpperInvariant()}";
         var customer = new Customer(
             id, tenantId, code, input.Name, input.Type, actorId, now,
-            input.ShortName, input.ContactPhone, input.Email, input.Address);
+            input.ShortName, input.ContactPhone, input.Email, input.Address, context.OrganizationId);
         db.Add(customer);
 
         return new CustomerDetail(
