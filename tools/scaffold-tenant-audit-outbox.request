@@ -1,2 +1,0 @@
-Generate an incremental TenantDbContext migration for tenant-local CapabilityAudits and OutboxMessages tables.
-Use an absolute workspace path for the CRM model contributor assembly.
