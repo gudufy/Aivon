@@ -1,3 +1,0 @@
-Generate an incremental TenantDbContext migration to rename CapabilityAudits to AuditRecords and add AuditDataChanges.
-Retry migration generation after fixing the missing AuditDataChangeRecord test import.
-Retry after replacing inaccessible dispatcher logger type in tests.

@@ -16,7 +16,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225111500_AddOutboxLeases";
+    public override string LastMigrationId => "20261225112223_AddTenantAuditDataChanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,7 +27,66 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-        modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityAuditRecord", b =>
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AuditDataChangeRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("ActorId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("CallerType")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<string>("CapabilityId")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("nvarchar(160)");
+
+                b.Property<string>("ChangedFieldsJson")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<Guid>("CorrelationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("EntityId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("EntityType")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<DateTimeOffset>("OccurredAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("Operation")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "OperationId");
+
+                b.HasIndex("TenantId", "EntityType", "EntityId", "OccurredAt");
+
+                b.ToTable("AuditDataChanges");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AuditRecord", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -99,7 +158,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TenantId", "CapabilityId", "CompletedAt");
 
-                b.ToTable("CapabilityAudits");
+                b.ToTable("AuditRecords");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityIdempotencyRecord", b =>
@@ -174,17 +233,20 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
 
+                b.Property<DateTimeOffset?>("LastAttemptAt")
+                    .HasColumnType("datetimeoffset");
+
                 b.Property<string>("LastError")
                     .HasMaxLength(2000)
                     .HasColumnType("nvarchar(2000)");
 
-                b.Property<DateTimeOffset?>("LastAttemptAt")
+                b.Property<DateTimeOffset?>("LeaseExpiresAt")
                     .HasColumnType("datetimeoffset");
 
                 b.Property<Guid?>("LeaseOwner")
                     .HasColumnType("uniqueidentifier");
 
-                b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                b.Property<DateTimeOffset?>("NextAttemptAt")
                     .HasColumnType("datetimeoffset");
 
                 b.Property<DateTimeOffset>("OccurredAt")
@@ -197,17 +259,14 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("ProcessedAt")
                     .HasColumnType("datetimeoffset");
 
-                b.Property<DateTimeOffset?>("NextAttemptAt")
-                    .HasColumnType("datetimeoffset");
-
-                b.Property<Guid>("TenantId")
-                    .HasColumnType("uniqueidentifier");
-
                 b.Property<byte[]>("RowVersion")
                     .IsConcurrencyToken()
                     .IsRequired()
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("rowversion");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
 
                 b.HasKey("Id");
 
