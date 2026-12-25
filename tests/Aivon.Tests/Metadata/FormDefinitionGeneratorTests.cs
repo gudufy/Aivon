@@ -72,4 +72,33 @@ public sealed class FormDefinitionGeneratorTests
         Assert.Throws<InvalidOperationException>(() =>
             provider.GetRequiredService<IFormDefinitionRegistry>());
     }
+    [Fact]
+    public void Permission_filter_removes_hidden_fields_and_marks_non_writable_fields_read_only()
+    {
+        var form = new FormDefinition(
+            "crm.customer.edit", "crm.customer.edit", "编辑客户", 1, "crm.customer",
+            FormPurpose.Edit, new FormLayoutDefinition(2),
+            [new FormSectionDefinition("main", "基本信息", 0, ["Name", "ContactPhone", "Email"])],
+            [
+                new FormFieldDefinition("Name", "客户名称", FormFieldType.Text, "text", true, false, true, false, 0),
+                new FormFieldDefinition("ContactPhone", "联系电话", FormFieldType.Phone, "text", false, false, true, false, 1),
+                new FormFieldDefinition("Email", "电子邮箱", FormFieldType.Email, "text", false, false, true, false, 2)
+            ],
+            []);
+        var filteredEntity = new EntityDefinition(
+            "crm.customer", "客户", 1,
+            [
+                new EntityFieldDefinition("Name", "客户名称", MetadataFieldKind.String),
+                new EntityFieldDefinition("ContactPhone", "联系电话", MetadataFieldKind.String, IsReadOnly: true)
+            ]);
+        var filter = new FormDefinitionPermissionFilter();
+
+        var filtered = filter.Filter(form, filteredEntity);
+
+        Assert.Equal(2, filtered.Fields.Count);
+        Assert.False(Assert.Single(filtered.Fields, x => x.Name == "Name").ReadOnly);
+        Assert.True(Assert.Single(filtered.Fields, x => x.Name == "ContactPhone").ReadOnly);
+        Assert.Equal(["Name", "ContactPhone"], Assert.Single(filtered.Sections).FieldNames);
+    }
+
 }
