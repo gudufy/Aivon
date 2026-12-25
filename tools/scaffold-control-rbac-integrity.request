@@ -1,0 +1,1 @@
+Generate an incremental ControlDbContext migration for TenantRoles tenant FK and TenantMemberRoles scope, validity, and active-assignment constraints.

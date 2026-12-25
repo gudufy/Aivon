@@ -128,6 +128,7 @@ internal sealed class TenantRoleManagementService(
         {
             existing.ValidFrom = validFrom;
             existing.ValidTo = validTo;
+            await db.SaveChangesAsync(cancellationToken);
             return existing.Id;
         }
 

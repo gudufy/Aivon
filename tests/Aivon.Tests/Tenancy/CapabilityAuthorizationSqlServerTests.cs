@@ -54,6 +54,9 @@ public sealed class CapabilityAuthorizationSqlServerTests
             var roleId = await roleManager.CreateRoleAsync(
                 tenantId, "SalesStaff", "Sales staff", ["crm.customer.view"]);
             var assignmentId = await roleManager.AssignRoleAsync(tenantId, userId, roleId);
+            var updatedAssignmentId = await roleManager.AssignRoleAsync(
+                tenantId, userId, roleId, validTo: DateTimeOffset.UtcNow.AddHours(1));
+            Assert.Equal(assignmentId, updatedAssignmentId);
 
             var authorizer = scope.ServiceProvider.GetRequiredService<ICapabilityAuthorizer>();
             var descriptor = new CapabilityDescriptor(
