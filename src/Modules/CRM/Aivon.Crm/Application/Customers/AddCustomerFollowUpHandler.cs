@@ -1,3 +1,4 @@
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Crm.Domain;
@@ -7,6 +8,7 @@ namespace Aivon.Crm.Application.Customers;
 
 internal sealed class AddCustomerFollowUpHandler(
     ITenantDbContextFactory tenantDbContextFactory,
+    IResourceAuthorizationService resourceAuthorizationService,
     TimeProvider timeProvider) : ICapabilityHandler<AddCustomerFollowUpInput, Guid>
 {
     public async ValueTask<Guid> HandleAsync(
@@ -24,6 +26,9 @@ internal sealed class AddCustomerFollowUpHandler(
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
             throw new KeyNotFoundException("Customer was not found in the current tenant.");
+        if (!await resourceAuthorizationService.AuthorizeAsync(
+                context, customer, "Customer", "crm.customer.update", cancellationToken))
+            throw new UnauthorizedAccessException("The caller cannot update this customer.");
         if (customer.Status != CustomerStatus.Active)
             throw new InvalidOperationException("A disabled customer cannot receive new follow-ups.");
 
