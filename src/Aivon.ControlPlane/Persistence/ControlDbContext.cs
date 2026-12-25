@@ -242,7 +242,7 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.Property(x => x.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
             e.HasIndex(x => new
                 { x.TenantId, x.RoleId, x.ResourceType, x.PermissionCode, x.ScopeType, x.ScopeId })
-                .IsUnique();
+                .IsUnique().HasFilter(null);
             e.HasOne(x => x.Role).WithMany()
                 .HasForeignKey(x => new { x.TenantId, x.RoleId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id })
