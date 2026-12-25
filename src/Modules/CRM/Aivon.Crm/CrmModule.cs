@@ -23,6 +23,7 @@ public sealed class CrmModule : IAivonModule
         services.AddScoped<ITenantModelContributor, CrmTenantModelContributor>();
         services.AddScoped<ICustomerOwnerAssignmentService, CustomerOwnerAssignmentService>();
         services.AddScoped<IResourceDataScopePolicy<Customer>, CustomerDataScopePolicy>();
+        services.AddScoped<CustomerFieldPermissionPolicy>();
         services.AddEntityMetadata(CustomerMetadata.Create());
         services.AddPermissionDefinition("crm.customer.view", "查看客户", "company.crm");
         services.AddPermissionDefinition("crm.customer.create", "创建客户", "company.crm");
