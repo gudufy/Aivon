@@ -818,6 +818,19 @@
             {
                 if (_activeDraft is not null)
                 {
+                    var latestDraft = await Api.ExecuteCapabilityAsync<FormInstanceDetailDto>(
+                        "form.instance.get", new { formInstanceId = _activeDraft.Id });
+                    if (latestDraft?.Status == 7 && latestDraft.BusinessObjectId is not null)
+                    {
+                        _activeDraft = null;
+                        _showEditor = false;
+                        await SearchAsync();
+                        if (Can("form.instance.list"))
+                            await LoadDraftsAsync();
+                        Notifications.Notify(NotificationSeverity.Success, "保存成功", "客户资料已创建。");
+                        return;
+                    }
+                    _activeDraft = latestDraft ?? _activeDraft;
                     _savingDraft = true;
                     try
                     {
