@@ -1,2 +1,3 @@
 migration=AddTenantFieldPermissions
 source=ControlDbContextModel
+retry=concurrent_push_retry_enabled
