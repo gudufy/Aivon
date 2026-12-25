@@ -29,12 +29,25 @@ internal sealed class TenantCapabilityApprovalService(
         if (capability.ApprovalExpiresAfter <= TimeSpan.Zero ||
             capability.ApprovalExpiresAfter > TimeSpan.FromDays(7))
             throw new InvalidOperationException("Approval expiration must be between zero and seven days.");
+        var idempotencyKey = context.IdempotencyKey?.Trim();
+        if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 200)
+            throw new InvalidOperationException("Approval requests require an idempotency key of at most 200 characters.");
 
         var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var existing = await db.CapabilityApprovalRequests.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == context.TenantId && x.OperationId == operationId, cancellationToken);
+            .SingleOrDefaultAsync(x => x.TenantId == context.TenantId &&
+                (x.OperationId == operationId ||
+                 (x.CapabilityId == capability.Id && x.IdempotencyKey == idempotencyKey)), cancellationToken);
         if (existing is not null)
-            return new CapabilityApprovalRequestResult(existing.Id, existing.ExpiresAt);
+        {
+            var incomingSnapshot = JsonSerializer.Serialize(input, input.GetType(), JsonOptions);
+            if (!string.Equals(existing.ParametersHash, Hash(incomingSnapshot), StringComparison.Ordinal))
+                throw new CapabilityIdempotencyConflictException(
+                    "The approval idempotency key was already used with different parameters.");
+            if (existing.Status is CapabilityApprovalStatus.Pending or CapabilityApprovalStatus.Approved)
+                return new CapabilityApprovalRequestResult(existing.Id, existing.ExpiresAt);
+            throw new InvalidOperationException("The approval request associated with this idempotency key is no longer active.");
+        }
 
         var now = timeProvider.GetUtcNow();
         var snapshot = JsonSerializer.Serialize(input, input.GetType(), JsonOptions);
@@ -50,7 +63,7 @@ internal sealed class TenantCapabilityApprovalService(
             OperationId = operationId,
             ParametersSnapshot = snapshot,
             ParametersHash = Hash(snapshot),
-            IdempotencyKey = context.IdempotencyKey,
+            IdempotencyKey = idempotencyKey,
             ApprovalPermission = capability.ApprovalPermission,
             AllowSelfApproval = capability.AllowSelfApproval,
             Status = CapabilityApprovalStatus.Pending,
@@ -60,7 +73,7 @@ internal sealed class TenantCapabilityApprovalService(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var createdAction = NewAction(
-            request, "Created", request.InitiatorId, "Approval request created.", now);
+            request, "Created", request.InitiatorId, null, now);
         db.CapabilityApprovalRequests.Add(request);
         db.CapabilityApprovalActions.Add(createdAction);
         try
@@ -75,7 +88,9 @@ internal sealed class TenantCapabilityApprovalService(
             db.Entry(request).State = EntityState.Detached;
             db.Entry(createdAction).State = EntityState.Detached;
             var raced = await db.CapabilityApprovalRequests.AsNoTracking()
-                .SingleOrDefaultAsync(x => x.TenantId == context.TenantId && x.OperationId == operationId,
+                .SingleOrDefaultAsync(x => x.TenantId == context.TenantId &&
+                    (x.OperationId == operationId ||
+                     (x.CapabilityId == capability.Id && x.IdempotencyKey == idempotencyKey)),
                     CancellationToken.None);
             if (raced is not null)
                 return new CapabilityApprovalRequestResult(raced.Id, raced.ExpiresAt);
@@ -95,8 +110,9 @@ internal sealed class TenantCapabilityApprovalService(
             ?? throw new KeyNotFoundException("Approval request was not found.");
 
         await ExpireIfNeededAsync(db, request, cancellationToken);
-        if (request.Status != CapabilityApprovalStatus.Approved)
-            throw new InvalidOperationException("Approval request is not approved or has already been used.");
+        if (request.Status is not (CapabilityApprovalStatus.Approved or CapabilityApprovalStatus.Executed) ||
+            request.ApproverId != context.Actor.UserId)
+            throw new UnauthorizedAccessException("The approval is not available to the current approver.");
 
         var hash = Hash(request.ParametersSnapshot);
         if (!CryptographicOperations.FixedTimeEquals(
@@ -166,7 +182,7 @@ internal sealed class TenantCapabilityApprovalService(
         var request = await GetRequestAsync(db, approvalId, context.TenantId, cancellationToken);
         if (request.InitiatorId != context.Actor.UserId)
             throw new UnauthorizedAccessException("Only the approval initiator can cancel this request.");
-        if (request.Status is not (CapabilityApprovalStatus.Pending or CapabilityApprovalStatus.Approved))
+        if (request.Status != CapabilityApprovalStatus.Pending)
             throw new InvalidOperationException("This approval request can no longer be cancelled.");
 
         request.Status = CapabilityApprovalStatus.Cancelled;
