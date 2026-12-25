@@ -4,7 +4,9 @@ using Aivon.Capabilities;
 using Aivon.ControlPlane;
 using Aivon.Runtime;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
@@ -22,6 +24,12 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.Path = "/";
 });
+var keyRingPath = builder.Configuration["DataProtection:KeyRingPath"] ??
+                   Path.Combine(AppContext.BaseDirectory, "key-ring");
+Directory.CreateDirectory(keyRingPath);
+builder.Services.AddDataProtection()
+    .SetApplicationName("Aivon")
+    .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
 
 var controlDatabase = builder.Configuration.GetConnectionString("ControlDatabase");
 var controlPlaneConfigured = !string.IsNullOrWhiteSpace(controlDatabase);
@@ -51,6 +59,29 @@ if (controlPlaneConfigured)
             return Task.CompletedTask;
         };
     });
+    builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+        options.ValidationInterval = TimeSpan.FromMinutes(5));
+    builder.Services.PostConfigure<CookieAuthenticationOptions>(
+        IdentityConstants.ApplicationScheme, options =>
+        {
+            var existingValidator = options.Events.OnValidatePrincipal;
+            options.Events.OnValidatePrincipal = async context =>
+            {
+                if (existingValidator is not null)
+                    await existingValidator(context);
+                if (context.Principal?.Identity?.IsAuthenticated != true)
+                    return;
+
+                var userManager = context.HttpContext.RequestServices
+                    .GetRequiredService<UserManager<UserRecord>>();
+                var user = await userManager.GetUserAsync(context.Principal);
+                if (user is null || !user.IsActive)
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                }
+            };
+        });
 
     var oidcAuthority = builder.Configuration["Authentication:Oidc:Authority"];
     var oidcClientId = builder.Configuration["Authentication:Oidc:ClientId"];
