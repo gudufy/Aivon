@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.ControlPlane.Capabilities;
@@ -178,6 +179,7 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.Equal(9, auditCount);
         Assert.Equal(9, outboxCount);
         Assert.Equal(4, idempotencyCount);
+        Assert.True(await OutboxEventIdsMatchPayloadAsync(options, tenantA));
 
         var createdByFailedCommand = await ReadCustomerByNameCountAsync(options, tenantA, "Must Roll Back");
         Assert.Equal(0, createdByFailedCommand);
@@ -191,6 +193,18 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         var outbox = await db.OutboxMessages.CountAsync();
         var idempotency = await db.CapabilityIdempotencyRecords.CountAsync();
         return (audits, outbox, idempotency);
+    }
+
+    private static async Task<bool> OutboxEventIdsMatchPayloadAsync(
+        DbContextOptions<TenantDbContext> options, Guid tenantId)
+    {
+        await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
+        var records = await db.OutboxMessages.AsNoTracking().ToListAsync();
+        return records.All(record =>
+        {
+            using var payload = JsonDocument.Parse(record.PayloadJson);
+            return payload.RootElement.GetProperty("eventId").GetGuid() == record.Id;
+        });
     }
 
     private static async Task<int> ReadCustomerByNameCountAsync(
