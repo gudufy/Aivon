@@ -16,7 +16,7 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225120322_AddSecuritySessions";
+    public override string LastMigrationId => "20261225121351_AddTenantDataScopes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,58 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.DataScopeDefinitionRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetimeoffset")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<bool>("IsEnabled")
+                    .HasColumnType("bit");
+
+                b.Property<string>("PermissionCode")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("nvarchar(160)");
+
+                b.Property<string>("ResourceType")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("nvarchar(160)");
+
+                b.Property<Guid>("RoleId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("ScopeId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ScopeType")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "RoleId", "ResourceType", "PermissionCode", "ScopeType", "ScopeId")
+                    .IsUnique()
+                    .HasFilter("[ScopeId] IS NOT NULL");
+
+                b.ToTable("DataScopeDefinitions", t =>
+                    {
+                        t.HasCheckConstraint("CK_DataScopeDefinitions_Scope", "([ScopeType] IN (N'Self', N'Assigned', N'Tenant') AND [ScopeId] IS NULL) OR ([ScopeType] IN (N'Organization', N'OrganizationTree') AND [ScopeId] IS NOT NULL)");
+                    });
+            });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.ExternalIdentityProviderRecord", b =>
             {
@@ -952,6 +1004,18 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("UserId", "LoginProvider", "Name");
 
                 b.ToTable("UserTokens");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.DataScopeDefinitionRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.TenantRoleRecord", "Role")
+                    .WithMany()
+                    .HasForeignKey("TenantId", "RoleId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Role");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.ExternalUserMappingRecord", b =>
