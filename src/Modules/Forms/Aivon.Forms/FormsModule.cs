@@ -84,6 +84,18 @@ public sealed class FormsModule : IAivonModule
                 Kind = CapabilityKind.Command,
                 Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.Workflow
             });
+
+        services.AddCapability<CompleteFormInstanceInput, bool, CompleteFormInstanceHandler>(
+            new CapabilityDescriptor(
+                "form.instance.complete",
+                "完成表单草稿",
+                "将当前用户的草稿标记为已提交，并关联已创建的业务记录。",
+                RequiredPermission: "forms.instance.save",
+                RiskLevel: CapabilityRiskLevel.Low)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.Workflow
+            });
     }
 
     public ValueTask InitializeAsync(IServiceProvider services, CancellationToken cancellationToken) =>
