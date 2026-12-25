@@ -37,6 +37,14 @@ public sealed class ControlMigrationSqlServerTests
         Assert.Contains("TenantRoles", tables);
         Assert.Contains("RolePermissions", tables);
         Assert.Contains("TenantMemberRoles", tables);
+        Assert.Contains("Roles", tables);
+        Assert.Contains("UserClaims", tables);
+        Assert.Contains("UserLogins", tables);
+        Assert.Contains("UserRoles", tables);
+        Assert.Contains("UserTokens", tables);
+        Assert.Contains("RoleClaims", tables);
+        Assert.Contains("ExternalIdentityProviders", tables);
+        Assert.Contains("ExternalUserMappings", tables);
 
         var runningLeaseIndexCount = await db.Database.SqlQueryRaw<int>(
             """
