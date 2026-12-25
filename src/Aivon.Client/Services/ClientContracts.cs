@@ -11,6 +11,7 @@ public sealed record CurrentUserDto(
     string? OrganizationId);
 
 public sealed record TenantOptionDto(Guid Id, string Key, string Name);
+public sealed record TenantMemberOptionDto(Guid Id, string DisplayName, string? UserName);
 public sealed record LoginResponseDto(Guid UserId, string DisplayName, Guid SessionId, bool TenantSelectionRequired);
 
 public sealed record CapabilityDescriptorDto(
