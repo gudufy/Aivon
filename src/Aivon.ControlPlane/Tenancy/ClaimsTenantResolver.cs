@@ -11,13 +11,15 @@ public sealed class ClaimsTenantResolver(ControlDbContext dbContext) : ITenantRe
     {
         ArgumentNullException.ThrowIfNull(principal);
         if (principal.Identity?.IsAuthenticated != true) return null;
-        var subject = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
-        if (string.IsNullOrWhiteSpace(subject) || !Guid.TryParse(principal.FindFirstValue("tenant_id"), out var tenantId))
+        var userIdClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdClaim, out var userId) || userId == Guid.Empty ||
+            !Guid.TryParse(principal.FindFirstValue("tenant_id"), out var tenantId))
             return null;
 
         var item = await dbContext.TenantMemberships.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.IsActive && x.User.IsActive &&
-                        x.User.Subject == subject && x.Tenant.IsActive &&
+                        x.UserId == userId && x.User.IsActive &&
+                        x.Status == TenantMembershipStatus.Active && x.Tenant.IsActive &&
                         x.Tenant.Storage != null && x.Tenant.Storage.Status == 1 &&
                         x.Tenant.Storage.StorageGroup.IsActive)
             .Select(x => new
