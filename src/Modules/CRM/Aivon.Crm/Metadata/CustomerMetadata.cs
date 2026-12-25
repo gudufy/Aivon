@@ -13,7 +13,8 @@ public static class CustomerMetadata
             new("Code", "客户编号", MetadataFieldKind.String, IsRequired: true, IsSearchable: true, IsReadOnly: true, MaxLength: 50),
             new("Name", "客户名称", MetadataFieldKind.String, IsRequired: true, IsSearchable: true, MaxLength: 200),
             new("ShortName", "客户简称", MetadataFieldKind.String, MaxLength: 100),
-            new("Type", "客户类型", MetadataFieldKind.Enum, IsFilterable: true),
+            new("Type", "客户类型", MetadataFieldKind.Enum, IsRequired: true, IsFilterable: true,
+                Options: [new("1", "企业客户"), new("2", "个人客户")]),
             new("ContactPhone", "联系电话", MetadataFieldKind.String, MaxLength: 50, DataClassification: MetadataDataClassification.PersonalInformation),
             new("Email", "电子邮箱", MetadataFieldKind.String, MaxLength: 254, DataClassification: MetadataDataClassification.PersonalInformation),
             new("Address", "联系地址", MetadataFieldKind.String, MaxLength: 500, DataClassification: MetadataDataClassification.PersonalInformation),
@@ -23,7 +24,8 @@ public static class CustomerMetadata
             new("Contacts.Phone", "联系人电话", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
             new("Contacts.Email", "联系人邮箱", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
             new("FollowUps.Content", "跟进内容", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
-            new("Status", "状态", MetadataFieldKind.Enum, IsFilterable: true)
+            new("Status", "状态", MetadataFieldKind.Enum, IsFilterable: true,
+                Options: [new("1", "正常"), new("2", "已停用")])
         ],
         Description: "CRM 客户基础资料");
 }
