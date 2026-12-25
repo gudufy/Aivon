@@ -286,6 +286,97 @@ internal static class AuthEndpoints
             return Results.Ok(new { tenantId, organizationId = request.OrganizationId });
         }).RequireAuthorization();
 
+        group.MapGet("/sessions", async (
+            ClaimsPrincipal principal,
+            UserManager<UserRecord> userManager,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var user = await userManager.GetUserAsync(principal);
+            if (user is null || !user.IsActive)
+                return Results.Unauthorized();
+
+            var now = DateTimeOffset.UtcNow;
+            var currentSessionId = principal.FindFirstValue("sid");
+            var sessions = await db.SessionRecords.AsNoTracking()
+                .Where(x => x.UserId == user.Id && x.RevokedAt == null && x.ExpiresAt > now)
+                .OrderByDescending(x => x.LastSeenAt)
+                .Select(x => new
+                {
+                    id = x.Id,
+                    tenantId = x.TenantId,
+                    createdAt = x.CreatedAt,
+                    lastSeenAt = x.LastSeenAt,
+                    expiresAt = x.ExpiresAt,
+                    ipAddress = x.IpAddress,
+                    userAgent = x.UserAgent,
+                    isCurrent = x.Id.ToString() == currentSessionId
+                })
+                .ToListAsync(cancellationToken);
+            return Results.Ok(sessions);
+        }).RequireAuthorization();
+
+        group.MapPost("/sessions/{sessionId:guid}/revoke", async (
+            Guid sessionId,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            UserManager<UserRecord> userManager,
+            SignInManager<UserRecord> signInManager,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var user = await userManager.GetUserAsync(httpContext.User);
+            if (user is null || !user.IsActive)
+                return Results.Unauthorized();
+
+            var session = await db.SessionRecords.SingleOrDefaultAsync(
+                x => x.Id == sessionId && x.UserId == user.Id,
+                cancellationToken);
+            if (session is null)
+                return Results.NotFound();
+            if (session.RevokedAt is null)
+            {
+                session.RevokedAt = DateTimeOffset.UtcNow;
+                db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                    httpContext, "Session.Revoked", user.Id, session.TenantId, "Session", session.Id));
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            if (string.Equals(httpContext.User.FindFirstValue("sid"), session.Id.ToString(), StringComparison.Ordinal))
+                await signInManager.SignOutAsync();
+            return Results.NoContent();
+        }).RequireAuthorization();
+
+        group.MapPost("/sessions/revoke-all", async (
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            UserManager<UserRecord> userManager,
+            SignInManager<UserRecord> signInManager,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var user = await userManager.GetUserAsync(httpContext.User);
+            if (user is null || !user.IsActive)
+                return Results.Unauthorized();
+
+            var now = DateTimeOffset.UtcNow;
+            var activeSessions = await db.SessionRecords.Where(x =>
+                x.UserId == user.Id && x.RevokedAt == null && x.ExpiresAt > now)
+                .ToListAsync(cancellationToken);
+            foreach (var session in activeSessions)
+                session.RevokedAt = now;
+            db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                httpContext, "Session.RevokeAll", user.Id, null));
+            await db.SaveChangesAsync(cancellationToken);
+            await userManager.UpdateSecurityStampAsync(user);
+            await signInManager.SignOutAsync();
+            return Results.NoContent();
+        }).RequireAuthorization();
+
         group.MapGet("/permissions", async (
             ClaimsPrincipal principal,
             UserManager<UserRecord> userManager,
