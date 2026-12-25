@@ -3,6 +3,7 @@ using Aivon.Api;
 using Aivon.Capabilities;
 using Aivon.ControlPlane;
 using Aivon.Runtime;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
