@@ -116,7 +116,7 @@ internal sealed class CapabilityExecutor(
                 IdempotencyKey = snapshot.IdempotencyKey
             };
             var execution = await ExecuteCoreAsync(
-                registration, input, executionContext, snapshot.OperationId, cancellationToken);
+                registration, input, executionContext, snapshot.OperationId, cancellationToken, isApprovedExecution: true);
             return Succeeded(execution, registration, context);
         }
         catch (Exception exception) when (TryMapFailure(exception, operationId, context, cancellationToken, out _))
@@ -184,7 +184,8 @@ internal sealed class CapabilityExecutor(
         object input,
         CapabilityExecutionContext context,
         Guid operationId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isApprovedExecution = false)
     {
         var descriptor = registration.Descriptor;
         if (!descriptor.IsEnabled)
@@ -213,7 +214,12 @@ internal sealed class CapabilityExecutor(
                 validateAllProperties: true))
             throw new ValidationException(string.Join("; ", validationResults.Select(x => x.ErrorMessage)));
 
-        if (context.ApprovalId is null &&
+        if (context.ApprovalId is not null && !isApprovedExecution)
+            throw new UnauthorizedAccessException("Approval context can only be supplied by ExecuteApprovedAsync.");
+        if (isApprovedExecution && context.ApprovalId is null)
+            throw new InvalidOperationException("Approved execution requires a validated approval context.");
+
+        if (!isApprovedExecution &&
             await approvalPolicyEvaluator.RequiresApprovalAsync(descriptor, input, context, cancellationToken))
         {
             if (descriptor.Kind != CapabilityKind.Command)
