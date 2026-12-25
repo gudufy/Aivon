@@ -197,6 +197,9 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("ProcessedAt")
                     .HasColumnType("datetimeoffset");
 
+                b.Property<DateTimeOffset?>("NextAttemptAt")
+                    .HasColumnType("datetimeoffset");
+
                 b.Property<Guid>("TenantId")
                     .HasColumnType("uniqueidentifier");
 
