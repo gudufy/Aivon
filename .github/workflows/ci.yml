@@ -6,6 +6,22 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Aivon_Test_Only_123!
+          MSSQL_PID: Developer
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Aivon_Test_Only_123!' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      AIVON_SQLSERVER_TEST_CONNECTION: Server=localhost,1433;Database=AivonControlIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
