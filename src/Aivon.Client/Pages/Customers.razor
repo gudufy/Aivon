@@ -358,6 +358,7 @@
     private HashSet<string> _capabilities = new(StringComparer.Ordinal);
     private FormDefinitionDto? _createForm;
     private FormDefinitionDto? _editForm;
+    private EntityDefinitionDto? _metadata;
     private int _count;
     private bool _loading;
     private bool _saving;
@@ -398,6 +399,7 @@
                 _tenantMembers = await Auth.GetTenantMembersAsync();
             _createForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.create");
             _editForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.edit");
+            _metadata = await Api.GetAsync<EntityDefinitionDto>("/api/bff/metadata/entities/crm.customer");
         }
         catch (AivonApiException exception)
         {
@@ -414,8 +416,23 @@
 
     private string FormTitle => ActiveForm?.Title ?? (_isEditing ? "编辑客户" : "新增客户");
 
-    private bool FieldReadOnly(string name) =>
-        ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.ReadOnly != false;
+    private bool HasField(string name) =>
+        _metadata?.Fields.Any(x => string.Equals(x.Name, name, StringComparison.Ordinal)) == true;
+
+    private bool FieldReadOnly(string name)
+    {
+        var metadataField = _metadata?.Fields.FirstOrDefault(x =>
+            string.Equals(x.Name, name, StringComparison.Ordinal));
+        if (metadataField is not null)
+            return metadataField.IsReadOnly;
+        return ActiveFormFields.FirstOrDefault(x =>
+            string.Equals(x.Name, name, StringComparison.Ordinal))?.ReadOnly != false;
+    }
+
+    private string FieldLabel(string name, string fallback) =>
+        _metadata?.Fields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.DisplayName
+        ?? ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.Label
+        ?? fallback;
 
 
     private async Task LoadDataAsync(LoadDataArgs args)
