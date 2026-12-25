@@ -349,6 +349,7 @@ internal static class BffEndpoints
             ITenantResolver tenantResolver,
             IEntityMetadataRegistry metadataRegistry,
             MetadataFieldPermissionFilter fieldPermissionFilter,
+            ICapabilityAuthorizer authorizer,
             CancellationToken cancellationToken) =>
         {
             var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
@@ -357,9 +358,12 @@ internal static class BffEndpoints
             if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
                 return Results.Unauthorized();
 
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
             var definitions = new List<EntityDefinition>();
             foreach (var definition in metadataRegistry.GetAll().Where(x => x.IsEnabled))
             {
+                if (!await AuthorizeEntityMetadataAsync(definition, authorizer, context, cancellationToken))
+                    continue;
                 definitions.Add(await fieldPermissionFilter.FilterAsync(
                     resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
                     definition, cancellationToken));
@@ -373,6 +377,7 @@ internal static class BffEndpoints
             ITenantResolver tenantResolver,
             IEntityMetadataRegistry metadataRegistry,
             MetadataFieldPermissionFilter fieldPermissionFilter,
+            ICapabilityAuthorizer authorizer,
             CancellationToken cancellationToken) =>
         {
             var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
@@ -384,6 +389,10 @@ internal static class BffEndpoints
             var definition = metadataRegistry.Get(entityId);
             if (definition is null || !definition.IsEnabled)
                 return Results.NotFound();
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
+            if (!await AuthorizeEntityMetadataAsync(definition, authorizer, context, cancellationToken))
+                return Results.Forbid();
+
             var filtered = await fieldPermissionFilter.FilterAsync(
                 resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
                 definition, cancellationToken);
@@ -415,20 +424,14 @@ internal static class BffEndpoints
             if (entity is null || !entity.IsEnabled)
                 return Results.NotFound();
 
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
+            if (!await AuthorizeEntityMetadataAsync(entity, authorizer, context, cancellationToken))
+                return Results.Forbid();
+
             var filteredEntity = await fieldPermissionFilter.FilterAsync(
                 resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
                 entity, cancellationToken);
             var filteredForm = formPermissionFilter.Filter(form, filteredEntity);
-
-            var actor = CreateActor(httpContext.User);
-            var context = new CapabilityExecutionContext(
-                resolution.Tenant.TenantId,
-                actor,
-                new CallerContext(CapabilityCallerType.UI),
-                Guid.CreateVersion7())
-            {
-                OrganizationId = GetOrganizationId(httpContext.User)
-            };
             var actions = new List<FormActionDefinition>();
             foreach (var action in form.Actions)
             {
@@ -610,6 +613,33 @@ internal static class BffEndpoints
                 : httpContext.Request.Headers.UserAgent.FirstOrDefault(),
             OccurredAt = DateTimeOffset.UtcNow
         };
+
+    private static CapabilityExecutionContext CreateUiContext(ClaimsPrincipal principal, Guid tenantId) =>
+        new(tenantId, CreateActor(principal), new CallerContext(CapabilityCallerType.UI), Guid.CreateVersion7())
+        {
+            OrganizationId = GetOrganizationId(principal)
+        };
+
+    private static async ValueTask<bool> AuthorizeEntityMetadataAsync(
+        EntityDefinition definition,
+        ICapabilityAuthorizer authorizer,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(definition.RequiredPermission))
+            return false;
+        var descriptor = new CapabilityDescriptor(
+            $"{definition.Name}.metadata.read",
+            $"Read {definition.DisplayName} metadata",
+            $"Read metadata for {definition.DisplayName}.",
+            RequiredPermission: definition.RequiredPermission)
+        {
+            Kind = CapabilityKind.Query,
+            IsEnabled = definition.IsEnabled,
+            Exposure = CapabilityExposure.UI
+        };
+        return await authorizer.AuthorizeAsync(descriptor, context, cancellationToken);
+    }
 
     private static ActorContext CreateActor(ClaimsPrincipal principal)
     {
