@@ -99,10 +99,11 @@ public sealed class TenantDbContext(
             e.ToTable("CapabilityApprovalRequests"); e.HasKey(x => x.Id);
             e.Property(x => x.CapabilityId).HasMaxLength(160).IsRequired();
             e.Property(x => x.ParametersHash).HasMaxLength(64).IsRequired();
-            e.Property(x => x.IdempotencyKey).HasMaxLength(200);
+            e.Property(x => x.IdempotencyKey).HasMaxLength(200).UseCollation("Latin1_General_100_BIN2").IsRequired();
             e.Property(x => x.ApprovalPermission).HasMaxLength(200).IsRequired();
             e.Property(x => x.Status).HasConversion<int>().IsRequired();
             e.HasIndex(x => new { x.TenantId, x.OperationId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.CapabilityId, x.IdempotencyKey }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.Status, x.ExpiresAt });
             e.HasMany(x => x.Actions).WithOne(x => x.Approval)
                 .HasForeignKey(x => x.ApprovalId).OnDelete(DeleteBehavior.Restrict);
