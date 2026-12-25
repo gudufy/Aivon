@@ -1,3 +1,2 @@
-migration=AddTenantOrganizations
+migration=AddSecuritySessions
 source=ControlDbContextModel
-retry=enable_rebase_before_push
