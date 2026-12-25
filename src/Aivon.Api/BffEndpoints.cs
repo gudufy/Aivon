@@ -272,6 +272,7 @@ internal static class BffEndpoints
             {
                 CapabilityResultStatus.PendingApproval => Results.Accepted(value: result),
                 CapabilityResultStatus.Rejected => Results.Json(result, statusCode: StatusCodes.Status403Forbidden),
+                CapabilityResultStatus.Conflict => Results.Json(result, statusCode: StatusCodes.Status409Conflict),
                 CapabilityResultStatus.Failed => Results.Json(result, statusCode: StatusCodes.Status500InternalServerError),
                 _ => Results.Ok(result)
             };
