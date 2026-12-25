@@ -56,7 +56,12 @@ public sealed class TenantDbContext(
                 type.AddKey([tenantIdProperty, idProperty]);
         }
 
-        // Tenant-to-tenant relationships must carry TenantId in the FK as well.
+        ConfigureTenantForeignKeys(modelBuilder);
+        ValidateTenantUniqueIndexes(modelBuilder.Model);
+    }
+
+    private static void ConfigureTenantForeignKeys(ModelBuilder modelBuilder)
+    {
         foreach (var foreignKey in modelBuilder.Model.GetEntityTypes()
                      .SelectMany(x => x.GetForeignKeys()).ToArray())
         {
@@ -72,7 +77,7 @@ public sealed class TenantDbContext(
                     $"Tenant relationship from '{foreignKey.DeclaringEntityType.ClrType.Name}' must target a single Guid Id key.");
 
             var principalTenantId = principal.FindProperty(nameof(ITenantOwnedEntity.TenantId))!;
-            var principalId = principal.FindProperty(nameof(ITenantIdentifiedEntity.Id)!);
+            var principalId = principal.FindProperty(nameof(ITenantIdentifiedEntity.Id))!;
             var alternateKey = principal.FindKey([principalTenantId, principalId])
                 ?? throw new InvalidOperationException("Tenant alternate key was not created.");
 
@@ -80,6 +85,24 @@ public sealed class TenantDbContext(
                 ?? throw new InvalidOperationException("Tenant dependent is missing TenantId.");
             var dependentProperties = new[] { dependentTenantId }.Concat(foreignKey.Properties).ToArray();
             foreignKey.SetProperties(dependentProperties, alternateKey);
+        }
+    }
+
+    private static void ValidateTenantUniqueIndexes(IMutableModel model)
+    {
+        foreach (var entityType in model.GetEntityTypes()
+                     .Where(x => typeof(ITenantOwnedEntity).IsAssignableFrom(x.ClrType)))
+        {
+            foreach (var index in entityType.GetIndexes().Where(x => x.IsUnique))
+            {
+                if (index.Properties.Count == 0 ||
+                    index.Properties[0].Name != nameof(ITenantOwnedEntity.TenantId))
+                {
+                    throw new InvalidOperationException(
+                        $"Unique index '{entityType.ClrType.Name}.{string.Join("_", index.Properties.Select(x => x.Name))}' " +
+                        "must include TenantId as its first column.");
+                }
+            }
         }
     }
 

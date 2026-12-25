@@ -15,13 +15,17 @@ Shared and Dedicated are both first-phase modes and use the same tenant entity m
 
 Modules register entities through ITenantModelContributor. Every ITenantOwnedEntity receives a TenantId global query filter. Inserts are stamped with the current TenantId; updates/deletes carrying another TenantId are rejected.
 
-Tenant business entities with Guid Id implement ITenantIdentifiedEntity. TenantDbContext creates an alternate key on (TenantId, Id) and rewrites tenant-to-tenant relationships to composite (TenantId, ForeignId) -> (TenantId, Id) foreign keys. This prevents a tenant from linking its records to another tenant's principal record even if application-level validation is bypassed.
+Tenant business entities with Guid Id implement ITenantIdentifiedEntity. TenantDbContext creates an alternate key on (TenantId, Id) and rewrites tenant-to-tenant relationships to composite (TenantId, ForeignId) -> (TenantId, Id) foreign keys.
 
-Entities requiring optimistic concurrency implement ITenantRowVersionedEntity. TenantDbContext configures RowVersion using EF Core IsRowVersion(), mapping to SQL Server rowversion. API/BFF layers expose it only as an opaque ETag and require If-Match on updates; raw rowversion bytes are not a public contract.
+Every unique index declared on a tenant-owned entity must place TenantId first. The model fails during initialization when a module declares a tenant unique index without this prefix. This prevents a global unique index from accidentally blocking equal business codes across different tenants and keeps Shared/Dedicated schemas consistent.
 
-Global filters and composite constraints are defense in depth, not authorization. Capability authorization and data-scope enforcement remain mandatory. Unique business indexes must include TenantId as the leading key; module model contributors must declare them accordingly.
+Entities requiring optimistic concurrency implement ITenantRowVersionedEntity. TenantDbContext configures RowVersion using EF Core IsRowVersion(), mapping to SQL Server rowversion. API/BFF layers use ETagCodec to expose an opaque strong ETag and require a single strong If-Match token on updates; weak tags, wildcards, and ambiguous lists are rejected.
 
-Automated tests verify shared-database query isolation, insert stamping, cross-tenant write rejection, composite tenant foreign keys, and rowversion concurrency metadata.
+Global filters and composite constraints are defense in depth, not authorization. Capability authorization and data-scope enforcement remain mandatory.
+
+## Automated tests
+
+Tests verify shared-database query isolation, insert stamping, cross-tenant write rejection, composite tenant foreign keys, rowversion concurrency metadata, tenant unique-index validation, and ETag round trips/rejection rules. The solution includes both ControlPlane and test projects so CI compiles and executes this coverage.
 
 ## Operations
 
