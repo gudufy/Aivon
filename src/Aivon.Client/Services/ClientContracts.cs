@@ -75,7 +75,9 @@ public sealed record CustomerDetailDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     IReadOnlyList<CustomerContactDto> Contacts,
-    string? RowVersion);
+    string? RowVersion,
+    IReadOnlyList<CustomerFollowUpDto>? FollowUps = null,
+    IReadOnlyList<CustomerTagDto>? Tags = null);
 
 public sealed record CustomerContactDto(
     Guid Id,
@@ -85,5 +87,16 @@ public sealed record CustomerContactDto(
     string? Email,
     bool IsPrimary,
     int Status);
+
+public sealed record CustomerFollowUpDto(
+    Guid Id,
+    string FollowUpType,
+    string Content,
+    DateTimeOffset FollowUpAt,
+    DateTimeOffset? NextFollowUpAt,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt);
+
+public sealed record CustomerTagDto(Guid Id, string Code, string Name);
 
 public sealed record CustomerTypeOption(int Value, string Text);
