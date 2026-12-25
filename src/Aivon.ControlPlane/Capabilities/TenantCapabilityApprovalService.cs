@@ -118,19 +118,20 @@ internal sealed class TenantCapabilityApprovalService(
         CapabilityExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var request = await GetPendingRequestAsync(approvalId, context, cancellationToken);
+        EnsureActor(context);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var request = await GetRequestAsync(db, approvalId, context.TenantId, cancellationToken);
+        await ExpireIfNeededAsync(db, request, cancellationToken);
+        if (request.Status != CapabilityApprovalStatus.Pending)
+            throw new InvalidOperationException("Only a pending approval can be approved.");
         await AuthorizeApproverAsync(request, context, cancellationToken);
         var actorId = context.Actor.UserId!.Value;
         request.Status = CapabilityApprovalStatus.Approved;
         request.ApproverId = actorId;
         request.ApprovedAt = timeProvider.GetUtcNow();
-        request.Actions.Add(NewAction(request, "Approved", actorId, comment, request.ApprovedAt.Value));
-        await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
-        // The scoped factory returns the same context used to load the request.
-        await requestContext(context).SaveChangesAsync(cancellationToken);
-
-        TenantDbContext requestContext(CapabilityExecutionContext _) =>
-            _cachedContext ?? throw new InvalidOperationException("Approval context is unavailable.");
+        db.CapabilityApprovalActions.Add(NewAction(
+            request, "Approved", actorId, comment, request.ApprovedAt.Value));
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     public async ValueTask RejectAsync(
@@ -172,20 +173,6 @@ internal sealed class TenantCapabilityApprovalService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<CapabilityApprovalRequest> GetPendingRequestAsync(
-        Guid approvalId,
-        CapabilityExecutionContext context,
-        CancellationToken cancellationToken)
-    {
-        EnsureActor(context);
-        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
-        var request = await GetRequestAsync(db, approvalId, context.TenantId, cancellationToken);
-        await ExpireIfNeededAsync(db, request, cancellationToken);
-        if (request.Status != CapabilityApprovalStatus.Pending)
-            throw new InvalidOperationException("Only a pending approval can be actioned.");
-        return request;
-    }
-
     private async Task<CapabilityApprovalRequest> GetRequestAsync(
         TenantDbContext db,
         Guid approvalId,
@@ -201,7 +188,8 @@ internal sealed class TenantCapabilityApprovalService(
         CapabilityApprovalRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.Status == CapabilityApprovalStatus.Pending && request.ExpiresAt <= timeProvider.GetUtcNow())
+        if (request.Status is CapabilityApprovalStatus.Pending or CapabilityApprovalStatus.Approved &&
+            request.ExpiresAt <= timeProvider.GetUtcNow())
         {
             request.Status = CapabilityApprovalStatus.Expired;
             db.CapabilityApprovalActions.Add(NewAction(
