@@ -1,0 +1,60 @@
+using System;
+using Aivon.ControlPlane.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace Aivon.Migrations.Tenant.Migrations;
+
+[DbContext(typeof(TenantDbContext))]
+[Migration("20261225111500_AddOutboxLeases")]
+public sealed class AddOutboxLeases : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.DropIndex(
+            name: "IX_OutboxMessages_TenantId_ProcessedAt_OccurredAt",
+            table: "OutboxMessages");
+
+        migrationBuilder.AddColumn<DateTimeOffset>(
+            name: "LastAttemptAt",
+            table: "OutboxMessages",
+            type: "datetimeoffset",
+            nullable: true);
+
+        migrationBuilder.AddColumn<Guid>(
+            name: "LeaseOwner",
+            table: "OutboxMessages",
+            type: "uniqueidentifier",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTimeOffset>(
+            name: "LeaseExpiresAt",
+            table: "OutboxMessages",
+            type: "datetimeoffset",
+            nullable: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_OutboxMessages_TenantId_ProcessedAt_NextAttemptAt_LeaseExpiresAt_OccurredAt",
+            table: "OutboxMessages",
+            columns: new[] { "TenantId", "ProcessedAt", "NextAttemptAt", "LeaseExpiresAt", "OccurredAt" });
+    }
+
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.DropIndex(
+            name: "IX_OutboxMessages_TenantId_ProcessedAt_NextAttemptAt_LeaseExpiresAt_OccurredAt",
+            table: "OutboxMessages");
+
+        migrationBuilder.DropColumn(name: "LastAttemptAt", table: "OutboxMessages");
+        migrationBuilder.DropColumn(name: "LeaseOwner", table: "OutboxMessages");
+        migrationBuilder.DropColumn(name: "LeaseExpiresAt", table: "OutboxMessages");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_OutboxMessages_TenantId_ProcessedAt_OccurredAt",
+            table: "OutboxMessages",
+            columns: new[] { "TenantId", "ProcessedAt", "OccurredAt" });
+    }
+}
