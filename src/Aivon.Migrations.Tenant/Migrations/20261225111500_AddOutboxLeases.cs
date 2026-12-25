@@ -8,9 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Aivon.Migrations.Tenant.Migrations;
 
-[DbContext(typeof(TenantDbContext))]
-[Migration("20261225111500_AddOutboxLeases")]
-public sealed class AddOutboxLeases : Migration
+public sealed partial class AddOutboxLeases : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
