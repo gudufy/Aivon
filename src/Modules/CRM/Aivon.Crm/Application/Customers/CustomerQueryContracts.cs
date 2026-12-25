@@ -94,3 +94,5 @@ public sealed record UpdateCustomerInput(
     string? Address);
 
 public sealed record DisableCustomerInput(Guid CustomerId);
+
+public sealed record AssignCustomerOwnerInput(Guid CustomerId, Guid? OwnerUserId);

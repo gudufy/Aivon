@@ -52,6 +52,7 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         services.AddAivonCapabilities();
         services.AddSingleton<ICapabilityAuthorizer>(new AllowAllCapabilityAuthorizer());
         services.AddSingleton<ITenantDbContextFactory>(new TestTenantDbContextFactory(options));
+        services.AddSingleton<IIdentityReferenceResolver>(new AllowActiveTenantMembers());
         new CrmModule().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -65,6 +66,14 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             contextA);
         Assert.StartsWith("CUS-", created.Code);
         Assert.Equal(actorA, (await ReadCustomerAsync(options, tenantA, created.Id)).CreatedBy);
+
+        var ownerId = Guid.CreateVersion7();
+        var assigned = await executor.ExecuteAsync<AssignCustomerOwnerInput, bool>(
+            "crm.customer.assign-owner",
+            new AssignCustomerOwnerInput(created.Id, ownerId),
+            contextA);
+        Assert.True(assigned);
+        Assert.Equal(ownerId, (await ReadCustomerAsync(options, tenantA, created.Id)).OwnerUserId);
 
         var updated = await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
             "crm.customer.update",
@@ -111,6 +120,12 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]));
         }
+    }
+
+    private sealed class AllowActiveTenantMembers : IIdentityReferenceResolver
+    {
+        public Task<bool> IsActiveTenantMemberAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken) =>
+            Task.FromResult(tenantId != Guid.Empty && userId != Guid.Empty);
     }
 
     private sealed class AllowAllCapabilityAuthorizer : ICapabilityAuthorizer

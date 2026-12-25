@@ -58,6 +58,17 @@ public sealed class CrmModule : IAivonModule
                 Kind = CapabilityKind.Command,
                 Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
             });
+        services.AddCapability<AssignCustomerOwnerInput, bool, AssignCustomerOwnerHandler>(
+            new CapabilityDescriptor(
+                "crm.customer.assign-owner",
+                "分配客户负责人",
+                "将当前租户的客户分配给有效租户成员。",
+                RequiredPermission: "crm.customer.assign-owner",
+                RiskLevel: CapabilityRiskLevel.Medium)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
+            });
         services.AddCapability<SearchCustomersInput, CustomerSearchResult, SearchCustomersHandler>(
             new CapabilityDescriptor(
                 "crm.customer.search",
