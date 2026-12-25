@@ -9,6 +9,7 @@ namespace Aivon.Crm.Application.Customers;
 internal sealed class CreateCustomerContactHandler(
     ITenantDbContextFactory tenantDbContextFactory,
     IResourceAuthorizationService resourceAuthorizationService,
+    CustomerFieldPermissionPolicy fieldPermissionPolicy,
     TimeProvider timeProvider) : ICapabilityHandler<CreateCustomerContactInput, CustomerContactDetail>
 {
     public async ValueTask<CustomerContactDetail> HandleAsync(
@@ -31,6 +32,11 @@ internal sealed class CreateCustomerContactHandler(
             throw new UnauthorizedAccessException("The caller cannot update this customer.");
         if (customer.Status != CustomerStatus.Active)
             throw new InvalidOperationException("A disabled customer cannot receive new contacts.");
+        await fieldPermissionPolicy.EnsureCanWriteAsync(
+            context, cancellationToken,
+            ("Contacts.Name", true),
+            ("Contacts.Phone", !string.IsNullOrWhiteSpace(input.Phone)),
+            ("Contacts.Email", !string.IsNullOrWhiteSpace(input.Email)));
 
         var now = timeProvider.GetUtcNow();
         if (input.IsPrimary)
@@ -51,8 +57,9 @@ internal sealed class CreateCustomerContactHandler(
         // relationship fix-up to attempt to mutate a key property.
         db.Add(contact);
 
-        return new CustomerContactDetail(
+        var detail = new CustomerContactDetail(
             contact.Id, contact.Name, contact.Position, contact.Phone,
             contact.Email, contact.IsPrimary, contact.Status);
+        return await fieldPermissionPolicy.FilterReadableContactAsync(context, detail, cancellationToken);
     }
 }
