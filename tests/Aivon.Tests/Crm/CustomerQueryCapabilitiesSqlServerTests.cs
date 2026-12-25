@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.ControlPlane.Entities;
@@ -55,6 +56,8 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         var services = new ServiceCollection();
         services.AddAivonCapabilities();
         services.AddSingleton<ICapabilityAuthorizer>(new AllowAllCapabilityAuthorizer());
+        services.AddSingleton<IDataScopeResolver>(new AllowTenantDataScopeResolver());
+        services.AddSingleton<IResourceAuthorizationService>(new AllowAllResourceAuthorizationService());
         services.AddScoped<ITenantDbContextFactory>(_ => new TestTenantDbContextFactory(options));
         services.AddScoped<ICapabilityTransactionBehavior, TenantCapabilityTransactionBehavior>();
         services.AddSingleton<IIdentityReferenceResolver>(new AllowActiveTenantMembers());
@@ -327,6 +330,26 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
     {
         public Task<bool> IsActiveTenantMemberAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken) =>
             Task.FromResult(tenantId != Guid.Empty && userId != Guid.Empty);
+    }
+
+    private sealed class AllowTenantDataScopeResolver : IDataScopeResolver
+    {
+        public ValueTask<UserDataScope> ResolveAsync(
+            Guid tenantId, Guid userId, Guid? organizationId, string resourceType,
+            string permissionCode, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(new UserDataScope(
+                tenantId, userId, [new DataScopeGrant(DataScopeType.Tenant)]));
+    }
+
+    private sealed class AllowAllResourceAuthorizationService : IResourceAuthorizationService
+    {
+        public ValueTask<bool> AuthorizeAsync<TResource>(
+            CapabilityExecutionContext context, TResource resource, string resourceType,
+            string permissionCode, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(
+                context.Actor.IsAuthenticated &&
+                resource is ITenantOwnedEntity tenantResource &&
+                tenantResource.TenantId == context.TenantId);
     }
 
     private sealed class AllowAllCapabilityAuthorizer : ICapabilityAuthorizer
