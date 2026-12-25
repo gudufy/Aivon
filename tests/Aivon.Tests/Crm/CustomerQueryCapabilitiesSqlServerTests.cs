@@ -179,17 +179,31 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.Equal(9, auditCount);
         Assert.Equal(9, outboxCount);
         Assert.Equal(4, idempotencyCount);
+        var dataChanges = await ReadCustomerDataChangesAsync(options, tenantA);
+        Assert.Equal(9, dataChanges.Count);
+        var customerUpdate = dataChanges.Single(x =>
+            x.EntityType == typeof(Customer).FullName && x.Operation == "Updated");
+        Assert.Contains("\"Name\"", customerUpdate.ChangedFieldsJson);
+        Assert.Contains("\"Email\"", customerUpdate.ChangedFieldsJson);
+        Assert.DoesNotContain("created@example.test", customerUpdate.ChangedFieldsJson);
         Assert.True(await OutboxEventIdsMatchPayloadAsync(options, tenantA));
 
         var createdByFailedCommand = await ReadCustomerByNameCountAsync(options, tenantA, "Must Roll Back");
         Assert.Equal(0, createdByFailedCommand);
     }
 
+    private static async Task<List<AuditDataChangeRecord>> ReadCustomerDataChangesAsync(
+        DbContextOptions<TenantDbContext> options, Guid tenantId)
+    {
+        await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
+        return await db.AuditDataChanges.AsNoTracking().ToListAsync();
+    }
+
     private static async Task<(int AuditCount, int OutboxCount, int IdempotencyCount)> ReadAuditOutboxCountsAsync(
         DbContextOptions<TenantDbContext> options, Guid tenantId)
     {
         await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
-        var audits = await db.CapabilityAudits.CountAsync();
+        var audits = await db.AuditRecords.CountAsync();
         var outbox = await db.OutboxMessages.CountAsync();
         var idempotency = await db.CapabilityIdempotencyRecords.CountAsync();
         return (audits, outbox, idempotency);

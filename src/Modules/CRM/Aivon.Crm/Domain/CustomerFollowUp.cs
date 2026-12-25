@@ -1,4 +1,5 @@
 using Aivon.ControlPlane.Persistence;
+using Aivon.Abstractions.Auditing;
 
 namespace Aivon.Crm.Domain;
 
@@ -10,6 +11,7 @@ public sealed class CustomerFollowUp : ITenantIdentifiedEntity
     public Guid TenantId { get; private set; }
     public Guid CustomerId { get; private set; }
     public string FollowUpType { get; private set; } = string.Empty;
+    [AuditSensitive]
     public string Content { get; private set; } = string.Empty;
     public DateTimeOffset FollowUpAt { get; private set; }
     public DateTimeOffset? NextFollowUpAt { get; private set; }

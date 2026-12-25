@@ -1,4 +1,5 @@
 using Aivon.ControlPlane.Persistence;
+using Aivon.Abstractions.Auditing;
 
 namespace Aivon.Crm.Domain;
 
@@ -9,11 +10,16 @@ public sealed class Customer : ITenantRowVersionedEntity
     public Guid TenantId { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public string Code { get; private set; } = string.Empty;
+    [AuditSensitive]
     public string Name { get; private set; } = string.Empty;
+    [AuditSensitive]
     public string? ShortName { get; private set; }
     public CustomerType Type { get; private set; }
+    [AuditSensitive]
     public string? ContactPhone { get; private set; }
+    [AuditSensitive]
     public string? Email { get; private set; }
+    [AuditSensitive]
     public string? Address { get; private set; }
     public Guid? OwnerUserId { get; private set; }
     public CustomerStatus Status { get; private set; } = CustomerStatus.Active;

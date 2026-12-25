@@ -84,9 +84,19 @@ public sealed class TenantCapabilityTransactionBehavior(
                 }
             }
 
+            var startedAt = timeProvider.GetUtcNow();
+            db.SetAuditContext(new TenantAuditContext(
+                context.TenantId,
+                context.Actor.UserId ?? context.ActorId,
+                capability.Id,
+                operationId,
+                context.CorrelationId,
+                context.CallerContext.Type.ToString(),
+                startedAt));
+
             return new TenantCapabilityTransactionScope(
                 db, transaction, capability, input, context, operationId,
-                timeProvider.GetUtcNow(), timeProvider, idempotencyRecord);
+                startedAt, timeProvider, idempotencyRecord);
         }
         catch
         {
@@ -175,7 +185,7 @@ public sealed class TenantCapabilityTransactionBehavior(
                 idempotencyRecord.CompletedAt = completedAt;
             }
 
-            db.CapabilityAudits.Add(new CapabilityAuditRecord
+            db.AuditRecords.Add(new AuditRecord
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = context.TenantId,
