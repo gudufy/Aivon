@@ -70,6 +70,9 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         var contextA = new CapabilityExecutionContext(tenantA, actorA, "UI", Guid.CreateVersion7());
         var createInput = new CreateCustomerInput(
             "Created by capability", "Capability", CustomerType.Company, "123456", "created@example.test", "Tokyo");
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            executor.ExecuteAsync<CreateCustomerInput, CustomerDetail>(
+                "crm.customer.create", createInput, contextA).AsTask());
         var createContext = contextA with { IdempotencyKey = "crm-customer-create-001" };
         var created = await executor.ExecuteAsync<CreateCustomerInput, CustomerDetail>(
             "crm.customer.create", createInput, createContext);
@@ -170,21 +173,23 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             await executor.ExecuteAsync<FailingCommandInput, bool>(
                 "test.command.fail-after-save", new FailingCommandInput(), contextA));
 
-        var (auditCount, outboxCount) = await ReadAuditOutboxCountsAsync(options, tenantA);
+        var (auditCount, outboxCount, idempotencyCount) = await ReadAuditOutboxCountsAsync(options, tenantA);
         Assert.Equal(9, auditCount);
         Assert.Equal(9, outboxCount);
+        Assert.Equal(4, idempotencyCount);
 
         var createdByFailedCommand = await ReadCustomerByNameCountAsync(options, tenantA, "Must Roll Back");
         Assert.Equal(0, createdByFailedCommand);
     }
 
-    private static async Task<(int AuditCount, int OutboxCount)> ReadAuditOutboxCountsAsync(
+    private static async Task<(int AuditCount, int OutboxCount, int IdempotencyCount)> ReadAuditOutboxCountsAsync(
         DbContextOptions<TenantDbContext> options, Guid tenantId)
     {
         await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
         var audits = await db.CapabilityAudits.CountAsync();
         var outbox = await db.OutboxMessages.CountAsync();
-        return (audits, outbox);
+        var idempotency = await db.CapabilityIdempotencyRecords.CountAsync();
+        return (audits, outbox, idempotency);
     }
 
     private static async Task<int> ReadCustomerByNameCountAsync(
