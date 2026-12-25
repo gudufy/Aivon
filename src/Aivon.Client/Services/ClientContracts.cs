@@ -1,0 +1,88 @@
+using System.Text.Json;
+
+namespace Aivon.Client.Services;
+
+public sealed record CurrentUserDto(
+    Guid UserId,
+    string? UserName,
+    string DisplayName,
+    string? Email,
+    string? TenantId,
+    string? OrganizationId);
+
+public sealed record TenantOptionDto(Guid Id, string Key, string Name);
+public sealed record LoginResponseDto(Guid UserId, string DisplayName, Guid SessionId, bool TenantSelectionRequired);
+
+public sealed record CapabilityDescriptorDto(
+    string Id,
+    string Name,
+    string Description,
+    int Version,
+    string? RequiredPermission);
+
+public sealed record EntityDefinitionDto(
+    string Name,
+    string DisplayName,
+    int Version,
+    IReadOnlyList<EntityFieldDto> Fields,
+    string? Description,
+    bool IsEnabled,
+    bool IsReadOnly);
+
+public sealed record EntityFieldDto(
+    string Name,
+    string DisplayName,
+    int Kind,
+    bool IsRequired,
+    bool IsSearchable,
+    bool IsVisible,
+    int? MaxLength,
+    bool IsFilterable,
+    bool IsSortable,
+    bool IsReadOnly,
+    string? ReferenceEntityId,
+    int DataClassification);
+
+public sealed record CustomerSearchResultDto(
+    IReadOnlyList<CustomerListItemDto> Items,
+    int TotalCount,
+    int PageNumber,
+    int PageSize);
+
+public sealed record CustomerListItemDto(
+    Guid Id,
+    string Code,
+    string Name,
+    string? ShortName,
+    int Type,
+    int Status,
+    Guid? OwnerUserId,
+    Guid? OrganizationId,
+    DateTimeOffset CreatedAt);
+
+public sealed record CustomerDetailDto(
+    Guid Id,
+    string Code,
+    string Name,
+    string? ShortName,
+    int Type,
+    int Status,
+    string? ContactPhone,
+    string? Email,
+    string? Address,
+    Guid? OwnerUserId,
+    Guid? OrganizationId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    IReadOnlyList<CustomerContactDto> Contacts);
+
+public sealed record CustomerContactDto(
+    Guid Id,
+    string Name,
+    string? Position,
+    string? Phone,
+    string? Email,
+    bool IsPrimary,
+    int Status);
+
+public sealed record CustomerTypeOption(int Value, string Text);
