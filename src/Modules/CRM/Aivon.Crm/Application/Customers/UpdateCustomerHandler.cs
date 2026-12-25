@@ -19,7 +19,7 @@ internal sealed class UpdateCustomerHandler(
         if (context.Actor.UserId is not Guid actorId || actorId == Guid.Empty)
             throw new UnauthorizedAccessException("An authenticated user actor is required.");
 
-        await using var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var customer = await db.Set<Customer>()
             .Include(x => x.Contacts)
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
@@ -29,7 +29,6 @@ internal sealed class UpdateCustomerHandler(
         customer.UpdateBasicInfo(
             input.Name, input.ShortName, input.ContactPhone, input.Email, input.Address,
             actorId, timeProvider.GetUtcNow());
-        await db.SaveChangesAsync(cancellationToken);
 
         var contacts = customer.Contacts
             .OrderByDescending(x => x.IsPrimary)

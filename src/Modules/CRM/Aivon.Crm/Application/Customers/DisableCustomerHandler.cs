@@ -19,14 +19,13 @@ internal sealed class DisableCustomerHandler(
         if (context.Actor.UserId is not Guid actorId || actorId == Guid.Empty)
             throw new UnauthorizedAccessException("An authenticated user actor is required.");
 
-        await using var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var customer = await db.Set<Customer>()
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
             return false;
 
         customer.Disable(actorId, timeProvider.GetUtcNow());
-        await db.SaveChangesAsync(cancellationToken);
         return true;
     }
 }

@@ -20,7 +20,7 @@ internal sealed class CreateCustomerHandler(
         if (context.Actor.UserId is not Guid actorId || actorId == Guid.Empty)
             throw new UnauthorizedAccessException("An authenticated user actor is required.");
 
-        await using var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
+        var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var id = Guid.CreateVersion7();
         var code = $"CUS-{now:yyyyMMdd}-{id.ToString("N")[..8].ToUpperInvariant()}";
@@ -28,7 +28,6 @@ internal sealed class CreateCustomerHandler(
             id, tenantId, code, input.Name, input.Type, actorId, now,
             input.ShortName, input.ContactPhone, input.Email, input.Address);
         db.Add(customer);
-        await db.SaveChangesAsync(cancellationToken);
 
         return new CustomerDetail(
             customer.Id, customer.Code, customer.Name, customer.ShortName, customer.Type,

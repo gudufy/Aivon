@@ -19,7 +19,7 @@ internal sealed class AssignCustomerOwnerHandler(
         if (context.Actor.UserId is not Guid actorId || actorId == Guid.Empty)
             throw new UnauthorizedAccessException("An authenticated user actor is required.");
 
-        await using var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var customer = await db.Set<Aivon.Crm.Domain.Customer>()
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
@@ -28,7 +28,6 @@ internal sealed class AssignCustomerOwnerHandler(
         await ownerAssignment.AssignAsync(
             customer, context.TenantId, input.OwnerUserId, actorId,
             timeProvider.GetUtcNow(), cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
         return true;
     }
 }

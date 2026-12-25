@@ -19,7 +19,7 @@ internal sealed class CreateCustomerContactHandler(
         if (context.Actor.UserId is not Guid actorId || actorId == Guid.Empty)
             throw new UnauthorizedAccessException("An authenticated user actor is required.");
 
-        await using var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var customer = await db.Set<Customer>()
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
@@ -45,7 +45,6 @@ internal sealed class CreateCustomerContactHandler(
         // of the alternate key, so adding through a tracked navigation would allow EF
         // relationship fix-up to attempt to mutate a key property.
         db.Add(contact);
-        await db.SaveChangesAsync(cancellationToken);
 
         return new CustomerContactDetail(
             contact.Id, contact.Name, contact.Position, contact.Phone,
