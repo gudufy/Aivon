@@ -136,3 +136,5 @@ public sealed record FormValidationRuleDto(string Rule, string? Value, string Me
 public sealed record FormActionDefinitionDto(string Id, string Label, string ActionType, string? CapabilityId, bool RequiresConfirmation);
 
 public sealed record CustomerTypeOption(int Value, string Text);
+
+public sealed record FormFieldValueChanged(string FieldName, object? Value);
