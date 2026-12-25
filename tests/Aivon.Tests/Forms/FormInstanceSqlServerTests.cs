@@ -98,6 +98,9 @@ public sealed class FormInstanceSqlServerTests
                     new EntityFieldDefinition(
                         "Email", "电子邮箱", MetadataFieldKind.String,
                         DataClassification: MetadataDataClassification.PersonalInformation),
+                    new EntityFieldDefinition(
+                        "TaxId", "税号", MetadataFieldKind.String,
+                        DataClassification: MetadataDataClassification.PersonalInformation),
                     new EntityFieldDefinition("InternalNote", "内部备注", MetadataFieldKind.String, IsVisible: false)
                 ]);
             var resolver = new StubFieldPermissionResolver(new FieldPermissionSet(
@@ -105,7 +108,8 @@ public sealed class FormInstanceSqlServerTests
                 userId,
                 new Dictionary<string, FieldPermission>(StringComparer.Ordinal)
                 {
-                    ["Email"] = new(CanRead: true, CanWrite: false)
+                    ["Email"] = new(CanRead: true, CanWrite: false),
+                    ["TaxId"] = new(CanRead: false, CanWrite: true)
                 }));
             var registry = new StubEntityMetadataRegistry(metadata);
             var provider = DataProtectionProvider.Create(directory);
@@ -116,23 +120,35 @@ public sealed class FormInstanceSqlServerTests
                 [
                     new FormFieldDefinition("Name", "客户名称", FormFieldType.Text, "text", true, false, true, false, 0),
                     new FormFieldDefinition("Email", "电子邮箱", FormFieldType.Email, "text", false, false, true, false, 1),
-                    new FormFieldDefinition("InternalNote", "内部备注", FormFieldType.Text, "text", false, false, true, false, 2)
+                    new FormFieldDefinition("TaxId", "税号", FormFieldType.Text, "text", false, false, true, false, 2),
+                    new FormFieldDefinition("InternalNote", "内部备注", FormFieldType.Text, "text", false, false, true, false, 3)
                 ],
                 []);
 
             var encrypted = await protector.ProtectAsync(
                 tenantId, userId, null, definition,
-                """{"Name":"Acme","Email":"private@example.com","InternalNote":"hidden","AdminOnly":"unexpected"}""",
+                """{"Name":"Acme","Email":"private@example.com","TaxId":"TAX-123","InternalNote":"hidden","AdminOnly":"unexpected"}""",
                 CancellationToken.None);
 
             Assert.False(encrypted.Contains("Acme", StringComparison.Ordinal));
             Assert.False(encrypted.Contains("private@example.com", StringComparison.Ordinal));
-            var restored = protector.Unprotect(tenantId, definition.Id, definition.Version, encrypted);
+            var storedJson = protector.Unprotect(tenantId, definition.Id, definition.Version, encrypted);
+            using (var stored = System.Text.Json.JsonDocument.Parse(storedJson))
+            {
+                Assert.Equal("Acme", stored.RootElement.GetProperty("Name").GetString());
+                Assert.Equal("TAX-123", stored.RootElement.GetProperty("TaxId").GetString());
+                Assert.False(stored.RootElement.TryGetProperty("Email", out _));
+                Assert.False(stored.RootElement.TryGetProperty("InternalNote", out _));
+                Assert.False(stored.RootElement.TryGetProperty("AdminOnly", out _));
+            }
+
+            var restored = await protector.UnprotectAsync(
+                tenantId, userId, null, definition, encrypted, CancellationToken.None);
             using var json = System.Text.Json.JsonDocument.Parse(restored);
             Assert.Equal("Acme", json.RootElement.GetProperty("Name").GetString());
             Assert.False(json.RootElement.TryGetProperty("Email", out _));
+            Assert.False(json.RootElement.TryGetProperty("TaxId", out _));
             Assert.False(json.RootElement.TryGetProperty("InternalNote", out _));
-            Assert.False(json.RootElement.TryGetProperty("AdminOnly", out _));
             Assert.Throws<InvalidOperationException>(() =>
                 protector.Unprotect(Guid.CreateVersion7(), definition.Id, definition.Version, encrypted));
         }
