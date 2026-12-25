@@ -39,8 +39,11 @@ public sealed class FormDefinitionGeneratorTests
         Assert.Equal(FormFieldType.EntitySelect, owner.Type);
         Assert.Equal("identity.user", owner.DataSource);
 
-        Assert.DoesNotContain(form.Fields, x => x.Name == "Id" || x.Name == "TenantId" || x.Name == "RowVersion");
+        Assert.DoesNotContain(form.Fields, x => x.Name == "Id" || x.Name == "TenantId" || x.Name == "RowVersion" || x.Name == "Code");
         Assert.Contains(form.Actions, x => x.CapabilityId == "crm.customer.create");
+
+        var editForm = generator.Generate(CustomerMetadata.Create(), FormPurpose.Edit, "crm.customer.update");
+        Assert.True(Assert.Single(editForm.Fields, x => x.Name == "Code").ReadOnly);
     }
 
     [Fact]
