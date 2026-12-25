@@ -20,6 +20,10 @@
                         }
                     </select>
                 }
+                @if (_tenants.Count > 0 && _selectedTenantId.Length == 0)
+                {
+                    <a class="button primary small" href="/select-tenant">选择工作空间</a>
+                }
                 @if (_organizations.Count > 0)
                 {
                     <select class="context-select" value="@_selectedOrganizationId" @onchange="OnOrganizationChanged" aria-label="当前组织">
