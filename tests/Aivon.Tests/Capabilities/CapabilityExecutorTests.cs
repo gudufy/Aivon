@@ -29,7 +29,7 @@ public sealed class CapabilityExecutorTests
     {
         var services = new ServiceCollection();
         services.AddAivonCapabilities();
-        services.AddSingleton<ICapabilityAuthorizer, AllowCapabilityAuthorizer>();
+        services.AddSingleton<ICapabilityAuthorizer>(new AllowCapabilityAuthorizer());
         services.AddCapability<int, int, DoubleHandler>(Descriptor);
 
         await using var provider = services.BuildServiceProvider();
@@ -46,7 +46,7 @@ public sealed class CapabilityExecutorTests
     {
         var services = new ServiceCollection();
         services.AddAivonCapabilities();
-        services.AddSingleton<ICapabilityAuthorizer, AllowCapabilityAuthorizer>();
+        services.AddSingleton<ICapabilityAuthorizer>(new AllowCapabilityAuthorizer());
 
         await using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -61,7 +61,7 @@ public sealed class CapabilityExecutorTests
     {
         var services = new ServiceCollection();
         services.AddAivonCapabilities();
-        services.AddSingleton<ICapabilityAuthorizer, AllowCapabilityAuthorizer>();
+        services.AddSingleton<ICapabilityAuthorizer>(new AllowCapabilityAuthorizer());
         services.AddCapability<int, int, DoubleHandler>(Descriptor);
 
         await using var provider = services.BuildServiceProvider();
