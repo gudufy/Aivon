@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -76,10 +77,54 @@ if (controlPlaneConfigured)
                 var userManager = context.HttpContext.RequestServices
                     .GetRequiredService<UserManager<UserRecord>>();
                 var user = await userManager.GetUserAsync(context.Principal);
-                if (user is null || !user.IsActive)
+                if (user is null || !user.IsActive ||
+                    !Guid.TryParse(context.Principal.FindFirst("sid")?.Value, out var sessionId))
                 {
                     context.RejectPrincipal();
                     await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<ControlDbContext>();
+                var session = await db.SessionRecords.SingleOrDefaultAsync(
+                    x => x.Id == sessionId && x.UserId == user.Id);
+                var now = DateTimeOffset.UtcNow;
+                var claimedTenantId = Guid.TryParse(context.Principal.FindFirst("tenant_id")?.Value, out var tenantId)
+                    ? tenantId
+                    : (Guid?)null;
+                var claimedOrganizationId = Guid.TryParse(
+                    context.Principal.FindFirst("organization_id")?.Value, out var organizationId)
+                    ? organizationId
+                    : (Guid?)null;
+                var validSession = session is not null &&
+                    session.RevokedAt is null &&
+                    session.ExpiresAt > now &&
+                    string.Equals(session.SecurityStamp, user.SecurityStamp ?? string.Empty, StringComparison.Ordinal) &&
+                    session.TenantId == claimedTenantId;
+                if (validSession && claimedOrganizationId is Guid selectedOrganizationId)
+                {
+                    validSession = claimedTenantId is Guid selectedTenantId &&
+                        await db.OrganizationMembers.AnyAsync(x =>
+                            x.TenantId == selectedTenantId &&
+                            x.OrganizationId == selectedOrganizationId &&
+                            x.UserId == user.Id && x.Status == 1 &&
+                            x.Organization.Status == 1 &&
+                            x.Membership.IsActive &&
+                            x.Membership.Status == TenantMembershipStatus.Active &&
+                            x.Membership.Tenant.IsActive);
+                }
+
+                if (!validSession)
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                    return;
+                }
+
+                if (session!.LastSeenAt < now.AddMinutes(-5))
+                {
+                    session.LastSeenAt = now;
+                    await db.SaveChangesAsync();
                 }
             };
         });
