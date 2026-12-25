@@ -86,22 +86,26 @@ internal static class BffEndpoints
         {
             if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
                 return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
-            if (request.OrganizationId == Guid.Empty ||
-                !Guid.TryParse(httpContext.User.FindFirstValue("tenant_id"), out var tenantId))
-                return Results.BadRequest(new { error = "INVALID_ORGANIZATION" });
+            if (!Guid.TryParse(httpContext.User.FindFirstValue("tenant_id"), out var tenantId))
+                return Results.BadRequest(new { error = "TENANT_NOT_SELECTED" });
 
             var user = await userManager.GetUserAsync(httpContext.User);
             if (user is null || !user.IsActive)
                 return Results.Unauthorized();
 
-            var member = await db.OrganizationMembers.AsNoTracking().AnyAsync(x =>
-                x.TenantId == tenantId && x.OrganizationId == request.OrganizationId &&
-                x.UserId == user.Id && x.Status == 1 && x.Organization.Status == 1 &&
-                x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active &&
-                x.Membership.Tenant.IsActive && x.Membership.User.IsActive,
-                cancellationToken);
-            if (!member)
-                return Results.Forbid();
+            if (request.OrganizationId is Guid requestedOrganizationId)
+            {
+                if (requestedOrganizationId == Guid.Empty)
+                    return Results.BadRequest(new { error = "INVALID_ORGANIZATION" });
+                var member = await db.OrganizationMembers.AsNoTracking().AnyAsync(x =>
+                    x.TenantId == tenantId && x.OrganizationId == requestedOrganizationId &&
+                    x.UserId == user.Id && x.Status == 1 && x.Organization.Status == 1 &&
+                    x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active &&
+                    x.Membership.Tenant.IsActive && x.Membership.User.IsActive,
+                    cancellationToken);
+                if (!member)
+                    return Results.Forbid();
+            }
 
             var sessionId = await GetActiveSessionIdAsync(db, httpContext.User, user.Id, cancellationToken);
             if (sessionId is null)
@@ -110,16 +114,19 @@ internal static class BffEndpoints
             session.TenantId = tenantId;
             session.LastSeenAt = DateTimeOffset.UtcNow;
             db.SecurityAuditRecords.Add(CreateSecurityAudit(
-                httpContext, "Organization.Switched", user.Id, tenantId,
-                "Organization", request.OrganizationId));
+                httpContext,
+                request.OrganizationId is null ? "Organization.Cleared" : "Organization.Switched",
+                user.Id, tenantId, "Organization", request.OrganizationId));
             await db.SaveChangesAsync(cancellationToken);
 
-            await signInManager.SignInWithClaimsAsync(user, false,
-            [
-                new Claim("sid", session.Id.ToString()),
-                new Claim("tenant_id", tenantId.ToString()),
-                new Claim("organization_id", request.OrganizationId.ToString())
-            ]);
+            var claims = new List<Claim>
+            {
+                new("sid", session.Id.ToString()),
+                new("tenant_id", tenantId.ToString())
+            };
+            if (request.OrganizationId is Guid organizationId)
+                claims.Add(new Claim("organization_id", organizationId.ToString()));
+            await signInManager.SignInWithClaimsAsync(user, false, claims);
             return Results.Ok(new { tenantId, organizationId = request.OrganizationId });
         });
 
@@ -331,6 +338,6 @@ internal static class BffEndpoints
             : null;
 
     private sealed record SwitchTenantRequest(Guid TenantId);
-    private sealed record SwitchOrganizationRequest(Guid OrganizationId);
+    private sealed record SwitchOrganizationRequest(Guid? OrganizationId);
     private sealed record CapabilityExecuteRequest(int ContractVersion, JsonElement Arguments);
 }
