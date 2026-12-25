@@ -22,6 +22,12 @@ public sealed partial class AddOutboxLeases : Migration
             type: "datetimeoffset",
             nullable: true);
 
+        migrationBuilder.AddColumn<DateTimeOffset>(
+            name: "NextAttemptAt",
+            table: "OutboxMessages",
+            type: "datetimeoffset",
+            nullable: true);
+
         migrationBuilder.AddColumn<Guid>(
             name: "LeaseOwner",
             table: "OutboxMessages",
@@ -54,6 +60,7 @@ public sealed partial class AddOutboxLeases : Migration
             table: "OutboxMessages");
 
         migrationBuilder.DropColumn(name: "LastAttemptAt", table: "OutboxMessages");
+        migrationBuilder.DropColumn(name: "NextAttemptAt", table: "OutboxMessages");
         migrationBuilder.DropColumn(name: "LeaseOwner", table: "OutboxMessages");
         migrationBuilder.DropColumn(name: "LeaseExpiresAt", table: "OutboxMessages");
         migrationBuilder.DropColumn(name: "RowVersion", table: "OutboxMessages");
