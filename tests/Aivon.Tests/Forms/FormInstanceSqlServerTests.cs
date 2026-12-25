@@ -97,7 +97,8 @@ public sealed class FormInstanceSqlServerTests
                     new EntityFieldDefinition("Name", "客户名称", MetadataFieldKind.String),
                     new EntityFieldDefinition(
                         "Email", "电子邮箱", MetadataFieldKind.String,
-                        DataClassification: MetadataDataClassification.PersonalInformation)
+                        DataClassification: MetadataDataClassification.PersonalInformation),
+                    new EntityFieldDefinition("InternalNote", "内部备注", MetadataFieldKind.String, IsVisible: false)
                 ]);
             var resolver = new StubFieldPermissionResolver(new FieldPermissionSet(
                 tenantId,
@@ -114,13 +115,14 @@ public sealed class FormInstanceSqlServerTests
                 FormPurpose.Create, new FormLayoutDefinition(2), [],
                 [
                     new FormFieldDefinition("Name", "客户名称", FormFieldType.Text, "text", true, false, true, false, 0),
-                    new FormFieldDefinition("Email", "电子邮箱", FormFieldType.Email, "text", false, false, true, false, 1)
+                    new FormFieldDefinition("Email", "电子邮箱", FormFieldType.Email, "text", false, false, true, false, 1),
+                    new FormFieldDefinition("InternalNote", "内部备注", FormFieldType.Text, "text", false, false, true, false, 2)
                 ],
                 []);
 
             var encrypted = await protector.ProtectAsync(
                 tenantId, userId, null, definition,
-                """{"Name":"Acme","Email":"private@example.com","AdminOnly":"unexpected"}""",
+                """{"Name":"Acme","Email":"private@example.com","InternalNote":"hidden","AdminOnly":"unexpected"}""",
                 CancellationToken.None);
 
             Assert.False(encrypted.Contains("Acme", StringComparison.Ordinal));
@@ -129,6 +131,7 @@ public sealed class FormInstanceSqlServerTests
             using var json = System.Text.Json.JsonDocument.Parse(restored);
             Assert.Equal("Acme", json.RootElement.GetProperty("Name").GetString());
             Assert.False(json.RootElement.TryGetProperty("Email", out _));
+            Assert.False(json.RootElement.TryGetProperty("InternalNote", out _));
             Assert.False(json.RootElement.TryGetProperty("AdminOnly", out _));
             Assert.Throws<InvalidOperationException>(() =>
                 protector.Unprotect(Guid.CreateVersion7(), definition.Id, definition.Version, encrypted));
