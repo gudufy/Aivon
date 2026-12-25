@@ -1,0 +1,67 @@
+using Aivon.Capabilities;
+
+namespace Aivon.Agents;
+
+public sealed record AgentCapabilityBinding(string CapabilityId, string? Purpose = null);
+
+public sealed record AgentExecutionPolicy(
+    int MaxDurationSeconds = 120,
+    int MaxModelCalls = 8,
+    int MaxToolCalls = 12,
+    int MaxSteps = 24,
+    int MaxOutputTokens = 4096,
+    int MaxConcurrentTools = 1);
+
+public sealed record AgentDefinition(
+    string Id,
+    string Name,
+    string Description,
+    string Version,
+    string ModelKey,
+    string Instructions,
+    IReadOnlyList<AgentCapabilityBinding> CapabilityBindings,
+    AgentExecutionPolicy ExecutionPolicy,
+    bool IsEnabled = true);
+
+public interface IAgentRegistry
+{
+    AgentDefinition? Get(string agentId);
+    IReadOnlyList<AgentDefinition> GetAll();
+    AgentDefinition? GetVersion(string agentId, string version);
+}
+
+public sealed record AgentRunRequest(
+    Guid TenantId,
+    Guid ConversationId,
+    Guid AgentRunId,
+    Guid TurnId,
+    string AgentId,
+    string AgentVersion,
+    string UserMessage,
+    string? SessionStateJson,
+    CapabilityExecutionContext ExecutionContext);
+
+public enum AgentRuntimeEventType
+{
+    RunStarted = 1,
+    TextDelta = 2,
+    ToolStarted = 3,
+    ToolCompleted = 4,
+    MessageCompleted = 5,
+    RunCompleted = 6,
+    RunFailed = 7
+}
+
+public sealed record AgentRuntimeEvent(
+    AgentRuntimeEventType Type,
+    string? Text = null,
+    string? SessionStateJson = null,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
+
+public interface IAgentRuntime
+{
+    IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
+        AgentRunRequest request,
+        CancellationToken cancellationToken = default);
+}
