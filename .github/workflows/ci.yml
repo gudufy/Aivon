@@ -4,7 +4,7 @@ on:
     branches: [ main, "feature/**" ]
   pull_request:
 jobs:
-  build:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,3 +15,5 @@ jobs:
         run: dotnet restore Aivon.sln
       - name: Build
         run: dotnet build Aivon.sln --configuration Release --no-restore
+      - name: Test
+        run: dotnet test Aivon.sln --configuration Release --no-build --no-restore
