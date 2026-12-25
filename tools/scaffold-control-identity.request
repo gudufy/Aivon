@@ -1,4 +1,2 @@
-migration=AddIdentityAndExternalMappings
+migration=AddTenantOrganizations
 source=ControlDbContextModel
-retry=after_identity_model_compilation_and_security_pin
-retry=release_configuration_fixed
