@@ -255,6 +255,7 @@ internal static class BffEndpoints
             IFormDefinitionRegistry formRegistry,
             IEntityMetadataRegistry metadataRegistry,
             MetadataFieldPermissionFilter fieldPermissionFilter,
+            FormDefinitionPermissionFilter formPermissionFilter,
             CapabilityRegistry capabilityRegistry,
             ICapabilityAuthorizer authorizer,
             CancellationToken cancellationToken) =>
@@ -275,23 +276,7 @@ internal static class BffEndpoints
             var filteredEntity = await fieldPermissionFilter.FilterAsync(
                 resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
                 entity, cancellationToken);
-            var allowedFields = filteredEntity.Fields.ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
-            var fields = form.Fields
-                .Where(field => allowedFields.ContainsKey(field.Name))
-                .Select(field =>
-                {
-                    var metadata = allowedFields[field.Name];
-                    var readOnly = field.ReadOnly || metadata.IsReadOnly || entity.IsReadOnly;
-                    return field with { ReadOnly = readOnly, Disabled = field.Disabled || readOnly };
-                })
-                .ToArray();
-            var fieldNames = fields.Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var sections = form.Sections
-                .Select(section => section with
-                {
-                    FieldNames = section.FieldNames.Where(fieldNames.Contains).ToArray()
-                })
-                .ToArray();
+            var filteredForm = formPermissionFilter.Filter(form, filteredEntity);
 
             var actor = CreateActor(httpContext.User);
             var context = new CapabilityExecutionContext(
@@ -316,7 +301,7 @@ internal static class BffEndpoints
                 actions.Add(action);
             }
 
-            return Results.Ok(form with { Fields = fields, Sections = sections, Actions = actions });
+            return Results.Ok(filteredForm with { Actions = actions });
         });
 
         group.MapGet("/capabilities", async (
