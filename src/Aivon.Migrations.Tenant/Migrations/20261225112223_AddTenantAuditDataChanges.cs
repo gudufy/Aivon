@@ -12,8 +12,14 @@ public partial class _20261225112223_AddTenantAuditDataChanges : Migration
     {
         // Preserve existing capability audit history when adopting the shared AuditRecords table.
         migrationBuilder.RenameTable(name: "CapabilityAudits", newName: "AuditRecords");
-        migrationBuilder.Sql("EXEC sp_rename N'dbo.PK_CapabilityAudits', N'PK_AuditRecords', N'OBJECT';");
-        migrationBuilder.Sql("EXEC sp_rename N'dbo.AK_CapabilityAudits_TenantId_Id', N'AK_AuditRecords_TenantId_Id', N'OBJECT';");
+        migrationBuilder.Sql("""
+            ALTER TABLE [dbo].[AuditRecords] DROP CONSTRAINT [PK_CapabilityAudits];
+            ALTER TABLE [dbo].[AuditRecords]
+                ADD CONSTRAINT [PK_AuditRecords] PRIMARY KEY CLUSTERED ([Id]);
+            ALTER TABLE [dbo].[AuditRecords] DROP CONSTRAINT [AK_CapabilityAudits_TenantId_Id];
+            ALTER TABLE [dbo].[AuditRecords]
+                ADD CONSTRAINT [AK_AuditRecords_TenantId_Id] UNIQUE NONCLUSTERED ([TenantId], [Id]);
+            """);
         migrationBuilder.RenameIndex(
             name: "IX_CapabilityAudits_TenantId_ActorId_CompletedAt",
             table: "AuditRecords",
@@ -77,8 +83,14 @@ public partial class _20261225112223_AddTenantAuditDataChanges : Migration
             name: "IX_AuditRecords_TenantId_OperationId",
             table: "AuditRecords",
             newName: "IX_CapabilityAudits_TenantId_OperationId");
-        migrationBuilder.Sql("EXEC sp_rename N'dbo.PK_AuditRecords', N'PK_CapabilityAudits', N'OBJECT';");
-        migrationBuilder.Sql("EXEC sp_rename N'dbo.AK_AuditRecords_TenantId_Id', N'AK_CapabilityAudits_TenantId_Id', N'OBJECT';");
+        migrationBuilder.Sql("""
+            ALTER TABLE [dbo].[AuditRecords] DROP CONSTRAINT [PK_AuditRecords];
+            ALTER TABLE [dbo].[AuditRecords]
+                ADD CONSTRAINT [PK_CapabilityAudits] PRIMARY KEY CLUSTERED ([Id]);
+            ALTER TABLE [dbo].[AuditRecords] DROP CONSTRAINT [AK_AuditRecords_TenantId_Id];
+            ALTER TABLE [dbo].[AuditRecords]
+                ADD CONSTRAINT [AK_CapabilityAudits_TenantId_Id] UNIQUE NONCLUSTERED ([TenantId], [Id]);
+            """);
         migrationBuilder.RenameTable(name: "AuditRecords", newName: "CapabilityAudits");
     }
 }
