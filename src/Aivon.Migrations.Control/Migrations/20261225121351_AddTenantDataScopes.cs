@@ -42,8 +42,7 @@ public partial class _20261225121351_AddTenantDataScopes : Migration
             name: "IX_DataScopeDefinitions_TenantId_RoleId_ResourceType_PermissionCode_ScopeType_ScopeId",
             table: "DataScopeDefinitions",
             columns: new[] { "TenantId", "RoleId", "ResourceType", "PermissionCode", "ScopeType", "ScopeId" },
-            unique: true,
-            filter: "[ScopeId] IS NOT NULL");
+            unique: true);
     }
 
     /// <inheritdoc />
