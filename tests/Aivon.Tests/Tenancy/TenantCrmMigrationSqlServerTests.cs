@@ -32,7 +32,7 @@ public sealed class TenantCrmMigrationSqlServerTests
                      [CorrelationId], [OperationId], [InputType], [InputHash], [ResultType], [ResultStatus],
                      [StartedAt], [CompletedAt])
                 VALUES
-                    ({preservedAuditId}, {tenantA}, {"test.capability"}, {1}, {Guid.Empty}, {"Test"}, {null},
+                    ({preservedAuditId}, {tenantA}, {"test.capability"}, {1}, {Guid.Empty}, {"Test"}, NULL,
                      {Guid.CreateVersion7()}, {Guid.CreateVersion7()}, {"TestInput"}, {new string('A', 64)},
                      {"TestResult"}, {"Succeeded"}, {now}, {now});
                 """);
