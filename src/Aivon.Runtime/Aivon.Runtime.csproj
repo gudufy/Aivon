@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><AssemblyName>Aivon.Runtime</AssemblyName><RootNamespace>Aivon.Runtime</RootNamespace></PropertyGroup><ItemGroup><ProjectReference Include="../Aivon.Abstractions/Aivon.Abstractions.csproj" /><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup></Project>
