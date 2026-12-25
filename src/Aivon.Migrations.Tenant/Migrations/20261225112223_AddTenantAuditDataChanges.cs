@@ -8,30 +8,20 @@ namespace Aivon.Migrations.Tenant.Migrations;
 /// <inheritdoc />
 public partial class _20261225112223_AddTenantAuditDataChanges : Migration
 {
-    /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        // Preserve existing capability audit rows. The generated EF migration treated
-        // the entity/table rename as a drop + create, which would silently destroy history.
-        migrationBuilder.RenameTable(
-            name: "CapabilityAudits",
-            newName: "AuditRecords");
-
-        migrationBuilder.Sql(
-            "EXEC sp_rename N'[dbo].[AuditRecords].[PK_CapabilityAudits]', N'PK_AuditRecords', N'OBJECT';");
-        migrationBuilder.Sql(
-            "EXEC sp_rename N'[dbo].[AuditRecords].[AK_CapabilityAudits_TenantId_Id]', N'AK_AuditRecords_TenantId_Id', N'OBJECT';");
-
+        // Preserve existing capability audit history when adopting the shared AuditRecords table.
+        migrationBuilder.RenameTable(name: "CapabilityAudits", newName: "AuditRecords");
+        migrationBuilder.Sql("EXEC sp_rename N'dbo.PK_CapabilityAudits', N'PK_AuditRecords', N'OBJECT';");
+        migrationBuilder.Sql("EXEC sp_rename N'dbo.AK_CapabilityAudits_TenantId_Id', N'AK_AuditRecords_TenantId_Id', N'OBJECT';");
         migrationBuilder.RenameIndex(
             name: "IX_CapabilityAudits_TenantId_ActorId_CompletedAt",
             table: "AuditRecords",
             newName: "IX_AuditRecords_TenantId_ActorId_CompletedAt");
-
         migrationBuilder.RenameIndex(
             name: "IX_CapabilityAudits_TenantId_CapabilityId_CompletedAt",
             table: "AuditRecords",
             newName: "IX_AuditRecords_TenantId_CapabilityId_CompletedAt");
-
         migrationBuilder.RenameIndex(
             name: "IX_CapabilityAudits_TenantId_OperationId",
             table: "AuditRecords",
@@ -71,7 +61,6 @@ public partial class _20261225112223_AddTenantAuditDataChanges : Migration
             columns: new[] { "TenantId", "OperationId" });
     }
 
-    /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(name: "AuditDataChanges");
@@ -80,24 +69,16 @@ public partial class _20261225112223_AddTenantAuditDataChanges : Migration
             name: "IX_AuditRecords_TenantId_ActorId_CompletedAt",
             table: "AuditRecords",
             newName: "IX_CapabilityAudits_TenantId_ActorId_CompletedAt");
-
         migrationBuilder.RenameIndex(
             name: "IX_AuditRecords_TenantId_CapabilityId_CompletedAt",
             table: "AuditRecords",
             newName: "IX_CapabilityAudits_TenantId_CapabilityId_CompletedAt");
-
         migrationBuilder.RenameIndex(
             name: "IX_AuditRecords_TenantId_OperationId",
             table: "AuditRecords",
             newName: "IX_CapabilityAudits_TenantId_OperationId");
-
-        migrationBuilder.Sql(
-            "EXEC sp_rename N'[dbo].[AuditRecords].[PK_AuditRecords]', N'PK_CapabilityAudits', N'OBJECT';");
-        migrationBuilder.Sql(
-            "EXEC sp_rename N'[dbo].[AuditRecords].[AK_AuditRecords_TenantId_Id]', N'AK_CapabilityAudits_TenantId_Id', N'OBJECT';");
-
-        migrationBuilder.RenameTable(
-            name: "AuditRecords",
-            newName: "CapabilityAudits");
+        migrationBuilder.Sql("EXEC sp_rename N'dbo.PK_AuditRecords', N'PK_CapabilityAudits', N'OBJECT';");
+        migrationBuilder.Sql("EXEC sp_rename N'dbo.AK_AuditRecords_TenantId_Id', N'AK_CapabilityAudits_TenantId_Id', N'OBJECT';");
+        migrationBuilder.RenameTable(name: "AuditRecords", newName: "CapabilityAudits");
     }
 }
