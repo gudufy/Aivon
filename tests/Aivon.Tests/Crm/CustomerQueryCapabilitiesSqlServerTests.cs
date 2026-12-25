@@ -195,11 +195,11 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.Equal(0, await ReadCustomerByNameCountAsync(options, tenantA, "Must Not Persist"));
 
         var (auditCount, outboxCount, idempotencyCount) = await ReadAuditOutboxCountsAsync(options, tenantA);
-        Assert.Equal(9, auditCount);
-        Assert.Equal(9, outboxCount);
+        Assert.Equal(10, auditCount);
+        Assert.Equal(10, outboxCount);
         Assert.Equal(4, idempotencyCount);
         var dataChanges = await ReadCustomerDataChangesAsync(options, tenantA);
-        Assert.Equal(9, dataChanges.Count);
+        Assert.Equal(10, dataChanges.Count);
         var customerUpdate = dataChanges.Single(x =>
             x.EntityType == typeof(Customer).FullName &&
             x.Operation == "Updated" &&
