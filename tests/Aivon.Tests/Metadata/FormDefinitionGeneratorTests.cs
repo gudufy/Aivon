@@ -98,7 +98,7 @@ public sealed class FormDefinitionGeneratorTests
         Assert.Equal(2, filtered.Fields.Count);
         Assert.False(Assert.Single(filtered.Fields, x => x.Name == "Name").ReadOnly);
         Assert.True(Assert.Single(filtered.Fields, x => x.Name == "ContactPhone").ReadOnly);
-        Assert.Equal(["Name", "ContactPhone"], Assert.Single(filtered.Sections).FieldNames);
+        Assert.Equal(new[] { "Name", "ContactPhone" }, Assert.Single(filtered.Sections).FieldNames.ToArray());
     }
 
 }
