@@ -25,6 +25,7 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
     public DbSet<TenantRoleRecord> TenantRoles => Set<TenantRoleRecord>();
     public DbSet<RolePermissionRecord> RolePermissions => Set<RolePermissionRecord>();
     public DbSet<TenantMemberRoleRecord> TenantMemberRoles => Set<TenantMemberRoleRecord>();
+    public DbSet<DataScopeDefinitionRecord> DataScopeDefinitions => Set<DataScopeDefinitionRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -226,6 +227,26 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
                 .HasForeignKey(x => x.PermissionId)
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.PermissionId);
+        });
+        modelBuilder.Entity<DataScopeDefinitionRecord>(e =>
+        {
+            e.ToTable("DataScopeDefinitions", table =>
+                table.HasCheckConstraint("CK_DataScopeDefinitions_Scope",
+                    "([ScopeType] IN (N'Self', N'Assigned', N'Tenant') AND [ScopeId] IS NULL) OR " +
+                    "([ScopeType] IN (N'Organization', N'OrganizationTree') AND [ScopeId] IS NOT NULL)"));
+            e.HasKey(x => x.Id);
+            e.HasAlternateKey(x => new { x.TenantId, x.Id });
+            e.Property(x => x.ResourceType).HasMaxLength(160).IsRequired();
+            e.Property(x => x.PermissionCode).HasMaxLength(160).IsRequired();
+            e.Property(x => x.ScopeType).HasMaxLength(40).IsRequired();
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+            e.HasIndex(x => new
+                { x.TenantId, x.RoleId, x.ResourceType, x.PermissionCode, x.ScopeType, x.ScopeId })
+                .IsUnique();
+            e.HasOne(x => x.Role).WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.RoleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<TenantMemberRoleRecord>(e =>
         {
