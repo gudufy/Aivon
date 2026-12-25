@@ -9,6 +9,7 @@ namespace Aivon.Crm.Application.Customers;
 internal sealed class AddCustomerFollowUpHandler(
     ITenantDbContextFactory tenantDbContextFactory,
     IResourceAuthorizationService resourceAuthorizationService,
+    CustomerFieldPermissionPolicy fieldPermissionPolicy,
     TimeProvider timeProvider) : ICapabilityHandler<AddCustomerFollowUpInput, Guid>
 {
     public async ValueTask<Guid> HandleAsync(
@@ -31,6 +32,8 @@ internal sealed class AddCustomerFollowUpHandler(
             throw new UnauthorizedAccessException("The caller cannot update this customer.");
         if (customer.Status != CustomerStatus.Active)
             throw new InvalidOperationException("A disabled customer cannot receive new follow-ups.");
+        await fieldPermissionPolicy.EnsureCanWriteAsync(
+            context, cancellationToken, ("FollowUps.Content", true));
 
         var followUp = new CustomerFollowUp(
             Guid.CreateVersion7(), context.TenantId, customer.Id, input.FollowUpType, input.Content,
