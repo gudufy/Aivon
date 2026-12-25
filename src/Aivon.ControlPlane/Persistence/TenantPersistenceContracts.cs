@@ -34,3 +34,15 @@ public interface ITenantRowVersionedEntity : ITenantIdentifiedEntity
 {
     byte[] RowVersion { get; set; }
 }
+
+/// <summary>Marks tenant infrastructure entities that must not create row-level business audit entries.</summary>
+public interface IAuditExcludedEntity { }
+
+/// <summary>Trusted execution metadata applied by the Capability transaction boundary.</summary>
+public sealed record TenantAuditContext(
+    Guid TenantId,
+    Guid ActorId,
+    string CapabilityId,
+    Guid OperationId,
+    Guid CorrelationId,
+    string CallerType);
