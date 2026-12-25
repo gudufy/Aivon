@@ -92,7 +92,8 @@ public sealed class DefaultFormDefinitionGenerator : IFormDefinitionGenerator
             field.MaxLength,
             $"请输入{field.DisplayName}",
             field.ReferenceEntityId,
-            rules);
+            rules,
+            field.Options?.Select(option => new FormFieldOption(option.Value, option.Label)).ToArray());
     }
 
     private static FormFieldType ResolveType(EntityFieldDefinition field)
