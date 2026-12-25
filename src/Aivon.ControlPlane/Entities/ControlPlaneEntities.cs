@@ -39,6 +39,7 @@ public sealed class TenantStorageGroupRecord
     public required string SecretReference { get; set; }
     public bool IsActive { get; set; } = true;
     public ICollection<TenantStorageRecord> Bindings { get; set; } = [];
+    public ICollection<StorageMigrationRecord> MigrationRecords { get; set; } = [];
 }
 
 public sealed class TenantStorageRecord

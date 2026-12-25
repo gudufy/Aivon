@@ -10,6 +10,7 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
     public DbSet<TenantMembershipRecord> TenantMemberships => Set<TenantMembershipRecord>();
     public DbSet<TenantStorageGroupRecord> TenantStorageGroups => Set<TenantStorageGroupRecord>();
     public DbSet<TenantStorageRecord> TenantStorageBindings => Set<TenantStorageRecord>();
+    public DbSet<StorageMigrationRecord> StorageMigrationRecords => Set<StorageMigrationRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -51,6 +52,22 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
             e.Property(x => x.BindingVersion).IsRequired(); e.Property(x => x.Status).IsRequired();
             e.HasOne(x => x.StorageGroup).WithMany(x => x.Bindings)
                 .HasForeignKey(x => x.StorageGroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<StorageMigrationRecord>(e =>
+        {
+            e.ToTable("StorageMigrationRecords");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.FromVersion).HasMaxLength(100).IsRequired();
+            e.Property(x => x.ToVersion).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Status).HasConversion<int>().IsRequired();
+            e.Property(x => x.ErrorMessage).HasMaxLength(4000);
+            e.Property(x => x.Operator).HasMaxLength(200).IsRequired();
+            e.HasOne(x => x.StorageGroup).WithMany(x => x.MigrationRecords)
+                .HasForeignKey(x => x.StorageGroupId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.StorageGroupId, x.StartedAt });
+            // A filtered unique index is the cross-process lease: only one Running
+            // migration attempt may exist for a StorageGroup at a time.
+            e.HasIndex(x => x.StorageGroupId).IsUnique().HasFilter("[Status] = 1");
         });
     }
 }
