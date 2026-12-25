@@ -46,6 +46,12 @@ public sealed class TenantDbContext(
     public DbSet<CapabilityApprovalRequest> CapabilityApprovalRequests => Set<CapabilityApprovalRequest>();
     public DbSet<CapabilityApprovalAction> CapabilityApprovalActions => Set<CapabilityApprovalAction>();
     public DbSet<FormInstance> FormInstances => Set<FormInstance>();
+    public DbSet<AIConversation> AIConversations => Set<AIConversation>();
+    public DbSet<AIConversationMessage> AIConversationMessages => Set<AIConversationMessage>();
+    public DbSet<AIAgentSession> AIAgentSessions => Set<AIAgentSession>();
+    public DbSet<AIAgentRun> AIAgentRuns => Set<AIAgentRun>();
+    public DbSet<AIAgentRunEvent> AIAgentRunEvents => Set<AIAgentRunEvent>();
+    public DbSet<AIAgentToolCall> AIAgentToolCalls => Set<AIAgentToolCall>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -130,6 +136,87 @@ public sealed class TenantDbContext(
             e.HasIndex(x => new { x.TenantId, x.OwnerUserId, x.Status, x.UpdatedAt });
             e.HasIndex(x => new { x.TenantId, x.ExpiresAt });
             e.HasIndex(x => new { x.TenantId, x.FormDefinitionId, x.FormVersion });
+        });
+        modelBuilder.Entity<AIConversation>(e =>
+        {
+            e.ToTable("AIConversations");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AgentId).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.Property(x => x.Status).HasConversion<int>().IsRequired();
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.TenantId, x.OwnerUserId, x.UpdatedAt });
+            e.HasIndex(x => new { x.TenantId, x.AgentId, x.Status });
+        });
+
+        modelBuilder.Entity<AIConversationMessage>(e =>
+        {
+            e.ToTable("AIConversationMessages");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Role).HasConversion<int>().IsRequired();
+            e.Property(x => x.ContentType).HasConversion<int>().IsRequired();
+            e.Property(x => x.Content).HasColumnType("nvarchar(max)").IsRequired();
+            e.Property(x => x.MetadataJson).HasColumnType("nvarchar(max)");
+            e.HasIndex(x => new { x.TenantId, x.ConversationId, x.Sequence }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.TurnId });
+        });
+
+        modelBuilder.Entity<AIAgentSession>(e =>
+        {
+            e.ToTable("AIAgentSessions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AgentId).HasMaxLength(160).IsRequired();
+            e.Property(x => x.AgentVersion).HasMaxLength(40).IsRequired();
+            e.Property(x => x.ModelKey).HasMaxLength(120).IsRequired();
+            e.Property(x => x.AgentSessionId).HasMaxLength(200);
+            e.Property(x => x.SessionStateJson).HasColumnType("nvarchar(max)").IsRequired();
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.TenantId, x.ConversationId, x.AgentId, x.AgentVersion }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.LastAgentRunId });
+        });
+
+        modelBuilder.Entity<AIAgentRun>(e =>
+        {
+            e.ToTable("AIAgentRuns");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AgentId).HasMaxLength(160).IsRequired();
+            e.Property(x => x.AgentVersion).HasMaxLength(40).IsRequired();
+            e.Property(x => x.ModelKey).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Status).HasConversion<int>().IsRequired();
+            e.Property(x => x.CurrentStep).HasMaxLength(160);
+            e.Property(x => x.ErrorCode).HasMaxLength(100);
+            e.Property(x => x.ErrorMessage).HasMaxLength(2000);
+            e.Property(x => x.LeaseOwner).HasMaxLength(200);
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.TenantId, x.ConversationId, x.CreatedAt });
+            e.HasIndex(x => new { x.TenantId, x.Status, x.LeaseExpiresAt, x.CreatedAt });
+            e.HasIndex(x => new { x.TenantId, x.WorkflowRunId });
+        });
+
+        modelBuilder.Entity<AIAgentRunEvent>(e =>
+        {
+            e.ToTable("AIAgentRunEvents");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.EventType).HasMaxLength(100).IsRequired();
+            e.Property(x => x.PayloadJson).HasColumnType("nvarchar(max)").IsRequired();
+            e.HasIndex(x => new { x.TenantId, x.AgentRunId, x.Sequence }).IsUnique();
+        });
+
+        modelBuilder.Entity<AIAgentToolCall>(e =>
+        {
+            e.ToTable("AIAgentToolCalls");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ToolCallId).HasMaxLength(200).IsRequired();
+            e.Property(x => x.CapabilityId).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Status).HasConversion<int>().IsRequired();
+            e.Property(x => x.InputJson).HasColumnType("nvarchar(max)").IsRequired();
+            e.Property(x => x.ResultJson).HasColumnType("nvarchar(max)");
+            e.Property(x => x.IdempotencyKey).HasMaxLength(200);
+            e.Property(x => x.ErrorCode).HasMaxLength(100);
+            e.Property(x => x.ErrorMessage).HasMaxLength(2000);
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.TenantId, x.AgentRunId, x.ToolCallId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.CapabilityId, x.StartedAt });
         });
         foreach (var contributor in _modelContributors)
             contributor.Configure(modelBuilder);
