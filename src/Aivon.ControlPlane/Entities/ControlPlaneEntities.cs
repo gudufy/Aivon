@@ -92,6 +92,46 @@ public sealed class TenantStorageRecord
     public TenantStorageGroupRecord StorageGroup { get; set; } = null!;
 }
 
+public sealed class OrganizationRecord
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid? ParentId { get; set; }
+    public required string Name { get; set; }
+    public required string Code { get; set; }
+    public int Sort { get; set; }
+    public int Status { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public TenantRecord Tenant { get; set; } = null!;
+    public OrganizationRecord? Parent { get; set; }
+    public ICollection<OrganizationRecord> Children { get; set; } = [];
+    public ICollection<OrganizationMemberRecord> Members { get; set; } = [];
+}
+
+public sealed class OrganizationMemberRecord
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid OrganizationId { get; set; }
+    public Guid UserId { get; set; }
+    public string? Position { get; set; }
+    public bool IsPrimary { get; set; }
+    public int Status { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? LeftAt { get; set; }
+    public OrganizationRecord Organization { get; set; } = null!;
+    public TenantMembershipRecord Membership { get; set; } = null!;
+}
+
+public sealed class OrganizationRelationRecord
+{
+    public Guid TenantId { get; set; }
+    public Guid AncestorId { get; set; }
+    public Guid DescendantId { get; set; }
+    public int Depth { get; set; }
+}
+
 public sealed class PermissionDefinitionRecord
 {
     public Guid Id { get; set; }
