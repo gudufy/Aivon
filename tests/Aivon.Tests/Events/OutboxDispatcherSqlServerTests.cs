@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Aivon.ControlPlane.Events;
+using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Crm.Infrastructure;
 using Microsoft.Data.SqlClient;
