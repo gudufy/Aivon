@@ -129,7 +129,7 @@ public sealed class AuthApiClient(
         await authenticationState.RefreshAsync();
     }
 
-    public async Task SwitchOrganizationAsync(Guid organizationId)
+    public async Task SwitchOrganizationAsync(Guid? organizationId)
     {
         await PostAsync("/api/bff/session/organization", new { organizationId });
         await authenticationState.RefreshAsync();
