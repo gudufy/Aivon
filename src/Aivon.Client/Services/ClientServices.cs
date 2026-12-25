@@ -289,8 +289,7 @@ public sealed record CreateCustomerRequest(
     int Type,
     string? ContactPhone,
     string? Email,
-    string? Address,
-    string RowVersion);
+    string? Address);
 
 public sealed record UpdateCustomerRequest(
     Guid CustomerId,
@@ -298,4 +297,5 @@ public sealed record UpdateCustomerRequest(
     string? ShortName,
     string? ContactPhone,
     string? Email,
-    string? Address);
+    string? Address,
+    string RowVersion);
