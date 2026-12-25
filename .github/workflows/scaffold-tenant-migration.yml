@@ -53,6 +53,13 @@ jobs:
             exit 1
           fi
           git commit -m "db: scaffold tenant $MIGRATION_NAME migration"
-          git fetch origin feature/phase-1-foundation
-          git rebase origin/feature/phase-1-foundation
-          git push origin HEAD:feature/phase-1-foundation
+          for attempt in 1 2 3 4 5; do
+            git fetch origin feature/phase-1-foundation
+            git rebase origin/feature/phase-1-foundation
+            if git push origin HEAD:feature/phase-1-foundation; then
+              exit 0
+            fi
+            echo "Concurrent branch update detected; retrying migration commit push ($attempt/5)."
+            sleep 2
+          done
+          exit 1
