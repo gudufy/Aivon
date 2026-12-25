@@ -25,7 +25,8 @@ internal static class BffEndpoints
                 userId,
                 userName = principal.Identity?.Name,
                 tenantId = principal.FindFirstValue("tenant_id"),
-                organizationId = principal.FindFirstValue("organization_id")
+                organizationId = principal.FindFirstValue("organization_id"),
+                sessionId = principal.FindFirstValue("sid")
             });
         });
 
@@ -54,8 +55,22 @@ internal static class BffEndpoints
             if (!member)
                 return Results.Forbid();
 
+            var sessionId = await GetActiveSessionIdAsync(db, httpContext.User, user.Id, cancellationToken);
+            if (sessionId is null)
+                return Results.Unauthorized();
+            var session = await db.SessionRecords.SingleAsync(x => x.Id == sessionId.Value, cancellationToken);
+            session.TenantId = request.TenantId;
+            session.LastSeenAt = DateTimeOffset.UtcNow;
+            db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                httpContext, "Tenant.Switched", user.Id, request.TenantId, "Tenant", request.TenantId));
+            await db.SaveChangesAsync(cancellationToken);
+
             await signInManager.SignInWithClaimsAsync(
-                user, false, [new Claim("tenant_id", request.TenantId.ToString())]);
+                user, false,
+                [
+                    new Claim("sid", session.Id.ToString()),
+                    new Claim("tenant_id", request.TenantId.ToString())
+                ]);
             return Results.Ok(new { tenantId = request.TenantId });
         });
 
@@ -87,8 +102,20 @@ internal static class BffEndpoints
             if (!member)
                 return Results.Forbid();
 
+            var sessionId = await GetActiveSessionIdAsync(db, httpContext.User, user.Id, cancellationToken);
+            if (sessionId is null)
+                return Results.Unauthorized();
+            var session = await db.SessionRecords.SingleAsync(x => x.Id == sessionId.Value, cancellationToken);
+            session.TenantId = tenantId;
+            session.LastSeenAt = DateTimeOffset.UtcNow;
+            db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                httpContext, "Organization.Switched", user.Id, tenantId,
+                "Organization", request.OrganizationId));
+            await db.SaveChangesAsync(cancellationToken);
+
             await signInManager.SignInWithClaimsAsync(user, false,
             [
+                new Claim("sid", session.Id.ToString()),
                 new Claim("tenant_id", tenantId.ToString()),
                 new Claim("organization_id", request.OrganizationId.ToString())
             ]);
@@ -102,6 +129,19 @@ internal static class BffEndpoints
         {
             if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
                 return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            if (Guid.TryParse(httpContext.User.FindFirstValue("sid"), out var sessionId) &&
+                Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            {
+                var session = await dbSessionLookup(httpContext, sessionId, userId);
+                if (session is not null && session.RevokedAt is null)
+                {
+                    session.RevokedAt = DateTimeOffset.UtcNow;
+                    var db = httpContext.RequestServices.GetRequiredService<ControlDbContext>();
+                    db.SecurityAuditRecords.Add(CreateSecurityAudit(
+                        httpContext, "Authentication.Logout", userId, session.TenantId, "Session", session.Id));
+                    await db.SaveChangesAsync();
+                }
+            }
             await signInManager.SignOutAsync();
             return Results.NoContent();
         });
@@ -185,6 +225,51 @@ internal static class BffEndpoints
 
         return endpoints;
     }
+
+    private static async Task<SessionRecord?> dbSessionLookup(
+        HttpContext httpContext, Guid sessionId, Guid userId)
+    {
+        var db = httpContext.RequestServices.GetRequiredService<ControlDbContext>();
+        return await db.SessionRecords.SingleOrDefaultAsync(x => x.Id == sessionId && x.UserId == userId);
+    }
+
+    private static async Task<Guid?> GetActiveSessionIdAsync(
+        ControlDbContext db,
+        ClaimsPrincipal principal,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(principal.FindFirstValue("sid"), out var sessionId))
+            return null;
+        var now = DateTimeOffset.UtcNow;
+        var session = await db.SessionRecords.SingleOrDefaultAsync(x =>
+            x.Id == sessionId && x.UserId == userId &&
+            x.RevokedAt == null && x.ExpiresAt > now,
+            cancellationToken);
+        return session?.Id;
+    }
+
+    private static SecurityAuditRecord CreateSecurityAudit(
+        HttpContext httpContext,
+        string eventType,
+        Guid userId,
+        Guid? tenantId,
+        string? resourceType = null,
+        Guid? resourceId = null) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            UserId = userId,
+            EventType = eventType,
+            ResourceType = resourceType,
+            ResourceId = resourceId,
+            IpAddress = httpContext.Connection.RemoteIpAddress?.ToString(),
+            UserAgent = httpContext.Request.Headers.UserAgent.FirstOrDefault() is { Length: > 512 } agent
+                ? agent[..512]
+                : httpContext.Request.Headers.UserAgent.FirstOrDefault(),
+            OccurredAt = DateTimeOffset.UtcNow
+        };
 
     private static ActorContext CreateActor(ClaimsPrincipal principal)
     {
