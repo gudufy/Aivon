@@ -39,7 +39,7 @@ public sealed class CrmModule : IAivonModule
                 Kind = CapabilityKind.Command,
                 Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.API |
                            CapabilityExposure.MCP | CapabilityExposure.Workflow,
-                RequiresIdempotencyKey = false
+                RequiresIdempotencyKey = true
             });
         services.AddCapability<UpdateCustomerInput, CustomerDetail?, UpdateCustomerHandler>(
             new CapabilityDescriptor(
@@ -84,7 +84,8 @@ public sealed class CrmModule : IAivonModule
                 RiskLevel: CapabilityRiskLevel.Medium)
             {
                 Kind = CapabilityKind.Command,
-                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow,
+                RequiresIdempotencyKey = true
             });
         services.AddCapability<AddCustomerFollowUpInput, Guid, AddCustomerFollowUpHandler>(
             new CapabilityDescriptor(
@@ -96,7 +97,8 @@ public sealed class CrmModule : IAivonModule
             {
                 Kind = CapabilityKind.Command,
                 Exposure = CapabilityExposure.UI | CapabilityExposure.Agent | CapabilityExposure.API |
-                           CapabilityExposure.MCP | CapabilityExposure.Workflow
+                           CapabilityExposure.MCP | CapabilityExposure.Workflow,
+                RequiresIdempotencyKey = true
             });
         services.AddCapability<CreateCustomerTagInput, CustomerTagDetail, CreateCustomerTagHandler>(
             new CapabilityDescriptor(
@@ -107,7 +109,8 @@ public sealed class CrmModule : IAivonModule
                 RiskLevel: CapabilityRiskLevel.Low)
             {
                 Kind = CapabilityKind.Command,
-                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow,
+                RequiresIdempotencyKey = true
             });
         services.AddCapability<ChangeCustomerTagInput, bool, ChangeCustomerTagHandler>(
             new CapabilityDescriptor(

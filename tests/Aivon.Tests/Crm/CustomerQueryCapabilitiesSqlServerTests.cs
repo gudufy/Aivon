@@ -68,10 +68,17 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
 
         var actorA = Guid.CreateVersion7();
         var contextA = new CapabilityExecutionContext(tenantA, actorA, "UI", Guid.CreateVersion7());
+        var createInput = new CreateCustomerInput(
+            "Created by capability", "Capability", CustomerType.Company, "123456", "created@example.test", "Tokyo");
+        var createContext = contextA with { IdempotencyKey = "crm-customer-create-001" };
         var created = await executor.ExecuteAsync<CreateCustomerInput, CustomerDetail>(
-            "crm.customer.create",
-            new CreateCustomerInput("Created by capability", "Capability", CustomerType.Company, "123456", "created@example.test", "Tokyo"),
-            contextA);
+            "crm.customer.create", createInput, createContext);
+        var replayedCreate = await executor.ExecuteAsync<CreateCustomerInput, CustomerDetail>(
+            "crm.customer.create", createInput, createContext);
+        Assert.Equal(created.Id, replayedCreate.Id);
+        await Assert.ThrowsAsync<CapabilityIdempotencyConflictException>(() =>
+            executor.ExecuteAsync<CreateCustomerInput, CustomerDetail>(
+                "crm.customer.create", createInput with { Name = "Different input" }, createContext).AsTask());
         Assert.StartsWith("CUS-", created.Code);
         Assert.Equal(actorA, (await ReadCustomerAsync(options, tenantA, created.Id)).CreatedBy);
 
@@ -83,17 +90,24 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.True(assigned);
         Assert.Equal(ownerId, (await ReadCustomerAsync(options, tenantA, created.Id)).OwnerUserId);
 
+        var contactContext = contextA with { IdempotencyKey = "crm-contact-create-001" };
+        var contactInput = new CreateCustomerContactInput(
+            created.Id, "Primary Contact", "Manager", "123456", "contact@example.test", true);
         var contact = await executor.ExecuteAsync<CreateCustomerContactInput, CustomerContactDetail>(
-            "crm.customer-contact.create",
-            new CreateCustomerContactInput(created.Id, "Primary Contact", "Manager", "123456", "contact@example.test", true),
-            contextA);
+            "crm.customer-contact.create", contactInput, contactContext);
+        var replayedContact = await executor.ExecuteAsync<CreateCustomerContactInput, CustomerContactDetail>(
+            "crm.customer-contact.create", contactInput, contactContext);
+        Assert.Equal(contact.Id, replayedContact.Id);
         Assert.True(contact.IsPrimary);
         Assert.Equal("Primary Contact", contact.Name);
 
+        var tagContext = contextA with { IdempotencyKey = "crm-tag-create-001" };
+        var tagInput = new CreateCustomerTagInput("VIP", "重要客户");
         var tag = await executor.ExecuteAsync<CreateCustomerTagInput, CustomerTagDetail>(
-            "crm.customer-tag.create",
-            new CreateCustomerTagInput("VIP", "重要客户"),
-            contextA);
+            "crm.customer-tag.create", tagInput, tagContext);
+        var replayedTag = await executor.ExecuteAsync<CreateCustomerTagInput, CustomerTagDetail>(
+            "crm.customer-tag.create", tagInput, tagContext);
+        Assert.Equal(tag.Id, replayedTag.Id);
         var attachedTag = await executor.ExecuteAsync<ChangeCustomerTagInput, bool>(
             "crm.customer-tag.change",
             new ChangeCustomerTagInput(created.Id, tag.Id, true),
@@ -102,10 +116,14 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         var mappingCount = await ReadCustomerTagMappingCountAsync(options, tenantA, created.Id);
         Assert.Equal(1, mappingCount);
 
+        var followUpContext = contextA with { IdempotencyKey = "crm-follow-up-add-001" };
+        var followUpInput = new AddCustomerFollowUpInput(
+            created.Id, "Call", "Discussed requirements", DateTimeOffset.UtcNow);
         var followUpId = await executor.ExecuteAsync<AddCustomerFollowUpInput, Guid>(
-            "crm.customer.follow-up.add",
-            new AddCustomerFollowUpInput(created.Id, "Call", "Discussed requirements", DateTimeOffset.UtcNow),
-            contextA);
+            "crm.customer.follow-up.add", followUpInput, followUpContext);
+        var replayedFollowUpId = await executor.ExecuteAsync<AddCustomerFollowUpInput, Guid>(
+            "crm.customer.follow-up.add", followUpInput, followUpContext);
+        Assert.Equal(followUpId, replayedFollowUpId);
         Assert.NotEqual(Guid.Empty, followUpId);
 
         var removedTag = await executor.ExecuteAsync<ChangeCustomerTagInput, bool>(
