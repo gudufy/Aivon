@@ -16,7 +16,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225114000_AddCapabilityApprovals";
+    public override string LastMigrationId => "20261225121341_AddCustomerOrganizationId";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -161,6 +161,131 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AuditRecords");
             });
 
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityApprovalAction", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ActionType")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<Guid>("ActorId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("ApprovalId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Comment")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<DateTimeOffset>("OccurredAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "ApprovalId", "OccurredAt");
+
+                b.ToTable("CapabilityApprovalActions");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityApprovalRequest", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("AgentRunId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<bool>("AllowSelfApproval")
+                    .HasColumnType("bit");
+
+                b.Property<string>("ApprovalPermission")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<DateTimeOffset?>("ApprovedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("ApproverId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("CapabilityId")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("nvarchar(160)");
+
+                b.Property<int>("ContractVersion")
+                    .HasColumnType("int");
+
+                b.Property<Guid?>("ConversationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<DateTimeOffset?>("ExecutedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("IdempotencyKey")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)")
+                    .UseCollation("Latin1_General_100_BIN2");
+
+                b.Property<Guid>("InitiatorId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ParametersHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("ParametersSnapshot")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<int>("Status")
+                    .HasColumnType("int");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "OperationId")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "CapabilityId", "IdempotencyKey")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "Status", "ExpiresAt");
+
+                b.ToTable("CapabilityApprovalRequests");
+            });
+
         modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityIdempotencyRecord", b =>
             {
                 b.Property<Guid>("Id")
@@ -277,133 +402,6 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("OutboxMessages");
             });
 
-        modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityApprovalRequest", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<bool>("AllowSelfApproval")
-                    .HasColumnType("bit");
-
-                b.Property<string>("ApprovalPermission")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("nvarchar(200)");
-
-                b.Property<DateTimeOffset?>("ApprovedAt")
-                    .HasColumnType("datetimeoffset");
-
-                b.Property<Guid?>("ApproverId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<string>("CapabilityId")
-                    .IsRequired()
-                    .HasMaxLength(160)
-                    .HasColumnType("nvarchar(160)");
-
-                b.Property<int>("ContractVersion")
-                    .HasColumnType("int");
-
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("datetimeoffset");
-
-                b.Property<Guid?>("ConversationId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<DateTimeOffset?>("ExecutedAt")
-                    .HasColumnType("datetimeoffset");
-
-                b.Property<DateTimeOffset>("ExpiresAt")
-                    .HasColumnType("datetimeoffset");
-
-                b.Property<Guid?>("AgentRunId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<string>("IdempotencyKey")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("nvarchar(200)")
-                    .UseCollation("Latin1_General_100_BIN2");
-
-                b.Property<Guid>("InitiatorId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid>("OperationId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<string>("ParametersHash")
-                    .IsRequired()
-                    .HasMaxLength(64)
-                    .HasColumnType("nvarchar(64)");
-
-                b.Property<string>("ParametersSnapshot")
-                    .IsRequired()
-                    .HasColumnType("nvarchar(max)");
-
-                b.Property<byte[]>("RowVersion")
-                    .IsConcurrencyToken()
-                    .IsRequired()
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("rowversion");
-
-                b.Property<int>("Status")
-                    .HasColumnType("int");
-
-                b.Property<Guid>("TenantId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.HasKey("Id");
-
-                b.HasAlternateKey("TenantId", "Id");
-
-                b.HasIndex("TenantId", "CapabilityId", "IdempotencyKey")
-                    .IsUnique();
-
-                b.HasIndex("TenantId", "OperationId")
-                    .IsUnique();
-
-                b.HasIndex("TenantId", "Status", "ExpiresAt");
-
-                b.ToTable("CapabilityApprovalRequests");
-            });
-
-        modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityApprovalAction", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid>("ActorId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid>("ApprovalId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<string>("ActionType")
-                    .IsRequired()
-                    .HasMaxLength(40)
-                    .HasColumnType("nvarchar(40)");
-
-                b.Property<string>("Comment")
-                    .HasMaxLength(2000)
-                    .HasColumnType("nvarchar(2000)");
-
-                b.Property<DateTimeOffset>("OccurredAt")
-                    .HasColumnType("datetimeoffset");
-
-                b.Property<Guid>("TenantId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.HasKey("Id");
-
-                b.HasAlternateKey("TenantId", "Id");
-
-                b.HasIndex("TenantId", "ApprovalId", "OccurredAt");
-
-                b.ToTable("CapabilityApprovalActions");
-            });
-
         modelBuilder.Entity("Aivon.Crm.Domain.Customer", b =>
             {
                 b.Property<Guid>("Id")
@@ -438,6 +436,9 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
 
+                b.Property<Guid?>("OrganizationId")
+                    .HasColumnType("uniqueidentifier");
+
                 b.Property<Guid?>("OwnerUserId")
                     .HasColumnType("uniqueidentifier");
 
@@ -470,6 +471,8 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TenantId", "Code")
                     .IsUnique();
+
+                b.HasIndex("TenantId", "OrganizationId");
 
                 b.HasIndex("TenantId", "OwnerUserId");
 
@@ -643,11 +646,6 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Approval");
             });
 
-        modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityApprovalRequest", b =>
-            {
-                b.Navigation("Actions");
-            });
-
         modelBuilder.Entity("Aivon.Crm.Domain.CustomerContact", b =>
             {
                 b.HasOne("Aivon.Crm.Domain.Customer", "Customer")
@@ -691,6 +689,11 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Customer");
 
                 b.Navigation("Tag");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityApprovalRequest", b =>
+            {
+                b.Navigation("Actions");
             });
 
         modelBuilder.Entity("Aivon.Crm.Domain.Customer", b =>
