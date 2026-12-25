@@ -48,12 +48,12 @@
     <section class="editor-card">
         <div class="section-heading">
             <div>
-                <h2>新增客户</h2>
-                <p>客户资料将通过 crm.customer.create 能力提交。</p>
+                <h2>@(_isEditing ? "编辑客户" : "新增客户")</h2>
+                <p>@(_isEditing ? "修改通过 crm.customer.update 能力提交，并使用 RowVersion 防止覆盖他人更新。" : "客户资料将通过 crm.customer.create 能力提交。")</p>
             </div>
             <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Click="@CloseEditor" />
         </div>
-        <EditForm Model="@_model" OnValidSubmit="@CreateAsync">
+        <EditForm Model="@_model" OnValidSubmit="@SaveAsync">
             <DataAnnotationsValidator />
             <div class="editor-grid">
                 <div class="form-field">
@@ -65,18 +65,21 @@
                     <label>客户简称</label>
                     <InputText class="form-input" @bind-Value="_model.ShortName" />
                 </div>
-                <div class="form-field">
-                    <label>客户类型</label>
-                    <InputSelect class="form-input" @bind-Value="_model.Type">
-                        <option value="1">企业客户</option>
-                        <option value="2">个人客户</option>
-                    </InputSelect>
-                </div>
+                @if (!_isEditing)
+                {
+                    <div class="form-field">
+                        <label>客户类型</label>
+                        <InputSelect class="form-input" @bind-Value="_model.Type">
+                            <option value="1">企业客户</option>
+                            <option value="2">个人客户</option>
+                        </InputSelect>
+                    </div>
+                }
                 @if (HasField("ContactPhone"))
                 {
                     <div class="form-field">
                         <label>@FieldLabel("ContactPhone", "联系电话")</label>
-                        <InputText class="form-input" @bind-Value="_model.ContactPhone" />
+                        <InputText class="form-input" @bind-Value="_model.ContactPhone" disabled="@FieldReadOnly("ContactPhone")" />
                         <ValidationMessage For="@(() => _model.ContactPhone)" />
                     </div>
                 }
@@ -84,7 +87,7 @@
                 {
                     <div class="form-field">
                         <label>@FieldLabel("Email", "电子邮箱")</label>
-                        <InputText class="form-input" @bind-Value="_model.Email" />
+                        <InputText class="form-input" @bind-Value="_model.Email" disabled="@FieldReadOnly("Email")" />
                         <ValidationMessage For="@(() => _model.Email)" />
                     </div>
                 }
@@ -92,13 +95,13 @@
                 {
                     <div class="form-field full-field">
                         <label>@FieldLabel("Address", "联系地址")</label>
-                        <InputText class="form-input" @bind-Value="_model.Address" />
+                        <InputText class="form-input" @bind-Value="_model.Address" disabled="@FieldReadOnly("Address")" />
                     </div>
                 }
             </div>
             <div class="editor-actions">
                 <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@CloseEditor" />
-                <RadzenButton Text="保存客户" Icon="save" ButtonType="ButtonType.Submit"
+                <RadzenButton Text="@(_isEditing ? "保存修改" : "保存客户")" Icon="save" ButtonType="ButtonType.Submit"
                               IsBusy="@_saving" Disabled="@_saving" />
             </div>
         </EditForm>
@@ -114,7 +117,13 @@
                 <h2>@_selected.Name</h2>
                 <p>@_selected.Code · @TypeName(_selected.Type)</p>
             </div>
-            <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Click="@(() => _selected = null)" />
+            <div class="row-actions">
+                @if (Can("crm.customer.update") && _selected.Status == 1)
+                {
+                    <RadzenButton Text="编辑" Icon="edit" Size="ButtonSize.Small" Click="@(() => OpenEditAsync(_selected))" />
+                }
+                <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Click="@(() => _selected = null)" />
+            </div>
         </div>
         <div class="detail-grid">
             <div><span>客户简称</span><strong>@Value(_selected.ShortName)</strong></div>
@@ -201,6 +210,8 @@
     private bool _loading;
     private bool _saving;
     private bool _showEditor;
+    private bool _isEditing;
+    private string? _editingRowVersion;
     private string _keyword = string.Empty;
     private string _typeFilter = string.Empty;
     private string? _error;
@@ -232,6 +243,9 @@
 
     private bool HasField(string name) =>
         _metadata?.Fields.Any(x => string.Equals(x.Name, name, StringComparison.Ordinal)) == true;
+
+    private bool FieldReadOnly(string name) =>
+        _metadata?.Fields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.IsReadOnly != false;
 
     private string FieldLabel(string name, string fallback) =>
         _metadata?.Fields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.DisplayName
@@ -295,36 +309,91 @@
     {
         _model.Reset();
         _selected = null;
+        _isEditing = false;
+        _editingRowVersion = null;
         _showEditor = true;
+    }
+
+    private async Task OpenEditAsync(CustomerDetailDto? customer)
+    {
+        if (customer is null)
+            return;
+        _error = null;
+        try
+        {
+            var detail = await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
+                "crm.customer.get", new { customerId = customer.Id });
+            if (detail is null || string.IsNullOrWhiteSpace(detail.RowVersion))
+                throw new AivonApiException(409, "无法获取客户版本信息，请刷新后重试。");
+
+            _selected = detail;
+            _model.Name = detail.Name;
+            _model.ShortName = detail.ShortName;
+            _model.Type = detail.Type;
+            _model.ContactPhone = detail.ContactPhone;
+            _model.Email = detail.Email;
+            _model.Address = detail.Address;
+            _editingRowVersion = detail.RowVersion;
+            _isEditing = true;
+            _showEditor = true;
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
     }
 
     private void CloseEditor() => _showEditor = false;
 
-    private async Task CreateAsync()
+    private async Task SaveAsync()
     {
         _saving = true;
         _error = null;
         try
         {
-            await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
-                "crm.customer.create",
-                new
-                {
-                    name = _model.Name,
-                    shortName = _model.ShortName,
-                    type = _model.Type,
-                    contactPhone = _model.ContactPhone,
-                    email = _model.Email,
-                    address = _model.Address
-                },
-                requiresIdempotencyKey: true);
+            if (_isEditing)
+            {
+                if (_selected is null || string.IsNullOrWhiteSpace(_editingRowVersion))
+                    throw new AivonApiException(409, "客户版本信息已失效，请重新打开编辑窗口。");
+
+                _selected = await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
+                    "crm.customer.update",
+                    new
+                    {
+                        customerId = _selected.Id,
+                        name = _model.Name,
+                        shortName = _model.ShortName,
+                        contactPhone = FieldReadOnly("ContactPhone") ? null : _model.ContactPhone,
+                        email = FieldReadOnly("Email") ? null : _model.Email,
+                        address = FieldReadOnly("Address") ? null : _model.Address,
+                        rowVersion = _editingRowVersion
+                    });
+                Notifications.Notify(NotificationSeverity.Success, "保存成功", "客户资料已更新。");
+            }
+            else
+            {
+                await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
+                    "crm.customer.create",
+                    new
+                    {
+                        name = _model.Name,
+                        shortName = _model.ShortName,
+                        type = _model.Type,
+                        contactPhone = FieldReadOnly("ContactPhone") ? null : _model.ContactPhone,
+                        email = FieldReadOnly("Email") ? null : _model.Email,
+                        address = FieldReadOnly("Address") ? null : _model.Address
+                    },
+                    requiresIdempotencyKey: true);
+                Notifications.Notify(NotificationSeverity.Success, "保存成功", "客户资料已创建。");
+            }
             _showEditor = false;
-            Notifications.Notify(NotificationSeverity.Success, "保存成功", "客户资料已创建。");
             await SearchAsync();
         }
         catch (AivonApiException exception)
         {
-            _error = exception.Message;
+            _error = exception.StatusCode == 409
+                ? "客户资料已被其他用户修改，请重新打开详情后再编辑。"
+                : exception.Message;
         }
         finally
         {
