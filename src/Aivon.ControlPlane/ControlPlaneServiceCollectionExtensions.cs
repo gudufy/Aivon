@@ -1,5 +1,6 @@
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
+using Aivon.ControlPlane.Capabilities;
 using Aivon.ControlPlane.Authorization;
 using Aivon.ControlPlane.Tenancy;
 using Aivon.Runtime;
@@ -28,6 +29,7 @@ public static class ControlPlaneServiceCollectionExtensions
         services.AddSingleton<ITenantConnectionStringResolver, ConfigurationTenantConnectionStringResolver>();
         services.AddScoped<ITenantDbContextFactory, TenantDbContextFactory>();
         services.Replace(ServiceDescriptor.Scoped<ICapabilityAuthorizer, ControlDbCapabilityAuthorizer>());
+        services.Replace(ServiceDescriptor.Scoped<ICapabilityTransactionBehavior, TenantCapabilityTransactionBehavior>());
         services.AddScoped<IPermissionDefinitionSynchronizer, PermissionDefinitionSynchronizer>();
         services.AddScoped<ITenantRoleManagementService, TenantRoleManagementService>();
         return services;

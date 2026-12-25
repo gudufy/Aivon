@@ -54,7 +54,7 @@ internal sealed class TenantDatabaseMigrator(
         if (mode == Aivon.Tenancy.TenantDatabaseMode.Dedicated && tenantIds.Count != 1)
             throw new InvalidOperationException("A Dedicated storage group must have exactly one active tenant binding.");
 
-        await using var tenantDb = await tenantDbContextFactory.CreateAsync(tenantIds[0], cancellationToken);
+        var tenantDb = await tenantDbContextFactory.CreateAsync(tenantIds[0], cancellationToken);
         var migrations = tenantDb.Database.GetMigrations().ToArray();
         if (migrations.Length == 0)
             throw new InvalidOperationException(

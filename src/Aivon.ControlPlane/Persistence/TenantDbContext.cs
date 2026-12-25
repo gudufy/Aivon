@@ -1,3 +1,4 @@
+using Aivon.ControlPlane.Entities;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -33,9 +34,34 @@ public sealed class TenantDbContext(
         optionsBuilder.ReplaceService<IModelCacheKeyFactory, TenantModelCacheKeyFactory>();
     }
 
+    public DbSet<CapabilityAuditRecord> CapabilityAudits => Set<CapabilityAuditRecord>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<CapabilityAuditRecord>(e =>
+        {
+            e.ToTable("CapabilityAudits"); e.HasKey(x => x.Id);
+            e.Property(x => x.CapabilityId).HasMaxLength(160).IsRequired();
+            e.Property(x => x.CallerType).HasMaxLength(40).IsRequired();
+            e.Property(x => x.CallerId).HasMaxLength(200);
+            e.Property(x => x.InputType).HasMaxLength(300).IsRequired();
+            e.Property(x => x.InputHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.ResultType).HasMaxLength(300).IsRequired();
+            e.Property(x => x.ResultStatus).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => new { x.TenantId, x.OperationId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.CapabilityId, x.CompletedAt });
+            e.HasIndex(x => new { x.TenantId, x.ActorId, x.CompletedAt });
+        });
+        modelBuilder.Entity<OutboxMessage>(e =>
+        {
+            e.ToTable("OutboxMessages"); e.HasKey(x => x.Id);
+            e.Property(x => x.EventType).HasMaxLength(200).IsRequired();
+            e.Property(x => x.PayloadJson).IsRequired();
+            e.Property(x => x.LastError).HasMaxLength(2000);
+            e.HasIndex(x => new { x.TenantId, x.ProcessedAt, x.OccurredAt });
+        });
         foreach (var contributor in _modelContributors)
             contributor.Configure(modelBuilder);
 
