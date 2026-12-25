@@ -13,9 +13,10 @@ internal sealed class TenantDbContextFactory(
         if (binding.TenantId != tenantId) throw new InvalidOperationException("Storage binding tenant mismatch.");
         if (!string.Equals(binding.Provider, "SqlServer", StringComparison.OrdinalIgnoreCase))
             throw new NotSupportedException($"Database provider '{binding.Provider}' is not supported.");
-        if (binding.StorageGroupId == Guid.Empty || binding.BindingVersion < 1)
+        if (binding.StorageGroupId == Guid.Empty || binding.BindingVersion < 1 ||
+            string.IsNullOrWhiteSpace(binding.SecretReference))
             throw new InvalidOperationException("Tenant storage binding is incomplete.");
-        var connectionString = await connectionStrings.ResolveAsync(binding.DatabaseKey, cancellationToken);
+        var connectionString = await connectionStrings.ResolveAsync(binding.SecretReference, cancellationToken);
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Tenant database connection string is empty.");
         var options = new DbContextOptionsBuilder<TenantDbContext>().UseSqlServer(connectionString).Options;

@@ -6,12 +6,12 @@ public enum TenantDatabaseMode { Shared = 1, Dedicated = 2 }
 
 public sealed record TenantDescriptor(Guid TenantId, string TenantKey, string DisplayName, bool IsActive);
 
-/// <summary>Server-side storage binding. DatabaseKey is a secret/configuration reference, never a connection string.</summary>
+/// <summary>Server-side storage binding. SecretReference is resolved server-side and is never a connection string.</summary>
 public sealed record TenantStorageBinding(
     Guid TenantId,
     TenantDatabaseMode Mode,
     string Provider,
-    string DatabaseKey,
+    string SecretReference,
     Guid StorageGroupId = default,
     long BindingVersion = 1);
 
