@@ -35,6 +35,8 @@ public sealed class TenantCrmMigrationSqlServerTests
             Assert.Contains("CRM_CustomerFollowUps", tables);
             Assert.Contains("CRM_CustomerTags", tables);
             Assert.Contains("CRM_CustomerTagMappings", tables);
+            Assert.Contains("CapabilityAudits", tables);
+            Assert.Contains("OutboxMessages", tables);
 
             var customerCodeIndexCount = await db.Database.SqlQueryRaw<int>(
                 """
