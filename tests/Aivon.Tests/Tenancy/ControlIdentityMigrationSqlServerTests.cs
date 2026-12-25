@@ -32,7 +32,7 @@ public sealed class ControlIdentityMigrationSqlServerTests
             var migrator = db.GetService<IMigrator>();
             await migrator.MigrateAsync("20261225103927_AddTenantRoleIntegrityConstraints");
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO dbo.Users (Id, Subject, DisplayName, IsActive)
                 VALUES ({userId}, {legacySubject}, {"Legacy user"}, {true})
                 """);
