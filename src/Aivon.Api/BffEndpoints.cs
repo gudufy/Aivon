@@ -155,6 +155,53 @@ internal static class BffEndpoints
             return Results.NoContent();
         });
 
+        group.MapGet("/tenant-members", async (
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            ControlDbContext db,
+            ICapabilityAuthorizer authorizer,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+
+            var context = new CapabilityExecutionContext(
+                resolution.Tenant.TenantId,
+                CreateActor(httpContext.User),
+                new CallerContext(CapabilityCallerType.UI),
+                Guid.CreateVersion7())
+            {
+                OrganizationId = GetOrganizationId(httpContext.User)
+            };
+            var descriptor = new CapabilityDescriptor(
+                "crm.customer.assign-owner",
+                "Assign customer owner",
+                "Lists active tenant members for owner assignment.",
+                RequiredPermission: "crm.customer.assign-owner")
+            {
+                Kind = CapabilityKind.Query,
+                IsEnabled = true,
+                Exposure = CapabilityExposure.UI
+            };
+            if (!await authorizer.AuthorizeAsync(descriptor, context, cancellationToken))
+                return Results.Forbid();
+
+            var members = await db.TenantMemberships.AsNoTracking()
+                .Where(x => x.TenantId == resolution.Tenant.TenantId &&
+                            x.IsActive && x.Status == TenantMembershipStatus.Active &&
+                            x.Tenant.IsActive && x.User.IsActive)
+                .OrderBy(x => x.User.DisplayName)
+                .Select(x => new
+                {
+                    id = x.UserId,
+                    displayName = x.User.DisplayName,
+                    userName = x.User.UserName
+                })
+                .ToListAsync(cancellationToken);
+            return Results.Ok(members);
+        });
+
         group.MapGet("/metadata/entities", async (
             HttpContext httpContext,
             ITenantResolver tenantResolver,
