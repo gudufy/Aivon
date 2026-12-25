@@ -26,6 +26,7 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
     public DbSet<RolePermissionRecord> RolePermissions => Set<RolePermissionRecord>();
     public DbSet<TenantMemberRoleRecord> TenantMemberRoles => Set<TenantMemberRoleRecord>();
     public DbSet<DataScopeDefinitionRecord> DataScopeDefinitions => Set<DataScopeDefinitionRecord>();
+    public DbSet<FieldPermissionDefinitionRecord> FieldPermissionDefinitions => Set<FieldPermissionDefinitionRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -227,6 +228,22 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
                 .HasForeignKey(x => x.PermissionId)
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.PermissionId);
+        });
+        modelBuilder.Entity<FieldPermissionDefinitionRecord>(e =>
+        {
+            e.ToTable("FieldPermissionDefinitions", table =>
+                table.HasCheckConstraint("CK_FieldPermissionDefinitions_Access",
+                    "[CanRead] = 1 OR [CanWrite] = 1"));
+            e.HasKey(x => x.Id);
+            e.HasAlternateKey(x => new { x.TenantId, x.Id });
+            e.Property(x => x.EntityId).HasMaxLength(160).IsRequired();
+            e.Property(x => x.FieldName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+            e.HasIndex(x => new { x.TenantId, x.RoleId, x.EntityId, x.FieldName }).IsUnique();
+            e.HasOne(x => x.Role).WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.RoleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<DataScopeDefinitionRecord>(e =>
         {
