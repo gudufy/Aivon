@@ -28,6 +28,25 @@ internal sealed class UpdateCustomerHandler(
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
             return null;
+        if (string.IsNullOrWhiteSpace(input.RowVersion))
+            throw new System.ComponentModel.DataAnnotations.ValidationException(
+                "A customer rowversion is required to update this record.");
+
+        byte[] expectedRowVersion;
+        try
+        {
+            expectedRowVersion = Convert.FromBase64String(input.RowVersion);
+        }
+        catch (FormatException)
+        {
+            throw new System.ComponentModel.DataAnnotations.ValidationException(
+                "The customer rowversion is invalid.");
+        }
+        if (expectedRowVersion.Length != 8)
+            throw new System.ComponentModel.DataAnnotations.ValidationException(
+                "The customer rowversion is invalid.");
+        db.Entry(customer).Property(x => x.RowVersion).OriginalValue = expectedRowVersion;
+
         if (!await resourceAuthorizationService.AuthorizeAsync(
                 context, customer, "Customer", "crm.customer.update", cancellationToken))
             throw new UnauthorizedAccessException("The caller cannot update this customer.");
@@ -42,6 +61,16 @@ internal sealed class UpdateCustomerHandler(
             input.Name, input.ShortName, input.ContactPhone, input.Email, input.Address,
             actorId, timeProvider.GetUtcNow());
 
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new CapabilityConcurrencyException(
+                "This customer was changed by another user. Reload the latest record before saving again.");
+        }
+
         var contacts = customer.Contacts
             .OrderByDescending(x => x.IsPrimary)
             .ThenBy(x => x.Name)
@@ -51,7 +80,8 @@ internal sealed class UpdateCustomerHandler(
         var detail = new CustomerDetail(
             customer.Id, customer.Code, customer.Name, customer.ShortName, customer.Type,
             customer.Status, customer.ContactPhone, customer.Email, customer.Address,
-            customer.OwnerUserId, customer.OrganizationId, customer.CreatedAt, customer.UpdatedAt, contacts);
+            customer.OwnerUserId, customer.OrganizationId, customer.CreatedAt, customer.UpdatedAt, contacts,
+            Convert.ToBase64String(customer.RowVersion));
         return await fieldPermissionPolicy.FilterReadableFieldsAsync(context, detail, cancellationToken);
     }
 }
