@@ -1,11 +1,108 @@
+using System.Security.Claims;
+using Aivon.Api;
 using Aivon.Capabilities;
+using Aivon.ControlPlane;
 using Aivon.Runtime;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAivon(_ => { });
 builder.Services.AddAivonCapabilities();
+builder.Services.AddAuthentication();
+builder.Services.AddAuthorization();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "__Host-Aivon.Antiforgery";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.Path = "/";
+});
+
+var controlDatabase = builder.Configuration.GetConnectionString("ControlDatabase");
+var controlPlaneConfigured = !string.IsNullOrWhiteSpace(controlDatabase);
+if (controlPlaneConfigured)
+{
+    builder.Services.AddAivonControlPlane(controlDatabase!);
+    builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
+        .AddIdentityCookies();
+
+    builder.Services.ConfigureApplicationCookie(options =>
+    {
+        options.Cookie.Name = "__Host-Aivon.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.Path = "/";
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
+    });
+
+    var oidcAuthority = builder.Configuration["Authentication:Oidc:Authority"];
+    var oidcClientId = builder.Configuration["Authentication:Oidc:ClientId"];
+    var oidcClientSecret = builder.Configuration["Authentication:Oidc:ClientSecret"];
+    if (!string.IsNullOrWhiteSpace(oidcAuthority) &&
+        !string.IsNullOrWhiteSpace(oidcClientId) &&
+        !string.IsNullOrWhiteSpace(oidcClientSecret))
+    {
+        builder.Services.AddAuthentication()
+            .AddOpenIdConnect("oidc", options =>
+            {
+                options.SignInScheme = IdentityConstants.ExternalScheme;
+                options.Authority = oidcAuthority;
+                options.ClientId = oidcClientId;
+                options.ClientSecret = oidcClientSecret;
+                options.ResponseType = OpenIdConnectResponseType.Code;
+                options.UsePkce = true;
+                options.SaveTokens = true;
+                options.GetClaimsFromUserInfoEndpoint = true;
+                options.RequireHttpsMetadata = true;
+                options.Scope.Clear();
+                options.Scope.Add("openid");
+                options.Scope.Add("profile");
+                options.Scope.Add("email");
+                options.ClaimActions.MapJsonKey(ClaimTypes.Email, "email");
+                options.ClaimActions.MapJsonKey("email_verified", "email_verified");
+            });
+    }
+}
+
 var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseAntiforgery();
+
 app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
-app.MapGet("/health/ready", (AivonRuntimeState state) => state.IsReady ? Results.Ok(new { status = "ready" }) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
-app.MapGet("/api", () => Results.Ok(new { name = "Aivon", description = "AI-Native .NET Application Framework", version = "0.1.0" }));
+app.MapGet("/health/ready", (AivonRuntimeState state) =>
+    state.IsReady
+        ? Results.Ok(new { status = "ready" })
+        : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api", () => Results.Ok(new
+{
+    name = "Aivon",
+    description = "AI-Native .NET Application Framework",
+    version = "0.1.0"
+}));
+
+if (controlPlaneConfigured)
+{
+    app.MapAivonAuthEndpoints(builder.Configuration);
+    app.MapAivonBffEndpoints();
+}
+
 app.Run();
+
 public partial class Program { }
