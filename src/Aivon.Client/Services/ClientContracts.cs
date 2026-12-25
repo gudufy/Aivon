@@ -138,3 +138,37 @@ public sealed record FormActionDefinitionDto(string Id, string Label, string Act
 public sealed record CustomerTypeOption(int Value, string Text);
 
 public sealed record FormFieldValueChanged(string FieldName, object? Value);
+
+
+public sealed record FormInstanceDetailDto(
+    Guid Id,
+    string FormDefinitionId,
+    int FormVersion,
+    Guid OwnerUserId,
+    Guid? ConversationId,
+    Guid? AgentRunId,
+    Guid? ArtifactId,
+    Guid? BusinessObjectId,
+    int Status,
+    string FormDataJson,
+    int DataVersion,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset ExpiresAt,
+    string RowVersion);
+
+public sealed record FormInstanceSummaryDto(
+    Guid Id,
+    string FormDefinitionId,
+    int FormVersion,
+    int Status,
+    int DataVersion,
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset ExpiresAt,
+    string RowVersion);
+
+public sealed record FormInstanceListResultDto(
+    IReadOnlyList<FormInstanceSummaryDto> Items,
+    int TotalCount,
+    int PageNumber,
+    int PageSize);
