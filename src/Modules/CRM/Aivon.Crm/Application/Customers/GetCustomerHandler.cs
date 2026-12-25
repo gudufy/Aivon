@@ -45,6 +45,7 @@ internal sealed class GetCustomerHandler(
             customer.Email,
             customer.Address,
             customer.OwnerUserId,
+            customer.OrganizationId,
             customer.CreatedAt,
             customer.UpdatedAt,
             contacts);
