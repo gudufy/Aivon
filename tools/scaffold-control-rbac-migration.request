@@ -1,1 +1,2 @@
 Generate the incremental ControlDbContext migration for tenant roles, permission definitions, role permissions, and tenant member role assignments.
+Retry after adding the missing dependency injection namespace import.
