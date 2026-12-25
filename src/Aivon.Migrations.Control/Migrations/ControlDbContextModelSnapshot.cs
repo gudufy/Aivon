@@ -16,7 +16,7 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225115210_AddIdentityAndExternalMappings";
+    public override string LastMigrationId => "20261225115950_AddTenantOrganizations";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -98,6 +98,133 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("ExternalUserMappings");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.OrganizationMemberRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetimeoffset")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<bool>("IsPrimary")
+                    .HasColumnType("bit");
+
+                b.Property<DateTimeOffset?>("LeftAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid>("OrganizationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Position")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<int>("Status")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasDefaultValue(1);
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "UserId")
+                    .IsUnique()
+                    .HasFilter("[IsPrimary] = 1 AND [Status] = 1");
+
+                b.HasIndex("TenantId", "OrganizationId", "UserId")
+                    .IsUnique()
+                    .HasFilter("[Status] = 1");
+
+                b.HasIndex("TenantId", "UserId", "Status");
+
+                b.ToTable("OrganizationMembers");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.OrganizationRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("nvarchar(80)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetimeoffset")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("ParentId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<int>("Sort")
+                    .HasColumnType("int");
+
+                b.Property<int>("Status")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasDefaultValue(1);
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset?>("UpdatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "Code")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "ParentId", "Status");
+
+                b.ToTable("Organizations", t =>
+                    {
+                        t.HasCheckConstraint("CK_Organizations_ParentNotSelf", "[ParentId] IS NULL OR [ParentId] <> [Id]");
+                    });
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.OrganizationRelationRecord", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("AncestorId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("DescendantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<int>("Depth")
+                    .HasColumnType("int");
+
+                b.HasKey("TenantId", "AncestorId", "DescendantId");
+
+                b.HasIndex("TenantId", "DescendantId", "Depth");
+
+                b.ToTable("OrganizationRelations", t =>
+                    {
+                        t.HasCheckConstraint("CK_OrganizationRelations_Depth", "[Depth] >= 0");
+                    });
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.PermissionDefinitionRecord", b =>
@@ -696,6 +823,62 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("User");
             });
 
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.OrganizationMemberRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.OrganizationRecord", "Organization")
+                    .WithMany("Members")
+                    .HasForeignKey("TenantId", "OrganizationId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Aivon.ControlPlane.Entities.TenantMembershipRecord", "Membership")
+                    .WithMany()
+                    .HasForeignKey("TenantId", "UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Membership");
+
+                b.Navigation("Organization");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.OrganizationRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.TenantRecord", "Tenant")
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Aivon.ControlPlane.Entities.OrganizationRecord", "Parent")
+                    .WithMany("Children")
+                    .HasForeignKey("TenantId", "ParentId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Parent");
+
+                b.Navigation("Tenant");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.OrganizationRelationRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.OrganizationRecord", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "AncestorId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Aivon.ControlPlane.Entities.OrganizationRecord", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "DescendantId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Aivon.ControlPlane.Entities.RolePermissionRecord", b =>
             {
                 b.HasOne("Aivon.ControlPlane.Entities.PermissionDefinitionRecord", "Permission")
@@ -853,6 +1036,13 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Aivon.ControlPlane.Entities.ExternalIdentityProviderRecord", b =>
             {
                 b.Navigation("UserMappings");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.OrganizationRecord", b =>
+            {
+                b.Navigation("Children");
+
+                b.Navigation("Members");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.PermissionDefinitionRecord", b =>
