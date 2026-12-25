@@ -816,7 +816,21 @@
             }
             else
             {
-                await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
+                if (_activeDraft is not null)
+                {
+                    _savingDraft = true;
+                    try
+                    {
+                        if (!await SaveDraftCoreAsync())
+                            return;
+                    }
+                    finally
+                    {
+                        _savingDraft = false;
+                    }
+                }
+
+                var created = await Api.ExecuteCapabilityAsync<CustomerDetailDto>(
                     "crm.customer.create",
                     new
                     {
@@ -827,11 +841,36 @@
                         email = FieldReadOnly("Email") ? null : _model.Email,
                         address = FieldReadOnly("Address") ? null : _model.Address
                     },
-                    requiresIdempotencyKey: true);
+                    requiresIdempotencyKey: true,
+                    idempotencyKey: _activeDraft?.Id.ToString("N") ?? _createIdempotencyKey);
+
+                if (_activeDraft is not null && created is not null)
+                {
+                    try
+                    {
+                        await Api.ExecuteCapabilityAsync<bool>(
+                            "form.instance.complete",
+                            new
+                            {
+                                formInstanceId = _activeDraft.Id,
+                                businessObjectId = created.Id,
+                                dataVersion = _activeDraft.DataVersion,
+                                rowVersion = _activeDraft.RowVersion
+                            });
+                    }
+                    catch (AivonApiException)
+                    {
+                        _error = "客户已创建，但草稿完成状态尚未更新。再次点击保存会安全重试，不会重复创建客户。";
+                        return;
+                    }
+                    _activeDraft = null;
+                }
                 Notifications.Notify(NotificationSeverity.Success, "保存成功", "客户资料已创建。");
             }
             _showEditor = false;
             await SearchAsync();
+            if (Can("form.instance.list"))
+                await LoadDraftsAsync();
         }
         catch (AivonApiException exception)
         {
