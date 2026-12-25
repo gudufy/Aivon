@@ -1,0 +1,46 @@
+name: Generate Tenant Capability Idempotency Migration
+
+on:
+  push:
+    branches:
+      - feature/phase-1-foundation
+    paths:
+      - tools/scaffold-tenant-idempotency.request
+
+permissions:
+  contents: write
+
+jobs:
+  scaffold:
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, 'Request generated Tenant idempotency migration') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Restore
+        run: dotnet restore Aivon.sln
+      - name: Build CRM tenant model contributor
+        run: dotnet build src/Modules/CRM/Aivon.Crm/Aivon.Crm.csproj --configuration Debug --no-restore
+      - name: Install EF tooling
+        run: dotnet tool install --global dotnet-ef --version 11.0.1
+      - name: Generate migration from TenantDbContext model
+        env:
+          AIVON_TENANT_DATABASE: Server=localhost;Database=AivonTenantDesignTime;Trusted_Connection=True;TrustServerCertificate=True
+          AIVON_TENANT_ID: 6c1c3e9a-2e80-4d4c-9e3f-6a6d7c5e4f31
+          AIVON_TENANT_MODEL_ASSEMBLIES: ${{ github.workspace }}/src/Modules/CRM/Aivon.Crm/bin/Debug/net11.0/Aivon.Crm.dll
+        run: dotnet ef migrations add AddCapabilityIdempotency --project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj --startup-project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj --output-dir Migrations
+      - name: Build generated migration
+        run: dotnet build Aivon.sln --configuration Release --no-restore
+      - name: Commit generated migration
+        run: |
+          rm tools/scaffold-tenant-idempotency.request
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/Aivon.Migrations.Tenant/Migrations
+          git add tools/scaffold-tenant-idempotency.request
+          git commit -m "Add generated Tenant capability idempotency migration"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

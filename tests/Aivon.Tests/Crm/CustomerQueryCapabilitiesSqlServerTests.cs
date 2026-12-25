@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.ControlPlane.Capabilities;
