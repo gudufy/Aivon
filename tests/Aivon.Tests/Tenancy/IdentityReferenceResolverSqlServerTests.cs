@@ -37,8 +37,8 @@ public sealed class IdentityReferenceResolverSqlServerTests
                 new TenantRecord { Id = tenantA, Key = $"identity-a-{tenantA:N}", Name = "Identity A" },
                 new TenantRecord { Id = tenantB, Key = $"identity-b-{tenantB:N}", Name = "Identity B" });
             setup.Users.AddRange(
-                new UserRecord { Id = activeUser, Subject = $"subject-{activeUser:N}", DisplayName = "Active User" },
-                new UserRecord { Id = inactiveUser, Subject = $"subject-{inactiveUser:N}", DisplayName = "Inactive User", IsActive = false });
+                new UserRecord { Id = activeUser, UserName = $"active-{activeUser:N}", NormalizedUserName = $"ACTIVE-{activeUser:N}", DisplayName = "Active User" },
+                new UserRecord { Id = inactiveUser, UserName = $"inactive-{inactiveUser:N}", NormalizedUserName = $"INACTIVE-{inactiveUser:N}", DisplayName = "Inactive User", IsActive = false });
             setup.TenantMemberships.AddRange(
                 new TenantMembershipRecord { TenantId = tenantA, UserId = activeUser, IsActive = true },
                 new TenantMembershipRecord { TenantId = tenantA, UserId = inactiveUser, IsActive = true });
