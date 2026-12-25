@@ -1,3 +1,4 @@
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Crm.Domain;
@@ -7,6 +8,7 @@ namespace Aivon.Crm.Application.Customers;
 
 internal sealed class DisableCustomerHandler(
     ITenantDbContextFactory tenantDbContextFactory,
+    IResourceAuthorizationService resourceAuthorizationService,
     TimeProvider timeProvider) : ICapabilityHandler<DisableCustomerInput, bool>
 {
     public async ValueTask<bool> HandleAsync(
@@ -24,6 +26,9 @@ internal sealed class DisableCustomerHandler(
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
             return false;
+        if (!await resourceAuthorizationService.AuthorizeAsync(
+                context, customer, "Customer", "crm.customer.disable", cancellationToken))
+            throw new UnauthorizedAccessException("The caller cannot disable this customer.");
 
         customer.Disable(actorId, timeProvider.GetUtcNow());
         return true;
