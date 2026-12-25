@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Organizations;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Tenancy;
 using Aivon.Metadata;
