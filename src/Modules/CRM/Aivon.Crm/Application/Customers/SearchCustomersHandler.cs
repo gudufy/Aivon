@@ -57,6 +57,7 @@ internal sealed class SearchCustomersHandler(
                 customer.Type,
                 customer.Status,
                 customer.OwnerUserId,
+                customer.OrganizationId,
                 customer.CreatedAt))
             .ToListAsync(cancellationToken);
 
