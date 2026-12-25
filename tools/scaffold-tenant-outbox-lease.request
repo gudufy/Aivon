@@ -1,3 +1,0 @@
-Generate an incremental TenantDbContext migration for OutboxMessage delivery leases, retry scheduling and rowversion concurrency.
-Add the tenant entity namespace import to the Outbox SQL Server test.
-Remove duplicate entity namespace import from the Outbox SQL Server test.
