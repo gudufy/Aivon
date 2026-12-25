@@ -35,6 +35,7 @@ internal sealed class ControlDbCapabilityAuthorizer(
               assignment.ScopeType == "Organization" &&
               assignment.ScopeId == context.OrganizationId)) &&
             assignment.Membership.IsActive &&
+            assignment.Membership.Status == TenantMembershipStatus.Active &&
             assignment.Membership.Tenant.IsActive &&
             assignment.Membership.User.IsActive &&
             assignment.Role.IsActive &&
