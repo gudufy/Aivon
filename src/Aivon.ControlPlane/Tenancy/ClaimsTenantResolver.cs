@@ -5,63 +5,39 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Aivon.ControlPlane.Tenancy;
 
-/// <summary>
-/// Resolves a server-issued tenant selection claim and verifies the user's current membership.
-/// The tenant claim is a selector, not authorization by itself.
-/// </summary>
-public sealed class ClaimsTenantResolver(ControlPlaneDbContext dbContext) : ITenantResolver
+public sealed class ClaimsTenantResolver(ControlDbContext dbContext) : ITenantResolver
 {
-    public async ValueTask<TenantResolution?> ResolveAsync(
-        ClaimsPrincipal principal,
-        CancellationToken cancellationToken = default)
+    public async ValueTask<TenantResolution?> ResolveAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(principal);
-
-        if (principal.Identity?.IsAuthenticated != true)
+        if (principal.Identity?.IsAuthenticated != true) return null;
+        var subject = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
+        if (string.IsNullOrWhiteSpace(subject) || !Guid.TryParse(principal.FindFirstValue("tenant_id"), out var tenantId))
             return null;
 
-        var subject = principal.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? principal.FindFirstValue("sub");
-        var tenantClaim = principal.FindFirstValue("tenant_id");
-
-        if (string.IsNullOrWhiteSpace(subject) ||
-            !Guid.TryParse(tenantClaim, out var tenantId))
-            return null;
-
-        var membership = await dbContext.TenantMemberships
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId
-                && x.IsActive
-                && x.User.IsActive
-                && x.User.Subject == subject
-                && x.Tenant.IsActive
-                && x.Tenant.Storage != null)
+        var item = await dbContext.TenantMemberships.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.IsActive && x.User.IsActive &&
+                        x.User.Subject == subject && x.Tenant.IsActive &&
+                        x.Tenant.Storage != null && x.Tenant.Storage.Status == 1 &&
+                        x.Tenant.Storage.StorageGroup.IsActive)
             .Select(x => new
             {
-                TenantId = x.Tenant.Id,
-                TenantKey = x.Tenant.Key,
-                TenantName = x.Tenant.Name,
-                StorageMode = x.Tenant.Storage!.Mode,
-                StorageProvider = x.Tenant.Storage.Provider,
-                StorageDatabaseKey = x.Tenant.Storage.DatabaseKey
-            })
-            .SingleOrDefaultAsync(cancellationToken);
+                TenantId = x.Tenant.Id, TenantKey = x.Tenant.Key, TenantName = x.Tenant.Name,
+                GroupId = x.Tenant.Storage!.StorageGroup.Id,
+                Mode = x.Tenant.Storage.StorageGroup.Mode,
+                Provider = x.Tenant.Storage.StorageGroup.Provider,
+                SecretReference = x.Tenant.Storage.StorageGroup.SecretReference,
+                BindingVersion = x.Tenant.Storage.BindingVersion
+            }).SingleOrDefaultAsync(cancellationToken);
 
-        if (membership is null ||
-            !Enum.IsDefined(typeof(TenantDatabaseMode), membership.StorageMode))
-            return null;
-
-        var mode = (TenantDatabaseMode)membership.StorageMode;
-        if (string.IsNullOrWhiteSpace(membership.StorageProvider) ||
-            string.IsNullOrWhiteSpace(membership.StorageDatabaseKey))
-            return null;
+        if (item is null || !Enum.IsDefined(typeof(TenantDatabaseMode), item.Mode) ||
+            item.GroupId == Guid.Empty || item.BindingVersion < 1 ||
+            !string.Equals(item.Provider, "SqlServer", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(item.SecretReference)) return null;
 
         return new TenantResolution(
-            new TenantDescriptor(membership.TenantId, membership.TenantKey, membership.TenantName, true),
-            new TenantStorageBinding(
-                membership.TenantId,
-                mode,
-                membership.StorageProvider,
-                membership.StorageDatabaseKey));
+            new TenantDescriptor(item.TenantId, item.TenantKey, item.TenantName, true),
+            new TenantStorageBinding(item.TenantId, (TenantDatabaseMode)item.Mode, item.Provider,
+                item.SecretReference, item.GroupId, item.BindingVersion));
     }
 }

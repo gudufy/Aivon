@@ -1,6 +1,5 @@
 namespace Aivon.ControlPlane.Entities;
 
-/// <summary>Global tenant record stored in the control database.</summary>
 public sealed class TenantRecord
 {
     public Guid Id { get; set; }
@@ -12,7 +11,6 @@ public sealed class TenantRecord
     public ICollection<TenantMembershipRecord> Memberships { get; set; } = [];
 }
 
-/// <summary>Global user identity. Authentication credentials remain in the identity provider.</summary>
 public sealed class UserRecord
 {
     public Guid Id { get; set; }
@@ -22,7 +20,6 @@ public sealed class UserRecord
     public ICollection<TenantMembershipRecord> Memberships { get; set; } = [];
 }
 
-/// <summary>Maps a user to a tenant; membership is checked on every tenant resolution.</summary>
 public sealed class TenantMembershipRecord
 {
     public Guid TenantId { get; set; }
@@ -33,12 +30,25 @@ public sealed class TenantMembershipRecord
     public UserRecord User { get; set; } = null!;
 }
 
-/// <summary>Logical database binding. Never stores credentials or connection strings.</summary>
+public sealed class TenantStorageGroupRecord
+{
+    public Guid Id { get; set; }
+    public required string Name { get; set; }
+    public int Mode { get; set; }
+    public required string Provider { get; set; }
+    public required string SecretReference { get; set; }
+    public bool IsActive { get; set; } = true;
+    public ICollection<TenantStorageRecord> Bindings { get; set; } = [];
+}
+
 public sealed class TenantStorageRecord
 {
     public Guid TenantId { get; set; }
-    public int Mode { get; set; }
-    public required string Provider { get; set; }
-    public required string DatabaseKey { get; set; }
+    public Guid StorageGroupId { get; set; }
+    public long BindingVersion { get; set; } = 1;
+    public int Status { get; set; } = 1;
+    public DateTimeOffset EffectiveAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public TenantRecord Tenant { get; set; } = null!;
+    public TenantStorageGroupRecord StorageGroup { get; set; } = null!;
 }
