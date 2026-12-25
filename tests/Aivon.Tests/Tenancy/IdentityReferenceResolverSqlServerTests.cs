@@ -37,6 +37,7 @@ public sealed class IdentityReferenceResolverSqlServerTests
             var user = new UserRecord
             {
                 UserName = $"local-{Guid.CreateVersion7():N}",
+                Email = $"local-{Guid.CreateVersion7():N}@example.test",
                 DisplayName = "Local Identity User",
                 IsActive = true
             };
