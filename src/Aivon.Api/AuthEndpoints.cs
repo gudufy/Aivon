@@ -161,7 +161,9 @@ internal static class AuthEndpoints
                 .Where(x => x.TenantId == tenantId && x.UserId == user.Id &&
                             x.Status == 1 && x.Organization.Status == 1 &&
                             x.Membership.IsActive &&
-                            x.Membership.Status == TenantMembershipStatus.Active)
+                            x.Membership.Status == TenantMembershipStatus.Active &&
+                            x.Membership.Tenant.IsActive &&
+                            x.Membership.User.IsActive)
                 .OrderByDescending(x => x.IsPrimary)
                 .ThenBy(x => x.Organization.Name)
                 .Select(x => new
@@ -198,7 +200,8 @@ internal static class AuthEndpoints
             var isMember = await db.OrganizationMembers.AsNoTracking().AnyAsync(x =>
                 x.TenantId == tenantId && x.OrganizationId == request.OrganizationId &&
                 x.UserId == user.Id && x.Status == 1 && x.Organization.Status == 1 &&
-                x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active,
+                x.Membership.IsActive && x.Membership.Status == TenantMembershipStatus.Active &&
+                x.Membership.Tenant.IsActive && x.Membership.User.IsActive,
                 cancellationToken);
             if (!isMember)
                 return Results.Forbid();
@@ -229,6 +232,8 @@ internal static class AuthEndpoints
                             (x.ValidTo == null || x.ValidTo > now) &&
                             x.Membership.IsActive &&
                             x.Membership.Status == TenantMembershipStatus.Active &&
+                            x.Membership.Tenant.IsActive &&
+                            x.Membership.User.IsActive &&
                             x.Membership.Tenant.IsActive &&
                             x.Role.IsActive)
                 .SelectMany(x => x.Role.Permissions
