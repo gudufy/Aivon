@@ -28,6 +28,10 @@ internal sealed class UpdateCustomerHandler(
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
             return null;
+        if (!await resourceAuthorizationService.AuthorizeAsync(
+                context, customer, "Customer", "crm.customer.update", cancellationToken))
+            throw new UnauthorizedAccessException("The caller cannot update this customer.");
+
         if (string.IsNullOrWhiteSpace(input.RowVersion))
             throw new System.ComponentModel.DataAnnotations.ValidationException(
                 "A customer rowversion is required to update this record.");
@@ -46,10 +50,6 @@ internal sealed class UpdateCustomerHandler(
             throw new System.ComponentModel.DataAnnotations.ValidationException(
                 "The customer rowversion is invalid.");
         db.Entry(customer).Property(x => x.RowVersion).OriginalValue = expectedRowVersion;
-
-        if (!await resourceAuthorizationService.AuthorizeAsync(
-                context, customer, "Customer", "crm.customer.update", cancellationToken))
-            throw new UnauthorizedAccessException("The caller cannot update this customer.");
 
         var writableFields = await fieldPermissionPolicy.GetWritableFieldsAsync(context, cancellationToken);
         await fieldPermissionPolicy.EnsureCanWriteAsync(
