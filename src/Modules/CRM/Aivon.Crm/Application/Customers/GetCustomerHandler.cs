@@ -35,7 +35,7 @@ internal sealed class GetCustomerHandler(
                 x.Id, x.Name, x.Position, x.Phone, x.Email, x.IsPrimary, x.Status))
             .ToArray();
 
-        return new CustomerDetail(
+        var detail = new CustomerDetail(
             customer.Id,
             customer.Code,
             customer.Name,
@@ -50,5 +50,6 @@ internal sealed class GetCustomerHandler(
             customer.CreatedAt,
             customer.UpdatedAt,
             contacts);
+        return await fieldPermissionPolicy.FilterReadableFieldsAsync(context, detail, cancellationToken);
     }
 }
