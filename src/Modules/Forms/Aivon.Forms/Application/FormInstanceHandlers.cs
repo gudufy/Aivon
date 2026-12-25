@@ -223,7 +223,8 @@ public sealed class CancelFormInstanceHandler(
 
 
 public sealed class ListFormInstancesHandler(
-    ITenantDbContextFactory tenantDbContextFactory)
+    ITenantDbContextFactory tenantDbContextFactory,
+    TimeProvider timeProvider)
     : ICapabilityHandler<ListFormInstancesInput, FormInstanceListResult>
 {
     public async ValueTask<FormInstanceListResult> HandleAsync(
@@ -236,8 +237,10 @@ public sealed class ListFormInstancesHandler(
             throw new ValidationException("Invalid form draft page request.");
 
         var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
         var query = db.FormInstances.AsNoTracking()
             .Where(x => x.OwnerUserId == ownerUserId &&
+                        x.ExpiresAt > now &&
                         x.Status != FormInstanceStatus.Submitted &&
                         x.Status != FormInstanceStatus.Cancelled &&
                         x.Status != FormInstanceStatus.Expired);
