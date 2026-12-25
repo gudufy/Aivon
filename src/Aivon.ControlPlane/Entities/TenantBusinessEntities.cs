@@ -154,3 +154,159 @@ public sealed class FormInstance : ITenantRowVersionedEntity, IAuditExcludedEnti
     public DateTimeOffset ExpiresAt { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
+
+
+public enum AIConversationStatus
+{
+    Active = 1,
+    Archived = 2,
+    Deleted = 3
+}
+
+public enum AIConversationMessageRole
+{
+    System = 1,
+    User = 2,
+    Assistant = 3,
+    Tool = 4
+}
+
+public enum AIConversationContentType
+{
+    Text = 1,
+    ToolResult = 2,
+    SystemNotice = 3,
+    ApprovalNotice = 4,
+    UIBlock = 5,
+    FileReference = 6
+}
+
+public enum AIAgentRunStatus
+{
+    Pending = 1,
+    Queued = 2,
+    Running = 3,
+    WaitingForInput = 4,
+    WaitingForApproval = 5,
+    WaitingForExternalEvent = 6,
+    Paused = 7,
+    Succeeded = 8,
+    Failed = 9,
+    CancelRequested = 10,
+    Cancelled = 11,
+    Expired = 12,
+    RequiresIntervention = 13
+}
+
+public enum AIAgentToolCallStatus
+{
+    Proposed = 1,
+    Running = 2,
+    Succeeded = 3,
+    Failed = 4,
+    PendingApproval = 5,
+    Cancelled = 6
+}
+
+public sealed class AIConversation : ITenantRowVersionedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public Guid OwnerUserId { get; set; }
+    public required string AgentId { get; set; }
+    public string? Title { get; set; }
+    public AIConversationStatus Status { get; set; } = AIConversationStatus.Active;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+    public DateTimeOffset? LastMessageAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class AIConversationMessage : ITenantIdentifiedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public Guid ConversationId { get; set; }
+    public Guid TurnId { get; set; }
+    public long Sequence { get; set; }
+    public AIConversationMessageRole Role { get; set; }
+    public AIConversationContentType ContentType { get; set; } = AIConversationContentType.Text;
+    public required string Content { get; set; }
+    public string? MetadataJson { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public sealed class AIAgentSession : ITenantRowVersionedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public Guid ConversationId { get; set; }
+    public required string AgentId { get; set; }
+    public required string AgentVersion { get; set; }
+    public required string ModelKey { get; set; }
+    public string? AgentSessionId { get; set; }
+    public required string SessionStateJson { get; set; }
+    public Guid? LastAgentRunId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class AIAgentRun : ITenantRowVersionedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public Guid ConversationId { get; set; }
+    public Guid TurnId { get; set; }
+    public Guid? AgentSessionId { get; set; }
+    public Guid? WorkflowRunId { get; set; }
+    public required string AgentId { get; set; }
+    public required string AgentVersion { get; set; }
+    public required string ModelKey { get; set; }
+    public Guid InitiatorUserId { get; set; }
+    public AIAgentRunStatus Status { get; set; } = AIAgentRunStatus.Pending;
+    public string? CurrentStep { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public DateTimeOffset? LastHeartbeatAt { get; set; }
+    public DateTimeOffset? CancellationRequestedAt { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? ErrorMessage { get; set; }
+    public string? LeaseOwner { get; set; }
+    public DateTimeOffset? LeaseExpiresAt { get; set; }
+    public long LastEventSequence { get; set; }
+    public int Version { get; set; } = 1;
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class AIAgentRunEvent : ITenantIdentifiedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public Guid AgentRunId { get; set; }
+    public long Sequence { get; set; }
+    public required string EventType { get; set; }
+    public required string PayloadJson { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public sealed class AIAgentToolCall : ITenantRowVersionedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public Guid AgentRunId { get; set; }
+    public required string ToolCallId { get; set; }
+    public required string CapabilityId { get; set; }
+    public AIAgentToolCallStatus Status { get; set; } = AIAgentToolCallStatus.Proposed;
+    public required string InputJson { get; set; }
+    public string? ResultJson { get; set; }
+    public Guid? OperationId { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? ErrorMessage { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
