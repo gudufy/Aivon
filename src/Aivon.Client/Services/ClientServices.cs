@@ -40,7 +40,9 @@ public sealed class AntiforgeryTokenService(HttpClient httpClient)
 public sealed class BffAuthenticationStateProvider(HttpClient httpClient)
     : AuthenticationStateProvider
 {
-    public override async Task<AuthenticationState> GetAuthenticationStateAsync()
+    public override Task<AuthenticationState> GetAuthenticationStateAsync() => FetchAuthenticationStateAsync();
+
+    private async Task<AuthenticationState> FetchAuthenticationStateAsync()
     {
         try
         {
@@ -76,7 +78,7 @@ public sealed class BffAuthenticationStateProvider(HttpClient httpClient)
 
     public Task RefreshAsync()
     {
-        NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+        NotifyAuthenticationStateChanged(FetchAuthenticationStateAsync());
         return Task.CompletedTask;
     }
 
