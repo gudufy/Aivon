@@ -21,6 +21,16 @@ public interface ITenantRoleManagementService
         DateTimeOffset? validTo = null,
         CancellationToken cancellationToken = default);
 
+    Task<Guid> AssignRoleAsync(
+        Guid tenantId,
+        Guid userId,
+        Guid roleId,
+        string scopeType,
+        Guid? scopeId,
+        DateTimeOffset? validFrom = null,
+        DateTimeOffset? validTo = null,
+        CancellationToken cancellationToken = default);
+
     Task<bool> RevokeRoleAsync(
         Guid tenantId,
         Guid assignmentId,
@@ -95,10 +105,21 @@ internal sealed class TenantRoleManagementService(
         return roleId;
     }
 
+    public Task<Guid> AssignRoleAsync(
+        Guid tenantId,
+        Guid userId,
+        Guid roleId,
+        DateTimeOffset? validFrom = null,
+        DateTimeOffset? validTo = null,
+        CancellationToken cancellationToken = default) =>
+        AssignRoleAsync(tenantId, userId, roleId, "Tenant", null, validFrom, validTo, cancellationToken);
+
     public async Task<Guid> AssignRoleAsync(
         Guid tenantId,
         Guid userId,
         Guid roleId,
+        string scopeType,
+        Guid? scopeId,
         DateTimeOffset? validFrom = null,
         DateTimeOffset? validTo = null,
         CancellationToken cancellationToken = default)
@@ -107,6 +128,10 @@ internal sealed class TenantRoleManagementService(
             throw new ArgumentException("Tenant, user, and role IDs are required.");
         if (validFrom is not null && validTo is not null && validTo <= validFrom)
             throw new ArgumentException("Role assignment end must be later than its start.");
+        if (scopeType is not ("Tenant" or "Organization") ||
+            (scopeType == "Tenant" && scopeId is not null) ||
+            (scopeType == "Organization" && scopeId is null))
+            throw new ArgumentException("Role scope must be Tenant with no ScopeId or Organization with a ScopeId.");
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var memberExists = await db.TenantMemberships.AnyAsync(x =>
@@ -116,6 +141,16 @@ internal sealed class TenantRoleManagementService(
         if (!memberExists)
             throw new InvalidOperationException("Only an active member of the tenant can receive a role.");
 
+        if (scopeType == "Organization")
+        {
+            var organizationMemberExists = await db.OrganizationMembers.AnyAsync(x =>
+                x.TenantId == tenantId && x.OrganizationId == scopeId && x.UserId == userId &&
+                x.Status == 1 && x.Organization.Status == 1,
+                cancellationToken);
+            if (!organizationMemberExists)
+                throw new InvalidOperationException("The user must be an active member of the target organization.");
+        }
+
         var roleExists = await db.TenantRoles.AnyAsync(x =>
             x.TenantId == tenantId && x.Id == roleId && x.IsActive, cancellationToken);
         if (!roleExists)
@@ -124,7 +159,7 @@ internal sealed class TenantRoleManagementService(
         var now = timeProvider.GetUtcNow();
         var existing = await db.TenantMemberRoles.SingleOrDefaultAsync(x =>
             x.TenantId == tenantId && x.UserId == userId && x.RoleId == roleId &&
-            x.ScopeType == "Tenant" && x.ScopeId == null && x.Status == 1, cancellationToken);
+            x.ScopeType == scopeType && x.ScopeId == scopeId && x.Status == 1, cancellationToken);
         if (existing is not null)
         {
             existing.ValidFrom = validFrom;
@@ -139,7 +174,8 @@ internal sealed class TenantRoleManagementService(
             TenantId = tenantId,
             UserId = userId,
             RoleId = roleId,
-            ScopeType = "Tenant",
+            ScopeType = scopeType,
+            ScopeId = scopeId,
             Status = 1,
             ValidFrom = validFrom,
             ValidTo = validTo,
