@@ -89,7 +89,8 @@
         var value = args.Value?.ToString();
         if (string.IsNullOrWhiteSpace(value))
         {
-            _selectedOrganizationId = "";
+            await Auth.SwitchOrganizationAsync(null);
+            Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
             return;
         }
         if (!Guid.TryParse(value, out var organizationId))
