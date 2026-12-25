@@ -26,6 +26,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Migrations.Runner", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Crm", "src\Modules\CRM\Aivon.Crm\Aivon.Crm.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Forms", "src\Modules\Forms\Aivon.Forms\Aivon.Forms.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}"
+EndProject
 Global
   GlobalSection(SolutionConfigurationPlatforms) = preSolution
     Debug|Any CPU = Debug|Any CPU
@@ -36,6 +38,10 @@ Global
     {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}.Debug|Any CPU.Build.0 = Debug|Any CPU
     {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}.Release|Any CPU.ActiveCfg = Release|Any CPU
     {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}.Release|Any CPU.Build.0 = Release|Any CPU
     {8B13F51A-57B2-4C7C-92E7-4D34A1D9A001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
     {8B13F51A-57B2-4C7C-92E7-4D34A1D9A001}.Debug|Any CPU.Build.0 = Debug|Any CPU
     {8B13F51A-57B2-4C7C-92E7-4D34A1D9A001}.Release|Any CPU.ActiveCfg = Release|Any CPU
