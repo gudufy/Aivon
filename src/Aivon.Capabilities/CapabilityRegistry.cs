@@ -105,13 +105,13 @@ internal sealed class DefaultCapabilityApprovalPolicyEvaluator : ICapabilityAppr
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var required = capability.RequiresApproval || capability.ApprovalPolicy switch
+        var required = capability.RequiresApproval || (capability.ApprovalPolicy switch
         {
             ApprovalPolicyType.None => false,
             ApprovalPolicyType.Always => true,
-            ApprovalPolicyType.Conditional => capability.RiskLevel >= CapabilityRiskLevel.High,
+            ApprovalPolicyType.Conditional => (int)capability.RiskLevel >= (int)CapabilityRiskLevel.High,
             _ => true
-        };
+        });
         return ValueTask.FromResult(required);
     }
 }
