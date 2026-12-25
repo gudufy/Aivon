@@ -22,17 +22,18 @@ public sealed class DefaultFormDefinitionGenerator : IFormDefinitionGenerator
             .Select((field, index) => ToFormField(field, purpose, index))
             .ToArray();
 
-        var actions = purpose switch
+        FormActionDefinition[] actions = purpose switch
         {
             FormPurpose.Create or FormPurpose.Edit or FormPurpose.QuickCreate =>
                 submissionCapability is null
                     ? Array.Empty<FormActionDefinition>()
-                    : [new FormActionDefinition("submit", "保存", "capability", submissionCapability)],
+                    : new[] { new FormActionDefinition("submit", "保存", "capability", submissionCapability) },
             FormPurpose.Approval =>
-                [
+                new[]
+                {
                     new FormActionDefinition("approve", "通过", "approval", null, true),
                     new FormActionDefinition("reject", "驳回", "approval", null, true)
-                ],
+                },
             _ => Array.Empty<FormActionDefinition>()
         };
 
