@@ -5,6 +5,7 @@ using Aivon.ControlPlane.Authorization;
 using Aivon.ControlPlane.Tenancy;
 using Aivon.Runtime;
 using Aivon.Tenancy;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,22 @@ public static class ControlPlaneServiceCollectionExtensions
         services.AddDbContextFactory<ControlDbContext>(options =>
             options.UseSqlServer(controlDatabaseConnectionString,
                 sql => sql.MigrationsAssembly("Aivon.Migrations.Control")));
+        services.AddIdentityCore<UserRecord>(options =>
+        {
+            options.User.RequireUniqueEmail = true;
+            options.Password.RequiredLength = 12;
+            options.Password.RequireDigit = true;
+            options.Password.RequireLowercase = true;
+            options.Password.RequireUppercase = true;
+            options.Password.RequireNonAlphanumeric = false;
+            options.Lockout.AllowedForNewUsers = true;
+            options.Lockout.MaxFailedAccessAttempts = 5;
+            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        })
+        .AddRoles<IdentityRole<Guid>>()
+        .AddEntityFrameworkStores<ControlDbContext>()
+        .AddSignInManager()
+        .AddDefaultTokenProviders();
         services.AddScoped<ITenantResolver, ClaimsTenantResolver>();
         services.AddScoped<ITenantStorageResolver, ControlDbTenantStorageResolver>();
         services.AddScoped<IIdentityReferenceResolver, ControlDbIdentityReferenceResolver>();
