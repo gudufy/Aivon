@@ -97,21 +97,6 @@
             <div><span>状态</span><strong>@StatusName(_selected.Status)</strong></div>
             <div><span>创建时间</span><strong>@_selected.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</strong></div>
         </div>
-        @if (Can("crm.customer.assign-owner"))
-        {
-            <div class="owner-assignment">
-                <label for="customer-owner">负责人</label>
-                <select id="customer-owner" class="form-input"
-                        value="@(_selected.OwnerUserId?.ToString() ?? string.Empty)"
-                        disabled="@_assigningOwner" @onchange="AssignOwnerAsync">
-                    <option value="">未分配</option>
-                    @foreach (var member in _tenantMembers)
-                    {
-                        <option value="@member.Id">@member.DisplayName (@member.UserName)</option>
-                    }
-                </select>
-            </div>
-        }
         @if (_selected.Contacts.Count > 0)
         {
             <h3 class="detail-subtitle">联系人</h3>
@@ -370,14 +355,12 @@
 @code {
     private RadzenDataGrid<CustomerListItemDto>? _grid;
     private List<CustomerListItemDto> _items = [];
-    private List<TenantMemberOptionDto> _tenantMembers = [];
     private HashSet<string> _capabilities = new(StringComparer.Ordinal);
     private FormDefinitionDto? _createForm;
     private FormDefinitionDto? _editForm;
     private int _count;
     private bool _loading;
     private bool _saving;
-    private bool _assigningOwner;
     private bool _showEditor;
     private bool _isEditing;
     private string? _editingRowVersion;
@@ -412,7 +395,7 @@
             var capabilities = await Api.GetAsync<List<CapabilityDescriptorDto>>("/api/bff/capabilities");
             _capabilities = capabilities.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
             if (Can("crm.customer.assign-owner"))
-                _tenantMembers = await Api.GetAsync<List<TenantMemberOptionDto>>("/api/bff/tenant-members");
+                _tenantMembers = await Auth.GetTenantMembersAsync();
             _createForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.create");
             _editForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.edit");
         }
@@ -832,32 +815,6 @@
         "Meeting" => "会议",
         _ => "其他"
     };
-
-    private async Task AssignOwnerAsync(ChangeEventArgs args)
-    {
-        if (_selected is null)
-            return;
-
-        Guid? ownerUserId = Guid.TryParse(args.Value?.ToString(), out var parsed) ? parsed : null;
-        _assigningOwner = true;
-        _error = null;
-        try
-        {
-            await Api.ExecuteCapabilityAsync<bool>(
-                "crm.customer.assign-owner",
-                new { customerId = _selected.Id, ownerUserId });
-            _selected = _selected with { OwnerUserId = ownerUserId };
-            Notifications.Notify(NotificationSeverity.Success, "分配成功", "客户负责人已更新。");
-        }
-        catch (AivonApiException exception)
-        {
-            _error = exception.Message;
-        }
-        finally
-        {
-            _assigningOwner = false;
-        }
-    }
 
     private string OwnerName(Guid? userId) =>
         userId is Guid id
