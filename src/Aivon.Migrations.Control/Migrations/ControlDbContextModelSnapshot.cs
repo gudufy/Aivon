@@ -16,7 +16,7 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225121351_AddTenantDataScopes";
+    public override string LastMigrationId => "20261225122049_AddTenantFieldPermissions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -149,6 +149,55 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("ExternalUserMappings");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.FieldPermissionDefinitionRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<bool>("CanRead")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("CanWrite")
+                    .HasColumnType("bit");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetimeoffset")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<string>("EntityId")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("nvarchar(160)");
+
+                b.Property<string>("FieldName")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("nvarchar(160)");
+
+                b.Property<bool>("IsEnabled")
+                    .HasColumnType("bit");
+
+                b.Property<Guid>("RoleId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "RoleId", "EntityId", "FieldName")
+                    .IsUnique();
+
+                b.ToTable("FieldPermissionDefinitions", t =>
+                    {
+                        t.HasCheckConstraint("CK_FieldPermissionDefinitions_Access", "[CanRead] = 1 OR [CanWrite] = 1");
+                    });
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.LoginAttemptRecord", b =>
@@ -1034,6 +1083,18 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Provider");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.FieldPermissionDefinitionRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.TenantRoleRecord", "Role")
+                    .WithMany()
+                    .HasForeignKey("TenantId", "RoleId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Role");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.LoginAttemptRecord", b =>
