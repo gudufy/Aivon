@@ -48,13 +48,14 @@ public sealed class AivonApiClient(HttpClient http)
         string capabilityId,
         object arguments,
         bool requiresIdempotencyKey = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? idempotencyKey = null)
     {
         var payload = new { contractVersion = 1, arguments };
         using var response = await SendPostAsync(
             $"/api/bff/capabilities/{Uri.EscapeDataString(capabilityId)}/execute",
             payload,
-            requiresIdempotencyKey ? Guid.NewGuid().ToString("N") : null,
+            idempotencyKey ?? (requiresIdempotencyKey ? Guid.NewGuid().ToString("N") : null),
             cancellationToken);
 
         var result = await response.Content.ReadFromJsonAsync<CapabilityResultDto>(JsonOptions, cancellationToken);
