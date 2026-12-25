@@ -275,3 +275,49 @@ public sealed class ListFormInstancesHandler(
         return new FormInstanceListResult(items, totalCount, input.PageNumber, input.PageSize);
     }
 }
+
+
+public sealed class CompleteFormInstanceHandler(
+    ITenantDbContextFactory tenantDbContextFactory,
+    TimeProvider timeProvider)
+    : ICapabilityHandler<CompleteFormInstanceInput, bool>
+{
+    public async ValueTask<bool> HandleAsync(
+        CompleteFormInstanceInput input,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        var ownerUserId = CreateFormInstanceHandler.RequireUser(context);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var instance = await db.FormInstances.SingleOrDefaultAsync(
+            x => x.Id == input.FormInstanceId, cancellationToken);
+        if (instance is null || instance.OwnerUserId != ownerUserId)
+            throw new UnauthorizedAccessException("The form draft is not available to this user.");
+        if (instance.Status == FormInstanceStatus.Submitted)
+            return instance.BusinessObjectId == input.BusinessObjectId;
+        if (instance.Status is FormInstanceStatus.Cancelled or FormInstanceStatus.Expired)
+            throw new ValidationException("A cancelled or expired draft cannot be completed.");
+        if (instance.ExpiresAt <= timeProvider.GetUtcNow())
+            throw new ValidationException("This form draft has expired.");
+        if (instance.DataVersion != input.DataVersion)
+            throw new CapabilityConcurrencyException(
+                "This form draft was changed in another session. Reload it before completing.");
+
+        db.Entry(instance).Property(x => x.RowVersion).OriginalValue =
+            SaveFormInstanceHandler.ParseRowVersion(input.RowVersion);
+        instance.Status = FormInstanceStatus.Submitted;
+        instance.BusinessObjectId = input.BusinessObjectId;
+        instance.DataVersion++;
+        instance.UpdatedAt = timeProvider.GetUtcNow();
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new CapabilityConcurrencyException(
+                "This form draft was changed in another session. Reload it before completing.");
+        }
+        return true;
+    }
+}
