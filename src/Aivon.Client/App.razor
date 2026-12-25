@@ -1,13 +1,28 @@
-<Router AppAssembly="@typeof(App).Assembly">
-    <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)" />
-        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
-    </Found>
-    <NotFound>
-        <LayoutView Layout="@typeof(Layout.MainLayout)">
-            <PageTitle>Not found - Aivon</PageTitle>
-            <h1>Page not found</h1>
-            <p>The requested page does not exist.</p>
-        </LayoutView>
-    </NotFound>
-</Router>
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(App).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)">
+                <NotAuthorized>
+                    <LayoutView Layout="@typeof(Layout.MainLayout)">
+                        <section class="access-denied">
+                            <h1>需要登录</h1>
+                            <p>请先登录，再访问这个页面。</p>
+                            <a class="button primary" href="/login">前往登录</a>
+                        </section>
+                    </LayoutView>
+                </NotAuthorized>
+                <Authorizing>
+                    <div class="loading">正在验证登录状态…</div>
+                </Authorizing>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <LayoutView Layout="@typeof(Layout.MainLayout)">
+                <PageTitle>Not found - Aivon</PageTitle>
+                <h1>Page not found</h1>
+                <p>The requested page does not exist.</p>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>
