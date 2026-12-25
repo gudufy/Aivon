@@ -1,6 +1,7 @@
 using Aivon.ControlPlane;
 using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +11,49 @@ namespace Aivon.Tests.Tenancy;
 
 public sealed class IdentityReferenceResolverSqlServerTests
 {
+    [Fact]
+    public async Task Identity_user_manager_creates_and_verifies_local_password_credentials()
+    {
+        var baseConnection = Environment.GetEnvironmentVariable("AIVON_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnection))
+            return;
+
+        var connection = new SqlConnectionStringBuilder(baseConnection)
+        {
+            InitialCatalog = $"AivonIdentityUser_{Guid.CreateVersion7():N}"
+        }.ConnectionString;
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAivonControlPlane(connection);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+
+        try
+        {
+            await db.Database.MigrateAsync();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<UserRecord>>();
+            var user = new UserRecord
+            {
+                UserName = $"local-{Guid.CreateVersion7():N}",
+                DisplayName = "Local Identity User",
+                IsActive = true
+            };
+
+            var createResult = await userManager.CreateAsync(user, "StrongPassword123");
+            Assert.True(createResult.Succeeded, string.Join("; ", createResult.Errors.Select(x => x.Description)));
+            Assert.True(await userManager.CheckPasswordAsync(user, "StrongPassword123"));
+            Assert.False(await userManager.CheckPasswordAsync(user, "WrongPassword123"));
+            Assert.False(string.IsNullOrWhiteSpace(user.SecurityStamp));
+            Assert.Equal(user.UserName!.ToUpperInvariant(), user.NormalizedUserName);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
     [Fact]
     public async Task Identity_reference_requires_an_active_user_and_active_membership_in_the_same_tenant()
     {
