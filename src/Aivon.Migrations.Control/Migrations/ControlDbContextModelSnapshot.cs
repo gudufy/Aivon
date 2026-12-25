@@ -16,7 +16,7 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225093459_AddStorageMigrationLeaseMetadata";
+    public override string LastMigrationId => "20261225103600_AddTenantRoleAuthorization";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,67 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.PermissionDefinitionRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("nvarchar(160)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<bool>("IsEnabled")
+                    .HasColumnType("bit");
+
+                b.Property<string>("ModuleId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.HasIndex("ModuleId", "IsEnabled");
+
+                b.ToTable("PermissionDefinitions");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.RolePermissionRecord", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("RoleId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("PermissionId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.HasKey("TenantId", "RoleId", "PermissionId");
+
+                b.HasIndex("PermissionId");
+
+                b.ToTable("RolePermissions");
+            });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.StorageMigrationRecord", b =>
             {
@@ -111,6 +172,52 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("StorageMigrationRecords");
             });
 
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantMemberRoleRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid>("RoleId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("ScopeId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ScopeType")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<int>("Status")
+                    .HasColumnType("int");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset?>("ValidFrom")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<DateTimeOffset?>("ValidTo")
+                    .HasColumnType("datetimeoffset");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "RoleId", "Status");
+
+                b.HasIndex("TenantId", "ScopeType", "ScopeId");
+
+                b.HasIndex("TenantId", "UserId", "Status");
+
+                b.ToTable("TenantMemberRoles");
+            });
+
         modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantMembershipRecord", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -121,11 +228,6 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("IsActive")
                     .HasColumnType("bit");
-
-                b.Property<string>("Role")
-                    .IsRequired()
-                    .HasMaxLength(80)
-                    .HasColumnType("nvarchar(80)");
 
                 b.HasKey("TenantId", "UserId");
 
@@ -162,6 +264,48 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Tenants");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantRoleRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("nvarchar(80)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("IsSystem")
+                    .HasColumnType("bit");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("nvarchar(160)");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "Code")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "IsActive");
+
+                b.ToTable("TenantRoles");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantStorageGroupRecord", b =>
@@ -250,6 +394,26 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Users");
             });
 
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.RolePermissionRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.PermissionDefinitionRecord", "Permission")
+                    .WithMany("RolePermissions")
+                    .HasForeignKey("PermissionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Aivon.ControlPlane.Entities.TenantRoleRecord", "Role")
+                    .WithMany("Permissions")
+                    .HasForeignKey("TenantId", "RoleId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Permission");
+
+                b.Navigation("Role");
+            });
+
         modelBuilder.Entity("Aivon.ControlPlane.Entities.StorageMigrationRecord", b =>
             {
                 b.HasOne("Aivon.ControlPlane.Entities.TenantStorageGroupRecord", "StorageGroup")
@@ -264,6 +428,26 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("StorageGroup");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantMemberRoleRecord", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.TenantRoleRecord", "Role")
+                    .WithMany("Assignments")
+                    .HasForeignKey("TenantId", "RoleId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Aivon.ControlPlane.Entities.TenantMembershipRecord", "Membership")
+                    .WithMany()
+                    .HasForeignKey("TenantId", "UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Membership");
+
+                b.Navigation("Role");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantMembershipRecord", b =>
@@ -304,11 +488,23 @@ partial class ControlDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Tenant");
             });
 
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.PermissionDefinitionRecord", b =>
+            {
+                b.Navigation("RolePermissions");
+            });
+
         modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantRecord", b =>
             {
                 b.Navigation("Memberships");
 
                 b.Navigation("Storage");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantRoleRecord", b =>
+            {
+                b.Navigation("Assignments");
+
+                b.Navigation("Permissions");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.TenantStorageGroupRecord", b =>
