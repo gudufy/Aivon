@@ -39,3 +39,24 @@ public sealed record FormInstanceDetail(
     DateTimeOffset UpdatedAt,
     DateTimeOffset ExpiresAt,
     string RowVersion);
+
+public sealed record ListFormInstancesInput(
+    string? FormDefinitionId = null,
+    int PageNumber = 1,
+    int PageSize = 20);
+
+public sealed record FormInstanceSummary(
+    Guid Id,
+    string FormDefinitionId,
+    int FormVersion,
+    int Status,
+    int DataVersion,
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset ExpiresAt,
+    string RowVersion);
+
+public sealed record FormInstanceListResult(
+    IReadOnlyList<FormInstanceSummary> Items,
+    int TotalCount,
+    int PageNumber,
+    int PageSize);
