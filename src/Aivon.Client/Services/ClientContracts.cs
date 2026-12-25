@@ -99,4 +99,37 @@ public sealed record CustomerFollowUpDto(
 
 public sealed record CustomerTagDto(Guid Id, string Code, string Name);
 
+
+public sealed record FormDefinitionDto(
+    string Id,
+    string Name,
+    string Title,
+    int Version,
+    string EntityType,
+    int Purpose,
+    FormLayoutDefinitionDto Layout,
+    IReadOnlyList<FormSectionDefinitionDto> Sections,
+    IReadOnlyList<FormFieldDefinitionDto> Fields,
+    IReadOnlyList<FormActionDefinitionDto> Actions,
+    string? SubmissionCapability);
+
+public sealed record FormLayoutDefinitionDto(int Columns);
+public sealed record FormSectionDefinitionDto(string Id, string Title, int Order, IReadOnlyList<string> FieldNames);
+public sealed record FormFieldDefinitionDto(
+    string Name,
+    string Label,
+    int Type,
+    string Component,
+    bool Required,
+    bool ReadOnly,
+    bool Visible,
+    bool Disabled,
+    int Order,
+    int? MaxLength,
+    string? Placeholder,
+    string? DataSource,
+    IReadOnlyList<FormValidationRuleDto>? ValidationRules);
+public sealed record FormValidationRuleDto(string Rule, string? Value, string Message);
+public sealed record FormActionDefinitionDto(string Id, string Label, string ActionType, string? CapabilityId, bool RequiresConfirmation);
+
 public sealed record CustomerTypeOption(int Value, string Text);
