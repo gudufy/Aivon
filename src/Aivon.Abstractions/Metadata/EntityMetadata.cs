@@ -65,6 +65,9 @@ public sealed record EntityRelationshipDefinition(
     /// <summary>Capability argument that receives the target entity ID for association operations.</summary>
     public string? TargetIdArgumentName { get; init; }
 
+    /// <summary>Argument name used for a child record identifier in one-to-many update/delete capabilities.</summary>
+    public string? ChildIdArgumentName { get; init; }
+
     /// <summary>Argument name used to attach or detach a target in the join capability.</summary>
     public string AssociationFlagArgumentName { get; init; } = "attach";
 }
