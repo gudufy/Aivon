@@ -213,7 +213,13 @@ public sealed class TenantDbContext(
             e.HasKey(x => x.Id);
             e.Property(x => x.EventType).HasMaxLength(100).IsRequired();
             e.Property(x => x.PayloadJson).HasColumnType("nvarchar(max)").IsRequired();
+            e.Property(x => x.EventSource).HasMaxLength(120);
+            e.Property(x => x.DeduplicationKey).HasMaxLength(200).UseCollation("Latin1_General_100_BIN2");
+            e.Property(x => x.PayloadHash).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.AgentRunId, x.Sequence }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.AgentRunId, x.EventSource, x.DeduplicationKey })
+                .IsUnique()
+                .HasFilter("[EventSource] IS NOT NULL AND [DeduplicationKey] IS NOT NULL");
         });
 
         modelBuilder.Entity<AIAgentToolCall>(e =>
