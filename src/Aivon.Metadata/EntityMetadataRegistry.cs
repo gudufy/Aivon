@@ -68,10 +68,14 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
                         !string.IsNullOrWhiteSpace(relationship.ParentKeyField) &&
                         !string.IsNullOrWhiteSpace(relationship.ChildKeyField) &&
                         relationship.JoinEntityId is null &&
+                        relationship.JoinParentKeyField is null &&
+                        relationship.JoinChildKeyField is null &&
                         relationship.AssociateCapabilityId is null &&
                         relationship.DisassociateCapabilityId is null,
                     EntityRelationshipKind.ManyToMany =>
                         !string.IsNullOrWhiteSpace(relationship.JoinEntityId) &&
+                        !string.IsNullOrWhiteSpace(relationship.JoinParentKeyField) &&
+                        !string.IsNullOrWhiteSpace(relationship.JoinChildKeyField) &&
                         relationship.ParentKeyField is null &&
                         relationship.ChildKeyField is null,
                     _ => false
