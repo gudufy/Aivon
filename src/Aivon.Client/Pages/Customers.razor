@@ -518,7 +518,17 @@
         if (_selected is null || !Guid.TryParse(idText, out var contactId))
             return;
 
-        if (!await JS.InvokeAsync<bool>("confirm", "确定停用该联系人吗？"))
+        bool confirmed;
+        try
+        {
+            confirmed = await JS.InvokeAsync<bool>("confirm", "确定停用该联系人吗？");
+        }
+        catch (JSException)
+        {
+            _error = "无法打开确认窗口，请重试。";
+            return;
+        }
+        if (!confirmed)
             return;
 
         try
