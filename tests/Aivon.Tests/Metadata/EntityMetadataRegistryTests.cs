@@ -115,7 +115,8 @@ public sealed class EntityMetadataRegistryTests
 
         var registry = new EntityMetadataRegistry([
             definition,
-            new EntityDefinition("crm.contact", "Contact", 1, [])
+            new EntityDefinition("crm.contact", "Contact", 1,
+                [new EntityFieldDefinition("CustomerId", "客户", MetadataFieldKind.Guid)])
         ]);
 
         var relationship = Assert.Single(registry.Get("crm.customer")!.Relationships);
@@ -221,7 +222,7 @@ public sealed class EntityMetadataRegistryTests
                 new EntityDefinition("crm.contact", "Contact", 1, [])
             ]));
 
-        Assert.Contains("invalid child key/identifier mapping", exception.Message);
+        Assert.Contains("invalid child key, identifier or independent query mapping", exception.Message);
     }
 
     [Fact]
