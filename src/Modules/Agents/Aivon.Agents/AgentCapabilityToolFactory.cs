@@ -93,6 +93,8 @@ public sealed class AgentCapabilityToolFactory(
             CancellationToken cancellationToken)
         {
             await gate.WaitAsync(cancellationToken);
+            var approvalInvocationAcquired = false;
+            var approvalInvocationCompleted = false;
             try
             {
                 if (!budget.TryConsumeToolCall(out var budgetErrorCode))
@@ -130,8 +132,6 @@ public sealed class AgentCapabilityToolFactory(
                             errorCode = "agent.run.lease_lost"
                         });
                 }
-                var approvalInvocationAcquired = false;
-                var approvalInvocationCompleted = false;
                 if (isApprovalCapable && executionSignals is not null)
                 {
                     if (!executionSignals.TryBeginApprovalInvocation())
@@ -271,7 +271,7 @@ public sealed class AgentCapabilityToolFactory(
                 {
                     try
                     {
-                        executionSignals.CompleteApprovalInvocation(null, null);
+                        executionSignals!.CompleteApprovalInvocation(null, null);
                     }
                     catch (InvalidOperationException)
                     {
