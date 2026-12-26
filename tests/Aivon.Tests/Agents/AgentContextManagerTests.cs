@@ -54,7 +54,7 @@ public sealed class AgentContextManagerTests
             ConversationSummaryProtected = protector.Protect(
                 tenantId, "context-summary", snapshotId, "The customer prefers email."),
             CurrentTaskContextProtected = protector.Protect(
-                tenantId, "context-task", Guid.Empty, "{\"caseId\":\"CASE-42\"}"),
+                tenantId, "context-task", snapshotId, "{\"caseId\":\"CASE-42\"}"),
             LastSummarizedSequence = 1,
             UpdatedAt = now
         });
