@@ -46,7 +46,15 @@ public sealed record QueryDefinition(
     int MaximumPageSize = 100,
     string? RequiredPermission = null,
     bool IsEnabled = true,
-    string? SearchCapabilityId = null);
+    string? SearchCapabilityId = null)
+{
+    /// <summary>Maps allowed entity filter fields to explicit input argument names on the search capability.</summary>
+    public IReadOnlyDictionary<string, string> SearchArgumentMappings { get; init; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    public string PageArgumentName { get; init; } = "pageNumber";
+    public string PageSizeArgumentName { get; init; } = "pageSize";
+}
 
 public interface IQueryDefinitionGenerator
 {
