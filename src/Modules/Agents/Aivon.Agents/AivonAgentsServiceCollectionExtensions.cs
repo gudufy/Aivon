@@ -16,6 +16,7 @@ public static class AivonAgentsServiceCollectionExtensions
         services.TryAddSingleton<AgentDataProtector>();
         services.TryAddScoped<AgentCapabilityToolFactory>();
         services.TryAddScoped<AgentConversationService>();
+        services.TryAddScoped<AgentRunApplicationService>();
         services.TryAddScoped<IAgentRuntime, MafAgentRuntime>();
         return services;
     }
