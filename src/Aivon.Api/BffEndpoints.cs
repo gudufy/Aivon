@@ -580,6 +580,24 @@ internal static class BffEndpoints
             }
         });
 
+        group.MapGet("/conversations/{conversationId:guid}", async (
+            Guid conversationId,
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            AgentConversationService conversations,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var conversation = await conversations.GetAsync(
+                resolution.Tenant.TenantId, userId, conversationId, cancellationToken);
+            return conversation is null ? Results.NotFound() : Results.Ok(conversation);
+        });
+
         group.MapGet("/conversations/{conversationId:guid}/messages", async (
             Guid conversationId,
             HttpContext httpContext,
