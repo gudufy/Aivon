@@ -1,3 +1,4 @@
+using Aivon.Abstractions.Authorization;
 using Aivon.Capabilities;
 using Aivon.ControlPlane.Persistence;
 using Aivon.Crm.Domain;
@@ -6,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Aivon.Crm.Application.Customers;
 
 internal sealed class SearchCustomerTagsHandler(
-    ITenantDbContextFactory tenantDbContextFactory)
+    ITenantDbContextFactory tenantDbContextFactory,
+    IResourceAuthorizationService resourceAuthorizationService)
     : ICapabilityHandler<SearchCustomerTagsInput, CustomerTagSearchResult>
 {
     public async ValueTask<CustomerTagSearchResult> HandleAsync(
@@ -29,8 +31,17 @@ internal sealed class SearchCustomerTagsHandler(
         }
 
         if (input.CustomerId is Guid customerId)
+        {
+            var customer = await db.Set<Customer>().SingleOrDefaultAsync(
+                item => item.Id == customerId, cancellationToken);
+            if (customer is null ||
+                !await resourceAuthorizationService.AuthorizeAsync(
+                    context, customer, "Customer", "crm.customer.view", cancellationToken))
+                throw new UnauthorizedAccessException("The caller cannot view tags for this customer.");
+
             query = query.Where(tag => db.Set<CustomerTagMapping>().Any(mapping =>
                 mapping.TagId == tag.Id && mapping.CustomerId == customerId));
+        }
 
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
