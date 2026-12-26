@@ -50,6 +50,7 @@ public sealed class TenantDbContext(
     public DbSet<AIConversationMessage> AIConversationMessages => Set<AIConversationMessage>();
     public DbSet<AIAgentSession> AIAgentSessions => Set<AIAgentSession>();
     public DbSet<AIAgentRun> AIAgentRuns => Set<AIAgentRun>();
+    public DbSet<AIAgentRunLock> AIAgentRunLocks => Set<AIAgentRunLock>();
     public DbSet<AIAgentRunEvent> AIAgentRunEvents => Set<AIAgentRunEvent>();
     public DbSet<AIAgentToolCall> AIAgentToolCalls => Set<AIAgentToolCall>();
 
@@ -186,12 +187,21 @@ public sealed class TenantDbContext(
             e.Property(x => x.CurrentStep).HasMaxLength(160);
             e.Property(x => x.ErrorCode).HasMaxLength(100);
             e.Property(x => x.ErrorMessage).HasMaxLength(2000);
-            e.Property(x => x.LeaseOwner).HasMaxLength(200);
-            e.Property(x => x.LeaseGeneration).IsConcurrencyToken();
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.CreatedAt });
             e.HasIndex(x => new { x.TenantId, x.Status, x.LeaseExpiresAt, x.CreatedAt });
             e.HasIndex(x => new { x.TenantId, x.WorkflowRunId });
+        });
+
+        modelBuilder.Entity<AIAgentRunLock>(e =>
+        {
+            e.ToTable("AIAgentRunLocks");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.LeaseOwner).HasMaxLength(200);
+            e.Property(x => x.Generation).IsConcurrencyToken();
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.TenantId, x.AgentRunId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.LeaseOwner, x.LeaseExpiresAt });
         });
 
         modelBuilder.Entity<AIAgentRunEvent>(e =>
