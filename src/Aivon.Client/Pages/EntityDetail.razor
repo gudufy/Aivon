@@ -93,7 +93,14 @@ else if (_entity is not null && _form is not null)
             _record = record;
             if (!string.IsNullOrWhiteSpace(_entity.OwnerAssignmentCapabilityId))
             {
-                _tenantMembers = await Auth.GetTenantMembersAsync();
+                try
+                {
+                    _tenantMembers = await Auth.GetTenantMembersAsync();
+                }
+                catch (HttpRequestException)
+                {
+                    _tenantMembers = [];
+                }
                 if (TryGet(_record, _entity.OwnerAssignmentFieldName, out var ownerId) &&
                     ownerId.ValueKind == JsonValueKind.String)
                     _selectedOwnerUserId = ownerId.GetString() ?? string.Empty;
