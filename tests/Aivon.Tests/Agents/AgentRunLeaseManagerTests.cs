@@ -153,7 +153,7 @@ public sealed class AgentRunLeaseManagerTests
                 options, tenantId, [new CrmTenantModelContributor()]);
             var claimed = await verify.AIAgentRuns.SingleAsync();
             Assert.Equal(AIAgentRunStatus.Running, claimed.Status);
-            Assert.Contains(claimed.LeaseOwner, new[] { "worker-a", "worker-b" });
+            Assert.Contains(claimedLock.LeaseOwner, new[] { "worker-a", "worker-b" });
             var claimedLock = await verify.AIAgentRunLocks.SingleAsync(x => x.AgentRunId == claimed.Id);
             Assert.Equal(1, claimedLock.Generation);
         }
@@ -181,7 +181,6 @@ public sealed class AgentRunLeaseManagerTests
             TenantId = tenantId,
             AgentRunId = run.Id,
             LeaseOwner = "dead-worker",
-            LeaseGeneration = 0,
             LeaseExpiresAt = now.AddSeconds(-1),
             LastHeartbeatAt = now.AddMinutes(-1),
             Generation = 7
