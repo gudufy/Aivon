@@ -74,6 +74,26 @@ public sealed class AgentRunLeaseManager(
             runLock.LastHeartbeatAt = now;
             runLock.Generation++;
 
+            run.LastEventSequence++;
+            var startedEventId = Guid.CreateVersion7();
+            var startedPayload = JsonSerializer.Serialize(new
+            {
+                runId = run.Id,
+                workerId,
+                leaseGeneration = runLock.Generation
+            });
+            db.AIAgentRunEvents.Add(new AIAgentRunEvent
+            {
+                Id = startedEventId,
+                TenantId = tenantId,
+                AgentRunId = run.Id,
+                Sequence = run.LastEventSequence,
+                EventType = "RunStarted",
+                PayloadJson = dataProtector.Protect(
+                    tenantId, "run-event", startedEventId, startedPayload),
+                CreatedAt = now
+            });
+
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
