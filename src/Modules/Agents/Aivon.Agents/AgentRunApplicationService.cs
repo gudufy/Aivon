@@ -92,6 +92,17 @@ public sealed class AgentRunApplicationService(
         if (cancellationRegistry.Cancel(runId))
             return true;
 
+        // A hosted worker is cancelled through the persisted CancelRequested state.
+        // Keep that state while its lease is active so it can stop cooperatively and
+        // finalize its own run instead of racing an immediate API-side terminal update.
+        var activeWorkerLease = await db.AIAgentRunLocks.AsNoTracking().AnyAsync(x =>
+            x.AgentRunId == runId &&
+            x.LeaseOwner != null &&
+            x.LeaseExpiresAt > timeProvider.GetUtcNow(),
+            cancellationToken);
+        if (run.Status == AIAgentRunStatus.CancelRequested && activeWorkerLease)
+            return true;
+
         await db.Entry(run).ReloadAsync(cancellationToken);
         if (AgentRunStateMachine.IsTerminal(run.Status))
             return run.Status == AIAgentRunStatus.Cancelled;
