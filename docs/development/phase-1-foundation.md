@@ -36,6 +36,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 - SecretReference-based connection string resolution (configuration adapter only; production secret manager is still required).
 - Tenant query filters, TenantId stamping/validation, composite tenant alternate keys and composite tenant foreign keys.
 - Scoped TenantDbContextFactory serializes concurrent context creation and disposal, returns one context per scope and rejects cross-tenant reuse.
+- Capability transaction initialization rolls back and disposes the transaction on cancellation or any exception; cleanup failures cannot mask the original initialization exception. Transaction-scope disposal clears audit/tracking state while guaranteeing transaction disposal.
 - SQL Server rowversion mapping for tenant entities.
 - Tenant role, permission definition, role-permission and tenant-member-role tables.
 - Tenant role creation, permission assignment, membership-checked role assignment and revocation services.
@@ -109,3 +110,10 @@ The following are not to be treated as implemented until code and tests exist:
 - Security tests must include cross-tenant and unauthorized cases.
 - Long-running workers must be tested for lease expiry, duplicate delivery, cancellation, recovery and idempotency.
 - CI success is required before a milestone is marked verified.
+
+
+## Latest verification note
+
+- Commit `2a9305500e` passed both Push and Pull Request CI runs: Restore, Release Build, automated tests, and Shared/Dedicated tenant migration runner.
+- Commit `52c51e4303` further hardened transaction cleanup so rollback/dispose failures during initialization do not mask the original failure, and transaction-scope cleanup always reaches transaction disposal. This commit is pending CI validation.
+- The approved 21 architecture Markdown documents are the source of truth; implementation status here is not a replacement for those documents.
