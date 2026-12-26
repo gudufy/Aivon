@@ -111,6 +111,14 @@ public sealed record EntityDefinition(
 
     public string? ConcurrencyFieldName { get; init; }
 
+    public string? OwnerAssignmentCapabilityId { get; init; }
+
+    public string OwnerAssignmentIdArgumentName { get; init; } = "id";
+
+    public string OwnerAssignmentUserArgumentName { get; init; } = "ownerUserId";
+
+    public string OwnerAssignmentFieldName { get; init; } = "OwnerUserId";
+
     public IReadOnlyDictionary<string, string> SearchArgumentMappings { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
