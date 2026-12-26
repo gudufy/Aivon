@@ -57,7 +57,8 @@ public static class CustomerMetadata
                 DeleteCapabilityId: "crm.customer-contact.disable",
                 Order: 0)
             {
-                ResultCollectionProperty = "Contacts"
+                ResultCollectionProperty = "Contacts",
+                ChildIdArgumentName = "contactId"
             },
             new(
                 Name: "FollowUps",
