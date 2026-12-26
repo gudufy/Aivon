@@ -171,6 +171,28 @@ public sealed class CapabilityApprovalSqlServerTests
             Assert.DoesNotContain(
                 db.ChangeTracker.Entries<CapabilityIdempotencyRecord>(),
                 entry => entry.State != EntityState.Detached);
+
+            // A failure while committing the command must roll back the business row and
+            // release the transaction when the async scope is disposed.
+            var commitFailureContext = CreateContext(tenantId, initiatorId) with
+            {
+                IdempotencyKey = "transaction-commit-cancel-1"
+            };
+            await using (var failedCommit = await transactionBehavior.BeginAsync(
+                failureDescriptor, input, commitFailureContext, Guid.CreateVersion7(), CancellationToken.None))
+            {
+                db.Add(new Customer(
+                    Guid.CreateVersion7(), tenantId, "TX-COMMIT-FAIL", "Must roll back on commit failure",
+                    CustomerType.Company, initiatorId, DateTimeOffset.UtcNow));
+                saveChangesInterceptor.FailNextSave();
+                await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+                    await failedCommit.CommitAsync(new ApprovalTestResult("must-not-commit"), CancellationToken.None));
+            }
+
+            Assert.Null(db.Database.CurrentTransaction);
+            Assert.Equal(0, await db.Set<Customer>().CountAsync(x => x.Code == "TX-COMMIT-FAIL"));
+            Assert.Null(await db.CapabilityIdempotencyRecords.AsNoTracking().SingleOrDefaultAsync(
+                x => x.IdempotencyKey == "transaction-commit-cancel-1"));
         }
         finally
         {
