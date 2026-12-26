@@ -30,7 +30,10 @@ public sealed class MafAgentRuntime(
         var innerChatClient = modelClientResolver.GetClient(definition.ModelKey)
             ?? throw new InvalidOperationException(
                 $"No IChatClient is registered for agent model key '{definition.ModelKey}'.");
-        var budget = new AgentExecutionBudget(definition.ExecutionPolicy);
+        var budget = new AgentExecutionBudget(
+            definition.ExecutionPolicy,
+            request.Context?.ModelCallsConsumed ?? 0,
+            request.Context?.StepsConsumed ?? 0);
         var chatClient = new BudgetedChatClient(innerChatClient, budget, executionSignals);
         IChatClient agentChatClient = chatClient;
         if (definition.ExecutionPolicy.MaxContextWindowTokens is int maxContextWindowTokens)
