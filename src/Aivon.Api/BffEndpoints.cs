@@ -521,7 +521,9 @@ internal static class BffEndpoints
                     AssociateCapabilityId = await CanUseRelationshipCapabilityAsync(relationship.AssociateCapabilityId)
                         ? relationship.AssociateCapabilityId : null,
                     DisassociateCapabilityId = await CanUseRelationshipCapabilityAsync(relationship.DisassociateCapabilityId)
-                        ? relationship.DisassociateCapabilityId : null
+                        ? relationship.DisassociateCapabilityId : null,
+                    TargetSearchCapabilityId = await CanUseRelationshipCapabilityAsync(relationship.TargetSearchCapabilityId)
+                        ? relationship.TargetSearchCapabilityId : null
                 });
             }
 
