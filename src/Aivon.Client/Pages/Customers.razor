@@ -141,6 +141,7 @@
              _relationshipMetadata.TryGetValue(contactsRelationship.TargetEntityId, out var contactsMetadata))
         {
             <DynamicRelationshipGrid Relationship="@contactsRelationship" TargetEntity="@contactsMetadata"
+                                      ParentId="@_selected.Id"
                                       ParentRecord="@JsonSerializer.SerializeToElement(_selected)"
                                       CanCreate="@CanCapability(contactsRelationship.CreateCapabilityId)"
                                       CanUpdate="@CanCapability(contactsRelationship.UpdateCapabilityId)"
@@ -288,9 +289,12 @@
              _relationshipMetadata.TryGetValue(tagsRelationship.TargetEntityId, out var tagsMetadata))
         {
             <DynamicRelationshipGrid Relationship="@tagsRelationship" TargetEntity="@tagsMetadata"
+                                      ParentId="@_selected.Id"
                                       ParentRecord="@JsonSerializer.SerializeToElement(_selected)"
                                       CanCreate="@CanCapability(tagsRelationship.CreateCapabilityId)"
+                                      CanAssociate="@(CanCapability(tagsRelationship.AssociateCapabilityId) && CanCapability(tagsRelationship.TargetSearchCapabilityId))"
                                       CanDisassociate="@CanCapability(tagsRelationship.DisassociateCapabilityId)"
+                                      OnChanged="@ReloadSelectedAsync"
                                       OnCreate="@(() => _showTagEditor = true)"
                                       OnDisassociate="@RemoveTagFromGridAsync" />
         }
@@ -299,6 +303,7 @@
              _relationshipMetadata.TryGetValue(followUpsRelationship.TargetEntityId, out var followUpsMetadata))
         {
             <DynamicRelationshipGrid Relationship="@followUpsRelationship" TargetEntity="@followUpsMetadata"
+                                      ParentId="@_selected.Id"
                                       ParentRecord="@JsonSerializer.SerializeToElement(_selected)"
                                       CanCreate="@CanCapability(followUpsRelationship.CreateCapabilityId)"
                                       OnCreate="@(() => _showFollowUpEditor = true)" />
