@@ -16,12 +16,11 @@ public sealed class AgentCapabilityToolFactory(
     AgentDataProtector dataProtector,
     TimeProvider timeProvider)
 {
-    public IReadOnlyList<AITool> CreateTools(AgentDefinition definition, AgentRunRequest request)
+    public IReadOnlyList<AITool> CreateTools(AgentDefinition definition, AgentRunRequest request, AgentExecutionBudget budget)
     {
+        ArgumentNullException.ThrowIfNull(budget);
         var maxConcurrentTools = Math.Clamp(definition.ExecutionPolicy.MaxConcurrentTools, 1, 32);
-        var maxToolCalls = Math.Clamp(definition.ExecutionPolicy.MaxToolCalls, 1, 1000);
         var gate = new SemaphoreSlim(maxConcurrentTools, maxConcurrentTools);
-        var toolCallCount = 0;
         var tools = new List<AITool>();
         foreach (var binding in definition.CapabilityBindings)
         {
@@ -45,8 +44,7 @@ public sealed class AgentCapabilityToolFactory(
                 dataProtector,
                 timeProvider,
                 gate,
-                () => Interlocked.Increment(ref toolCallCount),
-                maxToolCalls);
+                budget);
             var functionName = ToToolName(descriptor.Id);
             var function = AIFunctionFactory.Create(
                 (Func<JsonElement, CancellationToken, Task<string>>)session.InvokeAsync,
@@ -77,8 +75,7 @@ public sealed class AgentCapabilityToolFactory(
         AgentDataProtector dataProtector,
         TimeProvider timeProvider,
         SemaphoreSlim gate,
-        Func<int> incrementToolCallCount,
-        int maxToolCalls)
+        AgentExecutionBudget budget)
     {
         [Description("Arguments for the capability, encoded as a JSON object.")]
         public async Task<string> InvokeAsync(
@@ -88,12 +85,12 @@ public sealed class AgentCapabilityToolFactory(
             await gate.WaitAsync(cancellationToken);
             try
             {
-                if (incrementToolCallCount() > maxToolCalls)
+                if (!budget.TryConsumeToolCall(out var budgetErrorCode))
                 {
                     return JsonSerializer.Serialize(new
                     {
                         status = "Rejected",
-                        errorCode = "AGENT_TOOL_CALL_LIMIT_REACHED"
+                        errorCode = budgetErrorCode
                     });
                 }
 
