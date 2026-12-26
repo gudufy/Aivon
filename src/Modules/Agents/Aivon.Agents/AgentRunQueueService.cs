@@ -239,7 +239,9 @@ public sealed class AgentRunQueueService(
             : null;
         var type = eventType switch
         {
-            "RunQueued" or "RunStarted" => AgentRuntimeEventType.RunStarted,
+            "RunQueued" => AgentRuntimeEventType.RunQueued,
+            "RunStarted" => AgentRuntimeEventType.RunStarted,
+            "RunInputReceived" => AgentRuntimeEventType.RunInputReceived,
             "TextDelta" => AgentRuntimeEventType.TextDelta,
             "ToolStarted" => AgentRuntimeEventType.ToolStarted,
             "ToolCompleted" => AgentRuntimeEventType.ToolCompleted,
