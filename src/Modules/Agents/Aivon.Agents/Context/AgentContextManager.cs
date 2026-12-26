@@ -67,6 +67,14 @@ public sealed class AgentContextManager(
         }
 
         var summaryWatermark = snapshot?.LastSummarizedSequence ?? 0;
+        var currentTurnStartSequence = await db.AIConversationMessages.AsNoTracking()
+            .Where(x => x.ConversationId == request.ConversationId &&
+                        x.TurnId == request.TurnId)
+            .Select(x => (long?)x.Sequence)
+            .MinAsync(cancellationToken);
+        if (currentTurnStartSequence is null)
+            throw new InvalidOperationException("The current AgentRun turn has no persisted conversation message.");
+
         var contextWindow = Math.Clamp(
             request.MaxContextWindowTokens ?? DefaultContextWindowTokens,
             2048, 1_000_000);
@@ -81,7 +89,7 @@ public sealed class AgentContextManager(
         var candidates = await db.AIConversationMessages.AsNoTracking()
             .Where(x => x.ConversationId == request.ConversationId &&
                         x.Sequence > summaryWatermark &&
-                        x.TurnId != request.TurnId &&
+                        x.Sequence < currentTurnStartSequence.Value &&
                         (x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.User ||
                          x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.Assistant))
             .OrderByDescending(x => x.Sequence)
