@@ -82,13 +82,6 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("LastHeartbeatAt")
                     .HasColumnType("datetimeoffset");
 
-                b.Property<DateTimeOffset?>("LeaseExpiresAt")
-                    .HasColumnType("datetimeoffset");
-
-                b.Property<string>("LeaseOwner")
-                    .HasMaxLength(200)
-                    .HasColumnType("nvarchar(200)");
-
                 b.Property<string>("ModelKey")
                     .IsRequired()
                     .HasMaxLength(120)
@@ -126,7 +119,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TenantId", "ConversationId", "CreatedAt");
 
-                b.HasIndex("TenantId", "Status", "LeaseExpiresAt", "CreatedAt");
+                b.HasIndex("TenantId", "Status", "CreatedAt");
 
                 b.ToTable("AIAgentRuns");
             });
