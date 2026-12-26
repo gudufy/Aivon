@@ -138,6 +138,43 @@ public sealed class AgentRunLeaseManager(
     }
 
     /// <summary>
+    /// Releases a lease only when the caller still owns the matching fencing generation.
+    /// Incrementing the generation invalidates any delayed work from the released worker.
+    /// </summary>
+    public async Task<bool> ReleaseAsync(
+        AgentRunLease lease,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        if (lease.TenantId == Guid.Empty || lease.RunId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(lease.WorkerId) || lease.Generation < 1)
+            return false;
+
+        var db = await tenantDbContextFactory.CreateAsync(lease.TenantId, cancellationToken);
+        var runLock = await db.AIAgentRunLocks.SingleOrDefaultAsync(
+            x => x.AgentRunId == lease.RunId &&
+                 x.LeaseOwner == lease.WorkerId &&
+                 x.Generation == lease.Generation,
+            cancellationToken);
+        if (runLock is null)
+            return false;
+
+        runLock.LeaseOwner = null;
+        runLock.LeaseExpiresAt = null;
+        runLock.LastHeartbeatAt = DateTimeOffset.UtcNow;
+        runLock.Generation++;
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// An expired in-flight AgentRun is not blindly requeued: its last ToolCall may
     /// have an unknown external outcome. It is moved to RequiresIntervention until
     /// the tool outcomes can be reconciled safely.
