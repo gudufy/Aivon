@@ -26,7 +26,7 @@ public sealed class AgentRunApplicationServiceTests
         var conversation = await conversations.CreateAsync(tenantId, userId, "crm-assistant", "CRM");
 
         var service = new AgentRunApplicationService(
-            factory, registry, runtime, protector, cancellationRegistry, TimeProvider.System);
+            factory, registry, runtime, protector, cancellationRegistry, new AgentRunStateMachine(), TimeProvider.System);
         var context = new CapabilityExecutionContext(
             tenantId,
             new ActorContext(userId, null, "Test User", true),
@@ -87,7 +87,7 @@ public sealed class AgentRunApplicationServiceTests
         var service = new AgentRunApplicationService(
             factory, registry, new SuccessfulAgentRuntime(),
             new AgentDataProtector(new EphemeralDataProtectionProvider()),
-            new AgentRunCancellationRegistry(), TimeProvider.System);
+            new AgentRunCancellationRegistry(), new AgentRunStateMachine(), TimeProvider.System);
         var conversation = await new AgentConversationService(
             factory, registry, TimeProvider.System).CreateAsync(
                 tenantId, userId, "crm-assistant", null);
@@ -154,7 +154,7 @@ public sealed class AgentRunApplicationServiceTests
         var conversation = await conversations.CreateAsync(tenantId, userId, "crm-assistant", null);
         var service = new AgentRunApplicationService(
             factory, registry, new BlockingAgentRuntime(), protector,
-            cancellationRegistry, TimeProvider.System);
+            cancellationRegistry, new AgentRunStateMachine(), TimeProvider.System);
         var context = new CapabilityExecutionContext(
             tenantId,
             new ActorContext(userId, null, "Test User", true),
