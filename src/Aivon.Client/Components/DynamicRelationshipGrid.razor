@@ -98,9 +98,9 @@
     [Parameter] public EventCallback<JsonElement> OnDisassociate { get; set; }
 
     private IReadOnlyList<EntityFieldDto> VisibleFields =>
-        TargetEntity.Fields.Where(field => field.IsVisible &&
-            field.Name is not "Id" and not "TenantId" and not "RowVersion")
-            .OrderBy(field => field.Name == "Name" ? 0 : 1)
+        TargetEntity.Fields.Where(metadataField => metadataField.IsVisible &&
+            metadataField.Name is not "Id" and not "TenantId" and not "RowVersion")
+            .OrderBy(metadataField => metadataField.Name == "Name" ? 0 : 1)
             .ToArray();
 
     private string GetKey(JsonElement item) =>
