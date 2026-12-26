@@ -53,8 +53,21 @@ public sealed record EntityRelationshipDefinition(
     bool IsVisible = true,
     int Order = 0)
 {
-    /// <summary>Collection property projected from the list capability result.</summary>
+    /// <summary>Collection property projected from the list capability result (legacy, bounded detail projection only).</summary>
     public string? ResultCollectionProperty { get; init; }
+
+    /// <summary>
+    /// Query definition used to load this relationship independently. When configured,
+    /// the relationship must be executed through the metadata query pipeline rather than
+    /// relying on an unbounded collection embedded in the parent detail result.
+    /// </summary>
+    public string? QueryDefinitionId { get; init; }
+
+    /// <summary>
+    /// Field on the target entity that must be constrained to the current parent ID by
+    /// the server-side relationship query endpoint. The client cannot override this constraint.
+    /// </summary>
+    public string? ParentFilterFieldName { get; init; }
 
     /// <summary>Search capability used to select target rows in a many-to-many editor.</summary>
     public string? TargetSearchCapabilityId { get; init; }
