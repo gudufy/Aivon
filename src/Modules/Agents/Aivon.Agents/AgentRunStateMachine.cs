@@ -73,13 +73,9 @@ public sealed class AgentRunStateMachine
             case AIAgentRunStatus.WaitingForApproval:
             case AIAgentRunStatus.WaitingForExternalEvent:
             case AIAgentRunStatus.Paused:
-                run.LeaseOwner = null;
-                run.LeaseExpiresAt = null;
                 break;
 
             case AIAgentRunStatus.RequiresIntervention:
-                run.LeaseOwner = null;
-                run.LeaseExpiresAt = null;
                 run.ErrorCode = errorCode;
                 run.ErrorMessage = errorMessage;
                 break;
@@ -89,8 +85,6 @@ public sealed class AgentRunStateMachine
             case AIAgentRunStatus.Cancelled:
             case AIAgentRunStatus.Expired:
                 run.CompletedAt = occurredAt;
-                run.LeaseOwner = null;
-                run.LeaseExpiresAt = null;
                 run.ErrorCode = errorCode;
                 run.ErrorMessage = errorMessage;
                 break;
