@@ -48,3 +48,10 @@
 .picker-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 2px;border-top:1px solid #edf0f5;font-size:12px;color:#536176}
 .picker-row:first-of-type{margin-top:10px}
 .picker-row button:disabled{color:#98a2b2;cursor:default}
+
+.grid-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid #edf0f5}
+.search-box{display:flex;align-items:center;gap:8px;min-width:280px;max-width:520px;flex:1}
+.search-box .form-input{flex:1}
+.muted-text{font-size:12px;color:#8792a3}
+.table-sort{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer;padding:0}
+.pagination-bar{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:14px 16px;border-top:1px solid #edf0f5;font-size:12px;color:#68768a}
