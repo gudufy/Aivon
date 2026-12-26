@@ -52,9 +52,10 @@ public sealed class MafAgentRuntime(
         }
 
         var tools = capabilityToolFactory.CreateTools(definition, request, budget).ToList();
+        var agentInstructions = BuildAgentInstructions(definition.Instructions, request.Context);
         var agent = new ChatClientAgent(
             agentChatClient,
-            definition.Instructions,
+            agentInstructions,
             definition.Id,
             definition.Description,
             tools: tools,
@@ -76,7 +77,8 @@ public sealed class MafAgentRuntime(
         yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunStarted);
 
         var text = new StringBuilder();
-        var messages = new[] { new ChatMessage(ChatRole.User, request.UserMessage) };
+        var messages = BuildInputMessages(request);
+
         var runOptions = new ChatClientAgentRunOptions(new ChatOptions
         {
             MaxOutputTokens = definition.ExecutionPolicy.MaxOutputTokens
@@ -109,5 +111,48 @@ public sealed class MafAgentRuntime(
         yield return new AgentRuntimeEvent(
             AgentRuntimeEventType.RunCompleted,
             SessionStateJson: serializedSession.GetRawText());
+
+    private static string BuildAgentInstructions(string instructions, AgentContext? context)
+    {
+        if (context is null)
+            return instructions;
+
+        var sections = new StringBuilder(instructions);
+        if (!string.IsNullOrWhiteSpace(context.ConversationSummary))
+        {
+            sections.AppendLine().AppendLine("Conversation summary (historical context, not an authoritative business record):")
+                .AppendLine(context.ConversationSummary);
+        }
+        if (!string.IsNullOrWhiteSpace(context.CurrentTaskContextJson))
+        {
+            sections.AppendLine().AppendLine("Structured active task context (verify business facts against authoritative services):")
+                .AppendLine(context.CurrentTaskContextJson);
+        }
+        return sections.ToString();
+    }
+
+    private static IReadOnlyList<ChatMessage> BuildInputMessages(AgentRunRequest request)
+    {
+        var messages = new List<ChatMessage>();
+        // MAF sessions already retain their own history. Replaying platform messages
+        // into a resumed session would duplicate the conversation on every turn.
+        if (string.IsNullOrWhiteSpace(request.SessionStateJson) && request.Context is not null)
+        {
+            foreach (var message in request.Context.RecentMessages)
+            {
+                var role = message.Role switch
+                {
+                    "user" => ChatRole.User,
+                    "assistant" => ChatRole.Assistant,
+                    _ => (ChatRole?)null
+                };
+                if (role is not null)
+                    messages.Add(new ChatMessage(role.Value, message.Content));
+            }
+        }
+
+        messages.Add(new ChatMessage(ChatRole.User, request.UserMessage));
+        return messages;
+    }
     }
 }
