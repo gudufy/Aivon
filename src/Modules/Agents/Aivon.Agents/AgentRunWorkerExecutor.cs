@@ -189,7 +189,8 @@ public sealed class AgentRunWorkerExecutor(
                         run.Id,
                         run.TurnId,
                         definition.ExecutionPolicy.MaxContextWindowTokens,
-                        definition.ExecutionPolicy.MaxOutputTokens),
+                        definition.ExecutionPolicy.MaxOutputTokens,
+                        definition.CapabilityBindings.Select(x => x.CapabilityId).ToArray()),
                     cancellationToken);
             }
             catch (Exception exception) when (exception is InvalidOperationException or
