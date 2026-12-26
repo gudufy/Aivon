@@ -1,3 +1,3 @@
 migration=AddAgentContextSnapshotConversationFk
 source=TenantDbContext
-retry=tenant-agent-context-snapshot-conversation-fk
+retry=tenant-agent-context-snapshot-conversation-fk-v2
