@@ -245,8 +245,13 @@ public sealed class AgentRunQueueService(
             "ToolCompleted" => AgentRuntimeEventType.ToolCompleted,
             "MessageCompleted" => AgentRuntimeEventType.MessageCompleted,
             "RunCompleted" => AgentRuntimeEventType.RunCompleted,
-            "RunFailed" or "RunExpired" or "RunRequiresIntervention" => AgentRuntimeEventType.RunFailed,
-            "RunCancelled" => AgentRuntimeEventType.RunFailed,
+            "RunFailed" or "RunExpired" => AgentRuntimeEventType.RunFailed,
+            "RunCancelled" => AgentRuntimeEventType.RunCancelled,
+            "RunRequiresIntervention" => AgentRuntimeEventType.RunRequiresIntervention,
+            "RunWaitingForInput" => AgentRuntimeEventType.RunWaitingForInput,
+            "RunWaitingForApproval" => AgentRuntimeEventType.RunWaitingForApproval,
+            "RunWaitingForExternalEvent" => AgentRuntimeEventType.RunWaitingForExternalEvent,
+            "RunPaused" => AgentRuntimeEventType.RunPaused,
             _ => (AgentRuntimeEventType?)null
         };
         return type is null
