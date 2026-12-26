@@ -45,6 +45,7 @@ internal sealed class UpdateCustomerContactHandler(
 
         await fieldPermissionPolicy.EnsureCanWriteAsync(
             context, cancellationToken,
+            ("Contacts.Name", true),
             ("Contacts.Phone", !string.IsNullOrWhiteSpace(input.Phone)),
             ("Contacts.Email", !string.IsNullOrWhiteSpace(input.Email)));
 
