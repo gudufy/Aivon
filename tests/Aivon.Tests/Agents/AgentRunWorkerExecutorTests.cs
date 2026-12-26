@@ -140,6 +140,137 @@ public sealed class AgentRunWorkerExecutorTests
         Assert.Equal([1L, 2L], events.Select(x => x.Sequence));
     }
 
+    [Fact]
+    public async Task Unresolved_tool_call_requires_intervention_instead_of_marking_run_succeeded()
+    {
+        using var tenantFactory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var turnId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+
+        await using var controlDb = new ControlDbContext(
+            new DbContextOptionsBuilder<ControlDbContext>()
+                .UseInMemoryDatabase($"control-{Guid.CreateVersion7():N}")
+                .Options);
+        var tenant = new TenantRecord
+        {
+            Id = tenantId,
+            Key = "tenant-test",
+            Name = "Tenant Test",
+            IsActive = true
+        };
+        var user = new UserRecord
+        {
+            Id = userId,
+            UserName = "agent-owner",
+            DisplayName = "Agent Owner",
+            IsActive = true
+        };
+        controlDb.Tenants.Add(tenant);
+        controlDb.Users.Add(user);
+        controlDb.TenantMemberships.Add(new TenantMembershipRecord
+        {
+            TenantId = tenantId,
+            UserId = userId,
+            User = user,
+            Tenant = tenant,
+            IsActive = true,
+            Status = TenantMembershipStatus.Active
+        });
+        await controlDb.SaveChangesAsync();
+
+        var db = await tenantFactory.CreateAsync(tenantId, CancellationToken.None);
+        var conversation = new AIConversation
+        {
+            Id = conversationId,
+            TenantId = tenantId,
+            OwnerUserId = userId,
+            AgentId = "crm-assistant",
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var run = new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            AgentId = "crm-assistant",
+            AgentVersion = "1.0",
+            ModelKey = "default",
+            InitiatorUserId = userId,
+            Status = AIAgentRunStatus.Running,
+            CreatedAt = now,
+            StartedAt = now
+        };
+        db.AIConversations.Add(conversation);
+        db.AIAgentRuns.Add(run);
+        db.AIConversationMessages.Add(new AIConversationMessage
+        {
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            Sequence = 1,
+            Role = AIConversationMessageRole.User,
+            Content = "Perform an external action",
+            CreatedAt = now
+        });
+        db.AIAgentRunLocks.Add(new AIAgentRunLock
+        {
+            TenantId = tenantId,
+            AgentRunId = runId,
+            AgentRun = run,
+            LeaseOwner = "worker-test",
+            LeaseExpiresAt = now.AddMinutes(1),
+            LastHeartbeatAt = now,
+            Generation = 4
+        });
+        db.AIAgentToolCalls.Add(new AIAgentToolCall
+        {
+            TenantId = tenantId,
+            AgentRunId = runId,
+            ToolCallId = "uncertain-tool-call",
+            CapabilityId = "crm.customer.update",
+            Status = AIAgentToolCallStatus.Running,
+            InputJson = "{\"customerId\":\"sample\"}",
+            StartedAt = now,
+            ErrorCode = "agent.tool.outcome-unknown"
+        });
+        await db.SaveChangesAsync();
+
+        var definition = new AgentDefinition(
+            "crm-assistant", "CRM Assistant", "Test agent", "1.0", "default",
+            "You are a test agent.", [], new AgentExecutionPolicy());
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var executor = new AgentRunWorkerExecutor(
+            controlDb,
+            tenantFactory,
+            new AgentDefinitionRegistry([definition]),
+            new SuccessfulAgentRuntime(),
+            protector,
+            new AgentRunStateMachine(),
+            TimeProvider.System);
+
+        await executor.ExecuteAsync(new AgentRunLease(
+            tenantId, runId, "worker-test", 4, now.AddMinutes(1)));
+
+        var verify = await tenantFactory.CreateAsync(tenantId, CancellationToken.None);
+        var persistedRun = await verify.AIAgentRuns.SingleAsync(x => x.Id == runId);
+        var events = await verify.AIAgentRunEvents
+            .Where(x => x.AgentRunId == runId)
+            .OrderBy(x => x.Sequence)
+            .ToListAsync();
+
+        Assert.Equal(AIAgentRunStatus.RequiresIntervention, persistedRun.Status);
+        Assert.Equal("agent.run.tool-outcome-unknown", persistedRun.ErrorCode);
+        Assert.Contains(events, x => x.EventType == "RunRequiresIntervention");
+        Assert.Equal(AIAgentToolCallStatus.Running,
+            (await verify.AIAgentToolCalls.SingleAsync()).Status);
+    }
+
     private sealed class SuccessfulAgentRuntime : IAgentRuntime
     {
         public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
