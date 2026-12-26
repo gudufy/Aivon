@@ -187,6 +187,7 @@ public sealed record EntityRelationshipDefinitionDto(
 {
     public string? ParentIdArgumentName { get; init; }
     public string? TargetIdArgumentName { get; init; }
+    public string? ChildIdArgumentName { get; init; }
     public string AssociationFlagArgumentName { get; init; } = "attach";
 }
 
