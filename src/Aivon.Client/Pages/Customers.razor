@@ -1,4 +1,5 @@
 @page "/customers"
+@using System.Text.Json
 @attribute [Authorize]
 @inject AivonApiClient Api
 @inject AuthApiClient Auth
@@ -136,21 +137,15 @@
             <div><span>状态</span><strong>@StatusName(_selected.Status)</strong></div>
             <div><span>创建时间</span><strong>@_selected.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</strong></div>
         </div>
-        @if (_selected.Contacts.Count > 0)
+        @if (FindRelationship("Contacts") is { } contactsRelationship &&
+             _relationshipMetadata.TryGetValue(contactsRelationship.TargetEntityId, out var contactsMetadata))
         {
-            <h3 class="detail-subtitle">联系人</h3>
-            <div class="contact-list">
-                @foreach (var contact in _selected.Contacts)
-                {
-                    <div class="contact-row">
-                        <strong>@contact.Name</strong>
-                        <span>@contact.Position</span>
-                        <span>@contact.Phone</span>
-                        <span>@contact.Email</span>
-                        @if (contact.IsPrimary) { <span class="primary-tag">主要联系人</span> }
-                    </div>
-                }
-            </div>
+            <DynamicRelationshipGrid Relationship="@contactsRelationship" TargetEntity="@contactsMetadata"
+                                      Items="@JsonSerializer.SerializeToElement(_selected.Contacts)"
+                                      CanCreate="@Can(contactsRelationship.CreateCapabilityId)"
+                                      CanDelete="@Can(contactsRelationship.DeleteCapabilityId)"
+                                      OnCreate="@(() => _showContactEditor = true)"
+                                      OnDelete="@DisableContactFromGridAsync" />
         }
 
         <div class="detail-tools">
@@ -302,42 +297,24 @@
             </section>
         }
 
-        @if (_selected.Tags is { Count: > 0 })
+        @if (FindRelationship("Tags") is { } tagsRelationship &&
+             _relationshipMetadata.TryGetValue(tagsRelationship.TargetEntityId, out var tagsMetadata))
         {
-            <h3 class="detail-subtitle">客户标签</h3>
-            <div class="tag-list">
-                @foreach (var tag in _selected.Tags)
-                {
-                    <span class="customer-tag">
-                        @tag.Name
-                        @if (Can("crm.customer-tag.change"))
-                        {
-                            <button title="移除标签" @onclick="() => RemoveTagAsync(tag)">×</button>
-                        }
-                    </span>
-                }
-            </div>
+            <DynamicRelationshipGrid Relationship="@tagsRelationship" TargetEntity="@tagsMetadata"
+                                      Items="@JsonSerializer.SerializeToElement(_selected.Tags ?? [])"
+                                      CanCreate="@Can(tagsRelationship.CreateCapabilityId)"
+                                      CanDisassociate="@Can(tagsRelationship.DisassociateCapabilityId)"
+                                      OnCreate="@(() => _showTagEditor = true)"
+                                      OnDisassociate="@RemoveTagFromGridAsync" />
         }
 
-        @if (_selected.FollowUps is { Count: > 0 })
+        @if (FindRelationship("FollowUps") is { } followUpsRelationship &&
+             _relationshipMetadata.TryGetValue(followUpsRelationship.TargetEntityId, out var followUpsMetadata))
         {
-            <h3 class="detail-subtitle">跟进记录</h3>
-            <div class="follow-up-list">
-                @foreach (var followUp in _selected.FollowUps)
-                {
-                    <article class="follow-up-item">
-                        <div class="follow-up-meta">
-                            <strong>@FollowUpTypeName(followUp.FollowUpType)</strong>
-                            <span>@followUp.FollowUpAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
-                        </div>
-                        <p>@followUp.Content</p>
-                        @if (followUp.NextFollowUpAt is not null)
-                        {
-                            <small>下次跟进：@followUp.NextFollowUpAt.Value.ToLocalTime().ToString("yyyy-MM-dd")</small>
-                        }
-                    </article>
-                }
-            </div>
+            <DynamicRelationshipGrid Relationship="@followUpsRelationship" TargetEntity="@followUpsMetadata"
+                                      Items="@JsonSerializer.SerializeToElement(_selected.FollowUps ?? [])"
+                                      CanCreate="@Can(followUpsRelationship.CreateCapabilityId)"
+                                      OnCreate="@(() => _showFollowUpEditor = true)" />
         }
     </section>
 }
@@ -438,6 +415,8 @@
     private FormDefinitionDto? _createForm;
     private FormDefinitionDto? _editForm;
     private EntityDefinitionDto? _metadata;
+    private FormDefinitionDto? _viewForm;
+    private readonly Dictionary<string, EntityDefinitionDto> _relationshipMetadata = new(StringComparer.OrdinalIgnoreCase);
     private QueryDefinitionDto? _queryDefinition;
     private int _count;
     private bool _loading;
@@ -488,6 +467,13 @@
             _createForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.create");
             _editForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.edit");
             _metadata = await Api.GetAsync<EntityDefinitionDto>("/api/bff/metadata/entities/crm.customer");
+            _viewForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.view");
+            foreach (var relationship in _viewForm.Relationships)
+            {
+                var targetMetadata = await Api.GetAsync<EntityDefinitionDto>(
+                    $"/api/bff/metadata/entities/{Uri.EscapeDataString(relationship.TargetEntityId)}");
+                _relationshipMetadata[relationship.TargetEntityId] = targetMetadata;
+            }
             _queryDefinition = (await Api.GetAsync<List<QueryDefinitionDto>>(
                 "/api/bff/metadata/entities/crm.customer/queries")).FirstOrDefault();
             if (Can("form.instance.list"))
@@ -529,6 +515,48 @@
         ?? ActiveFormFields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal))?.Label
         ?? fallback;
 
+
+    private EntityRelationshipDefinitionDto? FindRelationship(string name) =>
+        _viewForm?.Relationships.FirstOrDefault(x =>
+            string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private async Task DisableContactFromGridAsync(JsonElement item)
+    {
+        var idText = item.TryGetProperty("id", out var idValue) ? idValue.ToString() :
+            item.TryGetProperty("Id", out idValue) ? idValue.ToString() : null;
+        if (_selected is null || !Guid.TryParse(idText, out var contactId))
+            return;
+
+        if (!await JS.InvokeAsync<bool>("confirm", "确定停用该联系人吗？"))
+            return;
+
+        try
+        {
+            await Api.ExecuteCapabilityAsync<bool>(
+                "crm.customer-contact.disable",
+                new { customerId = _selected.Id, contactId },
+                requiresIdempotencyKey: true);
+            await ReloadSelectedAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private async Task RemoveTagFromGridAsync(JsonElement item)
+    {
+        var idText = item.TryGetProperty("id", out var idValue) ? idValue.ToString() :
+            item.TryGetProperty("Id", out idValue) ? idValue.ToString() : null;
+        if (!Guid.TryParse(idText, out var tagId))
+            return;
+
+        var code = item.TryGetProperty("code", out var codeValue) ? codeValue.ToString() :
+            item.TryGetProperty("Code", out codeValue) ? codeValue.ToString() : string.Empty;
+        var name = item.TryGetProperty("name", out var nameValue) ? nameValue.ToString() :
+            item.TryGetProperty("Name", out nameValue) ? nameValue.ToString() : string.Empty;
+        await RemoveTagAsync(new CustomerTagDto(tagId, code ?? string.Empty, name ?? string.Empty));
+    }
 
     private async Task LoadDataAsync(LoadDataArgs args)
     {
