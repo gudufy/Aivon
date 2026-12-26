@@ -162,7 +162,7 @@ public sealed class AgentApprovalApplicationService(
         CancellationToken cancellationToken = default)
     {
         EnsureContext(tenantId, context);
-        var request = await LoadAgentApprovalAsync(tenantId, approvalId, cancellationToken);
+        var request = await LoadAgentApprovalAsync(tenantId, approvalId, context, cancellationToken);
         await approvalService.RejectAsync(approvalId, comment, context, cancellationToken);
         var executionContext = context with
         {
