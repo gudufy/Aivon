@@ -51,7 +51,13 @@ public enum AgentRuntimeEventType
     ToolCompleted = 4,
     MessageCompleted = 5,
     RunCompleted = 6,
-    RunFailed = 7
+    RunFailed = 7,
+    RunCancelled = 8,
+    RunRequiresIntervention = 9,
+    RunWaitingForInput = 10,
+    RunWaitingForApproval = 11,
+    RunWaitingForExternalEvent = 12,
+    RunPaused = 13
 }
 
 public sealed record AgentRuntimeEvent(
