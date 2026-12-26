@@ -49,7 +49,8 @@ public sealed class CrmModule : IAivonModule
             DefaultSorting: [new("Name"), new("Code")],
             PageSize: 20,
             MaximumPageSize: 100,
-            RequiredPermission: "crm.customer.view"));
+            RequiredPermission: "crm.customer.view",
+            SearchCapabilityId: "crm.customer.search"));
         var formGenerator = new DefaultFormDefinitionGenerator();
         var createForm = formGenerator.Generate(
             customerMetadata, FormPurpose.Create, "crm.customer.create");
