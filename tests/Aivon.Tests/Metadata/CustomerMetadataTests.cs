@@ -24,7 +24,14 @@ public sealed class CustomerMetadataTests
         var owner = Assert.Single(definition.Fields, x => x.Name == "OwnerUserId");
         Assert.Equal("identity.user", owner.ReferenceEntityId);
         Assert.True(owner.IsFilterable);
+        Assert.Equal(EntityCrudStrategy.CustomCapabilities, definition.CrudStrategy);
         Assert.Equal("crm.customer.search", definition.DefaultSearchCapabilityId);
+        Assert.Equal("crm.customer.get", definition.DefaultDetailCapabilityId);
+        Assert.Equal("customerId", definition.DetailIdArgumentName);
+        Assert.Equal("crm.customer.create", definition.CreateCapabilityId);
+        Assert.Equal("crm.customer.update", definition.UpdateCapabilityId);
+        Assert.Equal("customerId", definition.UpdateIdArgumentName);
+        Assert.Equal("RowVersion", definition.ConcurrencyFieldName);
         Assert.Equal("keyword", definition.SearchArgumentMappings["Name"]);
         Assert.Equal("keyword", definition.SearchArgumentMappings["Code"]);
         Assert.Equal("type", definition.SearchArgumentMappings["Type"]);
