@@ -809,66 +809,6 @@ internal static class BffEndpoints
             }
         });
 
-        group.MapPost("/agent-runs/{runId:guid}/external-events", async (
-            Guid runId,
-            AgentExternalEventRequest request,
-            HttpContext httpContext,
-            IAntiforgery antiforgery,
-            ITenantResolver tenantResolver,
-            AgentRunQueueService agentRuns,
-            CancellationToken cancellationToken) =>
-        {
-            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
-                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
-            if (string.IsNullOrWhiteSpace(request.EventSource) ||
-                string.IsNullOrWhiteSpace(request.DeduplicationKey) ||
-                string.IsNullOrWhiteSpace(request.PayloadJson) ||
-                request.EventSource.Length > 120 ||
-                request.DeduplicationKey.Length > 200 ||
-                request.PayloadJson.Length > 16000)
-                return Results.BadRequest(new { error = "INVALID_EXTERNAL_EVENT" });
-
-            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
-            if (resolution is null)
-                return Results.Forbid();
-            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
-                return Results.Unauthorized();
-
-            var context = new CapabilityExecutionContext(
-                resolution.Tenant.TenantId,
-                new ActorContext(userId, null, httpContext.User.Identity?.Name, true),
-                new CallerContext(CapabilityCallerType.UI),
-                Guid.CreateVersion7())
-            {
-                OrganizationId = GetOrganizationId(httpContext.User)
-            };
-
-            try
-            {
-                var receipt = await agentRuns.ResumeWithExternalEventAsync(
-                    resolution.Tenant.TenantId, userId, runId,
-                    request.EventSource, request.DeduplicationKey, request.PayloadJson,
-                    context, cancellationToken);
-                return Results.Accepted($"/api/bff/agent-runs/{runId}", receipt);
-            }
-            catch (KeyNotFoundException)
-            {
-                return Results.NotFound();
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return Results.Forbid();
-            }
-            catch (ArgumentException)
-            {
-                return Results.BadRequest(new { error = "INVALID_EXTERNAL_EVENT_PAYLOAD" });
-            }
-            catch (InvalidOperationException)
-            {
-                return Results.Conflict(new { error = "AGENT_RUN_NOT_WAITING_FOR_EXTERNAL_EVENT_OR_DUPLICATE_KEY_CONFLICT" });
-            }
-        });
-
         group.MapPost("/agent-runs/{runId:guid}/cancel", async (
             Guid runId,
             HttpContext httpContext,
@@ -1174,7 +1114,6 @@ internal static class BffEndpoints
     private sealed record CreateAgentConversationRequest(string? Title);
     private sealed record AgentRunMessageRequest(string Content);
     private sealed record AgentRunInputRequest(string Content);
-    private sealed record AgentExternalEventRequest(string EventSource, string DeduplicationKey, string PayloadJson);
     private sealed record AgentApprovalDecisionRequest(string? Comment);
     private sealed record SwitchTenantRequest(Guid TenantId);
     private sealed record SwitchOrganizationRequest(Guid? OrganizationId);
