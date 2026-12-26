@@ -103,7 +103,7 @@ public sealed class AgentContextManager(
         if (summaryTokens + otherFixedTokens > availableTokens)
         {
             var maximumSummaryTokens = Math.Min(
-                512,
+                Math.Clamp(request.MaxOutputTokens, 64, 1024),
                 availableTokens - otherFixedTokens - 128);
             if (contextReducer is null ||
                 snapshotWriter is null ||
@@ -202,7 +202,7 @@ public sealed class AgentContextManager(
             if (reductionMessages.Count > 0)
             {
                 var maximumSummaryTokens = Math.Min(
-                    512,
+                    Math.Clamp(request.MaxOutputTokens, 64, 1024),
                     availableTokens - otherFixedTokens - 128);
                 if (maximumSummaryTokens >= 64)
                 {
