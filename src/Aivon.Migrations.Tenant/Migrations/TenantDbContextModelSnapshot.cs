@@ -568,6 +568,18 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AuditRecords");
             });
 
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunLock", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.AIAgentRun", "AgentRun")
+                    .WithOne()
+                    .HasForeignKey("Aivon.ControlPlane.Entities.AIAgentRunLock", "TenantId", "AgentRunId")
+                    .HasPrincipalKey("Aivon.ControlPlane.Entities.AIAgentRun", "TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("AgentRun");
+            });
+
         modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityApprovalAction", b =>
             {
                 b.Property<Guid>("Id")
