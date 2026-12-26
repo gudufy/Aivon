@@ -118,7 +118,7 @@ public sealed class AgentRunQueueServiceTests
         Assert.Equal(2, messages.Count);
         Assert.Equal("Here is the missing information", messages[1].Content);
         Assert.Equal(original.TurnId, messages[1].TurnId);
-        Assert.Equal(["RunQueued", "RunInputReceived", "RunQueued"],
+        Assert.Equal(["RunQueued", "RunInputReceived", "RunResumed", "RunQueued"],
             events.Select(x => x.EventType));
         Assert.Equal(2, outbox.Count);
     }
