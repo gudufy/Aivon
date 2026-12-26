@@ -35,6 +35,67 @@ public sealed class EntityMetadataRegistryTests
         Assert.Equal("attach", tags.AssociationFlagArgumentName);
     }
 
+
+    [Fact]
+    public void Registry_accepts_explicit_independent_relationship_query_mapping()
+    {
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Contacts", "Contacts", EntityRelationshipKind.OneToMany,
+                    "crm.contact", "crm.customer.get",
+                    ParentKeyField: "Id", ChildKeyField: "CustomerId")
+                {
+                    ResultCollectionProperty = "Contacts",
+                    QueryDefinitionId = "crm.contact.by-customer",
+                    ParentFilterFieldName = "CustomerId"
+                }
+            ]
+        };
+
+        var registry = new EntityMetadataRegistry([
+            definition,
+            new EntityDefinition("crm.contact", "Contact", 1, [])
+        ]);
+
+        var relationship = Assert.Single(registry.Get("crm.customer")!.Relationships);
+        Assert.Equal("crm.contact.by-customer", relationship.QueryDefinitionId);
+        Assert.Equal("CustomerId", relationship.ParentFilterFieldName);
+    }
+
+    [Theory]
+    [InlineData("CustomerId;drop", null)]
+    [InlineData(null, "crm.contact;drop")]
+    public void Registry_rejects_unsafe_independent_relationship_query_mapping(
+        string? parentFilterFieldName, string? queryDefinitionId)
+    {
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Contacts", "Contacts", EntityRelationshipKind.OneToMany,
+                    "crm.contact", "crm.customer.get",
+                    ParentKeyField: "Id", ChildKeyField: "CustomerId")
+                {
+                    ResultCollectionProperty = "Contacts",
+                    ParentFilterFieldName = parentFilterFieldName,
+                    QueryDefinitionId = queryDefinitionId
+                }
+            ]
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            new EntityMetadataRegistry([
+                definition,
+                new EntityDefinition("crm.contact", "Contact", 1, [])
+            ]));
+
+        Assert.Contains("invalid child key, identifier or independent query mapping", exception.Message);
+    }
+
     [Fact]
     public void Registry_infers_read_only_strategy_and_preserves_standard_crud_strategy()
     {
