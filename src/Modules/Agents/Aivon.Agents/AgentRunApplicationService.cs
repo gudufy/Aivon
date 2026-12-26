@@ -207,7 +207,7 @@ public sealed class AgentRunApplicationService(
         var finalized = false;
         try
         {
-            yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunStarted);
+            yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunStarted, RunId: runId, ConversationId: conversationId, Sequence: 1);
 
         var request = new AgentRunRequest(
             tenantId,
@@ -295,7 +295,7 @@ public sealed class AgentRunApplicationService(
                 }
 
                 if (runtimeEvent.Type != AgentRuntimeEventType.RunStarted)
-                    yield return runtimeEvent;
+                    yield return runtimeEvent with { RunId = runId, ConversationId = conversationId };
             }
         }
 
@@ -381,12 +381,18 @@ public sealed class AgentRunApplicationService(
             yield return new AgentRuntimeEvent(
                 AgentRuntimeEventType.RunCompleted,
                 Text: responseText.ToString(),
-                SessionStateJson: null);
+                SessionStateJson: null,
+                RunId: runId,
+                ConversationId: conversationId,
+                Sequence: run.LastEventSequence);
         else
             yield return new AgentRuntimeEvent(
                 AgentRuntimeEventType.RunFailed,
                 ErrorCode: run.ErrorCode,
-                ErrorMessage: failureMessage ?? run.ErrorMessage);
+                ErrorMessage: failureMessage ?? run.ErrorMessage,
+                RunId: runId,
+                ConversationId: conversationId,
+                Sequence: run.LastEventSequence);
         }
         finally
         {
