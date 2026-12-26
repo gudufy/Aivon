@@ -274,6 +274,79 @@ public sealed class AgentRunQueueServiceTests
     }
 
     [Fact]
+    public async Task External_event_is_deduplicated_and_resumes_the_same_run_atomically()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        await SeedConversationAsync(factory, tenantId, userId, conversationId);
+        var protector = CreateProtector();
+        var service = CreateService(factory, protector);
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+        var queued = await service.EnqueueAsync(
+            tenantId, userId, conversationId, "Wait for payment confirmation", context);
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var run = await db.AIAgentRuns.SingleAsync(x => x.Id == queued.Id);
+        var now = DateTimeOffset.UtcNow;
+        var stateMachine = new AgentRunStateMachine();
+        stateMachine.Transition(run, AIAgentRunStatus.Running, now);
+        stateMachine.Transition(run, AIAgentRunStatus.WaitingForExternalEvent, now);
+        await db.SaveChangesAsync();
+
+        const string payload = "{\"paymentId\":\"pay-123\",\"status\":\"settled\"}";
+        var receipt = await service.ResumeWithExternalEventAsync(
+            tenantId, userId, run.Id, "payment-provider", "evt-123", payload, context);
+
+        var afterFirstDelivery = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var resumedRun = await afterFirstDelivery.AIAgentRuns.SingleAsync(x => x.Id == run.Id);
+        var messages = await afterFirstDelivery.AIConversationMessages
+            .Where(x => x.TurnId == run.TurnId).OrderBy(x => x.Sequence).ToListAsync();
+        var events = await afterFirstDelivery.AIAgentRunEvents
+            .Where(x => x.AgentRunId == run.Id).OrderBy(x => x.Sequence).ToListAsync();
+        var outboxCount = await afterFirstDelivery.OutboxMessages
+            .CountAsync(x => x.EventType == "AgentRun.Queued");
+
+        Assert.False(receipt.Duplicate);
+        Assert.Equal(run.Id, receipt.Run.Id);
+        Assert.Equal(run.TurnId, receipt.Run.TurnId);
+        Assert.Equal(AIAgentRunStatus.Queued, resumedRun.Status);
+        Assert.Equal(AIConversationMessageRole.System, messages[^1].Role);
+        Assert.Equal(AIConversationContentType.SystemNotice, messages[^1].ContentType);
+        Assert.Contains("untrusted data", messages[^1].Content);
+        Assert.Contains("pay-123", messages[^1].Content);
+        Assert.Equal("ExternalEventReceived", events[^3].EventType);
+        Assert.Equal("payment-provider", events[^3].EventSource);
+        Assert.Equal("evt-123", events[^3].DeduplicationKey);
+        Assert.Equal("RunResumed", events[^2].EventType);
+        Assert.Equal("RunQueued", events[^1].EventType);
+        Assert.Equal(2, outboxCount);
+
+        var duplicate = await service.ResumeWithExternalEventAsync(
+            tenantId, userId, run.Id, "payment-provider", "evt-123", payload, context);
+        Assert.True(duplicate.Duplicate);
+        Assert.Equal(run.Id, duplicate.Run.Id);
+
+        var afterDuplicate = await factory.CreateAsync(tenantId, CancellationToken.None);
+        Assert.Equal(1, await afterDuplicate.AIAgentRunEvents.CountAsync(
+            x => x.AgentRunId == run.Id && x.EventType == "ExternalEventReceived"));
+        Assert.Equal(2, await afterDuplicate.OutboxMessages.CountAsync(
+            x => x.EventType == "AgentRun.Queued"));
+        Assert.Equal(2, await afterDuplicate.AIConversationMessages.CountAsync(
+            x => x.TurnId == run.TurnId));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ResumeWithExternalEventAsync(
+                tenantId, userId, run.Id, "payment-provider", "evt-123",
+                "{\"paymentId\":\"pay-123\",\"status\":\"failed\"}", context));
+    }
+
+    [Fact]
     public async Task Event_reader_finishes_when_run_requires_intervention()
     {
         using var factory = new InMemoryTenantDbContextFactory();
