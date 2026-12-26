@@ -360,6 +360,81 @@ public sealed class AgentContextManagerTests
     }
 
     [Fact]
+    public async Task BuildAsync_compacts_an_existing_summary_that_exceeds_the_context_budget()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var ownerId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var turnId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var snapshotId = Guid.CreateVersion7();
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        db.AIConversations.Add(new AIConversation
+        {
+            Id = conversationId,
+            TenantId = tenantId,
+            OwnerUserId = ownerId,
+            AgentId = "test-agent",
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+        db.AIAgentRuns.Add(new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            AgentId = "test-agent",
+            AgentVersion = "1",
+            ModelKey = "default",
+            InitiatorUserId = ownerId,
+            CreatedAt = now,
+            Status = AIAgentRunStatus.Running
+        });
+        db.AIAgentContextSnapshots.Add(new AIAgentContextSnapshot
+        {
+            Id = snapshotId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            ConversationSummaryProtected = protector.Protect(
+                tenantId, "context-summary", snapshotId, new string('x', 3000)),
+            LastSummarizedSequence = 1,
+            UpdatedAt = now
+        });
+        db.AIConversationMessages.AddRange(
+            Message(tenantId, conversationId, Guid.CreateVersion7(), 2,
+                AIConversationMessageRole.Assistant, "Recent answer", now),
+            Message(tenantId, conversationId, turnId, 3,
+                AIConversationMessageRole.User, "Current request", now));
+        await db.SaveChangesAsync();
+
+        var reducer = new StubAgentContextReducer("Short compacted summary.");
+        var writer = new AgentContextSnapshotWriter(factory, protector, TimeProvider.System);
+        var manager = new AgentContextManager(factory, protector, reducer, writer);
+
+        var context = await manager.BuildAsync(new AgentContextRequest(
+            tenantId, conversationId, ownerId, runId, turnId,
+            MaxContextWindowTokens: 2048,
+            MaxOutputTokens: 512,
+            CurrentUserMessage: "Current request",
+            ModelKey: "default",
+            MaxModelCalls: 3,
+            MaxSteps: 8));
+
+        Assert.Equal("Short compacted summary.", context.ConversationSummary);
+        Assert.Equal(1, context.ModelCallsConsumed);
+        var persisted = await db.AIAgentContextSnapshots.SingleAsync(
+            x => x.ConversationId == conversationId);
+        Assert.Equal(1, persisted.LastSummarizedSequence);
+        Assert.Equal("Short compacted summary.",
+            protector.Unprotect(tenantId, "context-summary", persisted.Id,
+                persisted.ConversationSummaryProtected!));
+    }
+
+    [Fact]
     public void ExecutionBudget_reserves_calls_and_steps_consumed_by_context_reduction()
     {
         var budget = new AgentExecutionBudget(
