@@ -1,0 +1,266 @@
+@page "/entities/{EntityId}"
+@using System.Text.Json
+@using Aivon.Client.Services
+@inject AivonApiClient Api
+
+<PageTitle>@(_entity?.DisplayName ?? "数据列表") - Aivon</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>@(_query?.DisplayName ?? _entity?.DisplayName ?? "数据列表")</h1>
+        <p>@(_entity?.Description ?? "由实体元数据驱动的动态列表。")</p>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="page-state">正在加载…</div>
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+else if (_entity is not null && _query is not null)
+{
+    <section class="grid-card">
+        <div class="grid-toolbar">
+            <div class="search-box">
+                <input class="form-input" placeholder="搜索…" @bind="_keyword" @bind:event="oninput"
+                       @onkeydown="HandleSearchKeyDown" />
+                <button class="button primary" type="button" @onclick="SearchAsync" disabled="@_searching">搜索</button>
+            </div>
+            <span class="muted-text">共 @_totalCount 条记录</span>
+        </div>
+
+        @if (_searching)
+        {
+            <div class="page-state compact-state">正在查询…</div>
+        }
+        else if (_items.Count == 0)
+        {
+            <div class="page-state compact-state">暂无数据</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            @foreach (var column in _query.Columns.OrderBy(x => x.Order).Where(x => x.IsVisible))
+                            {
+                                <th>
+                                    <button type="button" class="table-sort" @onclick="() => SortAsync(column.FieldName)">
+                                        @FieldLabel(column.FieldName)
+                                        @if (_sortField == column.FieldName)
+                                        {
+                                            <span>@(_descending ? "↓" : "↑")</span>
+                                        }
+                                    </button>
+                                </th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _items)
+                        {
+                            <tr @key="RecordKey(item)">
+                                @foreach (var column in _query.Columns.OrderBy(x => x.Order).Where(x => x.IsVisible))
+                                {
+                                    <td>@FormatValue(item, column)</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <div class="pagination-bar">
+            <button type="button" class="button subtle small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _searching)">上一页</button>
+            <span>第 @_page 页</span>
+            <button type="button" class="button subtle small" @onclick="NextPageAsync" disabled="@(_page * _pageSize >= _totalCount || _searching)">下一页</button>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public string EntityId { get; set; } = string.Empty;
+
+    private EntityDefinitionDto? _entity;
+    private QueryDefinitionDto? _query;
+    private readonly List<JsonElement> _items = [];
+    private string _keyword = string.Empty;
+    private string? _error;
+    private string? _sortField;
+    private bool _descending;
+    private bool _loading = true;
+    private bool _searching;
+    private int _page = 1;
+    private int _pageSize = 20;
+    private int _totalCount;
+    private string? _keywordField;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _entity = await Api.GetAsync<EntityDefinitionDto>(
+                $"/api/bff/metadata/entities/{Uri.EscapeDataString(EntityId)}");
+            var queries = await Api.GetAsync<IReadOnlyList<QueryDefinitionDto>>(
+                $"/api/bff/metadata/entities/{Uri.EscapeDataString(EntityId)}/queries");
+            _query = queries.FirstOrDefault(x => x.IsEnabled && !string.IsNullOrWhiteSpace(x.SearchCapabilityId));
+            if (_query is null)
+            {
+                _error = "该实体尚未配置可执行的列表查询 Capability。";
+                return;
+            }
+
+            _pageSize = _query.PageSize;
+            _keywordField = _entity.Fields.FirstOrDefault(field =>
+                field.IsSearchable &&
+                _query.SearchArgumentMappings.ContainsKey(field.Name) &&
+                _query.Filters.Any(filter =>
+                    filter.FieldName == field.Name && filter.Operators.Contains(2)))?.Name;
+            var defaultSort = _query.DefaultSorting.FirstOrDefault();
+            _sortField = defaultSort?.FieldName;
+            _descending = defaultSort?.Direction == 2;
+            await LoadPageAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadPageAsync()
+    {
+        if (_query is null || _entity is null)
+            return;
+
+        _searching = true;
+        _error = null;
+        try
+        {
+            var filters = string.IsNullOrWhiteSpace(_keyword) || string.IsNullOrWhiteSpace(_keywordField)
+                ? Array.Empty<QueryFilterRequestDto>()
+                : [new QueryFilterRequestDto(
+                    _keywordField,
+                    2,
+                    JsonSerializer.SerializeToElement(_keyword.Trim()))];
+            var sorting = string.IsNullOrWhiteSpace(_sortField)
+                ? Array.Empty<QuerySortRequestDto>()
+                : [new QuerySortRequestDto(_sortField, _descending ? 2 : 1)];
+            var request = new QueryRequestDto(_page, _pageSize, filters, sorting);
+            var response = await Api.PostAsync<JsonElement>(
+                $"/api/bff/metadata/entities/{Uri.EscapeDataString(EntityId)}/queries/{Uri.EscapeDataString(_query.Id)}/execute",
+                request);
+
+            if (!TryGet(response, "data", out var data) ||
+                data.ValueKind != JsonValueKind.Object ||
+                !TryGet(data, "items", out var items) ||
+                items.ValueKind != JsonValueKind.Array)
+                throw new AivonApiException(500, "查询 Capability 未返回标准分页结果。");
+
+            _items.Clear();
+            _items.AddRange(items.EnumerateArray().Select(item => item.Clone()));
+            _totalCount = TryGet(data, "totalCount", out var total) && total.TryGetInt32(out var count)
+                ? count : _items.Count;
+            _page = TryGet(data, "pageNumber", out var page) && page.TryGetInt32(out var pageNumber)
+                ? pageNumber : _page;
+            _pageSize = TryGet(data, "pageSize", out var size) && size.TryGetInt32(out var actualSize)
+                ? actualSize : _pageSize;
+        }
+        catch (AivonApiException exception)
+        {
+            _items.Clear();
+            _error = exception.Message;
+        }
+        finally
+        {
+            _searching = false;
+        }
+    }
+
+    private async Task SearchAsync()
+    {
+        _page = 1;
+        await LoadPageAsync();
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+            await SearchAsync();
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (_page <= 1) return;
+        _page--;
+        await LoadPageAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (_page * _pageSize >= _totalCount) return;
+        _page++;
+        await LoadPageAsync();
+    }
+
+    private async Task SortAsync(string fieldName)
+    {
+        if (_sortField == fieldName)
+            _descending = !_descending;
+        else
+        {
+            _sortField = fieldName;
+            _descending = false;
+        }
+        _page = 1;
+        await LoadPageAsync();
+    }
+
+    private string FieldLabel(string name) =>
+        _entity?.Fields.FirstOrDefault(x => x.Name == name)?.DisplayName ?? name;
+
+    private static string RecordKey(JsonElement item) =>
+        TryGet(item, "id", out var id) ? id.ToString() :
+        TryGet(item, "code", out var code) ? code.ToString() : item.GetRawText();
+
+    private string FormatValue(JsonElement item, QueryColumnDto column)
+    {
+        if (!TryGet(item, column.FieldName, out var value) ||
+            value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return "—";
+        var field = _entity?.Fields.FirstOrDefault(x => x.Name == column.FieldName);
+        if (field?.Kind == 2 && int.TryParse(value.ToString(), out var option))
+            return field.Options?.FirstOrDefault(x => x.Value == option.ToString())?.Label ?? value.ToString();
+        if (value.ValueKind == JsonValueKind.True) return "是";
+        if (value.ValueKind == JsonValueKind.False) return "否";
+        if (value.ValueKind == JsonValueKind.String &&
+            DateTimeOffset.TryParse(value.GetString(), out var date))
+            return date.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        return value.ToString();
+    }
+
+    private static bool TryGet(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+        }
+        value = default;
+        return false;
+    }
+}
