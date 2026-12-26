@@ -110,6 +110,68 @@ public sealed class AgentRunApplicationServiceTests
     }
 
     [Fact]
+    public async Task Cancellation_of_leased_worker_run_remains_cancel_requested_until_worker_finalizes()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var turnId = Guid.CreateVersion7();
+        var factory = new InMemoryTenantDbContextFactory();
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var stateMachine = new AgentRunStateMachine();
+        var now = DateTimeOffset.UtcNow;
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var run = new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            AgentId = "crm-assistant",
+            AgentVersion = "1.0",
+            ModelKey = "default",
+            InitiatorUserId = userId,
+            Status = AIAgentRunStatus.Running,
+            CreatedAt = now,
+            StartedAt = now
+        };
+        db.AIAgentRuns.Add(run);
+        db.AIAgentRunLocks.Add(new AIAgentRunLock
+        {
+            TenantId = tenantId,
+            AgentRunId = runId,
+            AgentRun = run,
+            LeaseOwner = "background-worker",
+            LeaseExpiresAt = now.AddMinutes(1),
+            LastHeartbeatAt = now,
+            Generation = 2
+        });
+        await db.SaveChangesAsync();
+
+        var service = new AgentRunApplicationService(
+            factory,
+            new AgentDefinitionRegistry([Definition("crm-assistant")]),
+            new SuccessfulAgentRuntime(),
+            protector,
+            new AgentRunCancellationRegistry(),
+            stateMachine,
+            TimeProvider.System);
+
+        Assert.True(await service.CancelAsync(tenantId, userId, runId));
+
+        var persisted = await (await factory.CreateAsync(tenantId, CancellationToken.None))
+            .AIAgentRuns.SingleAsync(x => x.Id == runId);
+        Assert.Equal(AIAgentRunStatus.CancelRequested, persisted.Status);
+        var leaseManager = new AgentRunLeaseManager(factory, stateMachine, protector);
+        var renewal = await leaseManager.RenewAsync(
+            new AgentRunLease(tenantId, runId, "background-worker", 2, now.AddMinutes(1)),
+            now.AddSeconds(1),
+            TimeSpan.FromSeconds(30));
+        Assert.Null(renewal);
+    }
+
+    [Fact]
     public async Task Subsequent_turn_restores_the_encrypted_agent_session()
     {
         var tenantId = Guid.CreateVersion7();
