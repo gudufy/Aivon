@@ -132,6 +132,28 @@ public sealed class CrmModule : IAivonModule
                 Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow,
                 RequiresIdempotencyKey = true
             });
+        services.AddCapability<UpdateCustomerContactInput, CustomerContactDetail?, UpdateCustomerContactHandler>(
+            new CapabilityDescriptor(
+                "crm.customer-contact.update",
+                "修改客户联系人",
+                "修改指定客户下的联系人资料。",
+                RequiredPermission: "crm.customer.update",
+                RiskLevel: CapabilityRiskLevel.Medium)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
+            });
+        services.AddCapability<DisableCustomerContactInput, bool, DisableCustomerContactHandler>(
+            new CapabilityDescriptor(
+                "crm.customer-contact.disable",
+                "停用客户联系人",
+                "软停用指定客户下的联系人，不物理删除历史记录。",
+                RequiredPermission: "crm.customer.update",
+                RiskLevel: CapabilityRiskLevel.Medium)
+            {
+                Kind = CapabilityKind.Command,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow
+            });
         services.AddCapability<AddCustomerFollowUpInput, Guid, AddCustomerFollowUpHandler>(
             new CapabilityDescriptor(
                 "crm.customer.follow-up.add",
