@@ -140,9 +140,6 @@ public sealed class DefaultFormDefinitionGenerator : IFormDefinitionGenerator
 
 public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
 {
-    private static readonly FormPurpose[] GeneratedPurposes =
-        [FormPurpose.Create, FormPurpose.Edit, FormPurpose.View];
-
     private readonly IReadOnlyDictionary<string, FormDefinition> _byId;
     private readonly IEntityMetadataRegistry? _entityMetadataRegistry;
     private readonly IFormDefinitionGenerator? _generator;
@@ -172,7 +169,7 @@ public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
 
         foreach (var entity in metadataRegistry.GetAll().Where(x => x.IsEnabled))
         {
-            foreach (var purpose in GeneratedPurposes)
+            foreach (var purpose in GetGeneratedPurposes(entity))
             {
                 var generatedId = $"{entity.Name}.{purpose.ToString().ToLowerInvariant()}";
                 if (!string.Equals(generatedId, formId, StringComparison.OrdinalIgnoreCase))
@@ -201,7 +198,7 @@ public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
         {
             foreach (var entity in metadataRegistry.GetAll().Where(x => x.IsEnabled))
             {
-                foreach (var purpose in GeneratedPurposes)
+                foreach (var purpose in GetGeneratedPurposes(entity))
                 {
                     var id = $"{entity.Name}.{purpose.ToString().ToLowerInvariant()}";
                     if (_byId.ContainsKey(id))
@@ -212,6 +209,11 @@ public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
         }
         return result.Values.ToArray();
     }
+
+    private static IReadOnlyList<FormPurpose> GetGeneratedPurposes(EntityDefinition entity) =>
+        entity.CrudStrategy == EntityCrudStrategy.ReadOnly
+            ? [FormPurpose.View]
+            : [FormPurpose.Create, FormPurpose.Edit, FormPurpose.View];
 
     private static IReadOnlyDictionary<string, FormDefinition> Build(IEnumerable<FormDefinition> definitions)
     {
