@@ -100,14 +100,6 @@ else if (_entity is not null && _form is not null)
 
     private void Edit() => Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}/{RecordId:D}/edit");
 
-    private static string Display(JsonElement value) => value.ValueKind switch
-    {
-        JsonValueKind.Null or JsonValueKind.Undefined => "—",
-        JsonValueKind.True => "是",
-        JsonValueKind.False => "否",
-        _ => value.ToString()
-    };
-
     private static bool TryGet(JsonElement element, string name, out JsonElement value)
     {
         if (element.ValueKind == JsonValueKind.Object)
