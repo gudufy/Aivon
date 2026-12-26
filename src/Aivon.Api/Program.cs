@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using System.Security.Claims;
 using Aivon.Api;
+using Aivon.Agents.Runtime;
 using Aivon.Capabilities;
 using Aivon.ControlPlane;
 using Aivon.ControlPlane.Entities;
@@ -20,6 +21,7 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAivon(modules => modules.AddModule<CrmModule>().AddModule<FormsModule>());
 builder.Services.AddAivonCapabilities();
+builder.Services.AddAivonAgents();
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
