@@ -434,7 +434,6 @@ public sealed class AgentRunApplicationService(
             if (!finalized)
             {
                 cancellationRegistry.Cancel(runId);
-                await db.Entry(run).ReloadAsync(CancellationToken.None);
                 if (!AgentRunStateMachine.IsTerminal(run.Status))
                 {
                     var abandonedAt = timeProvider.GetUtcNow();
@@ -445,7 +444,25 @@ public sealed class AgentRunApplicationService(
                         "agent.run.abandoned",
                         "The streaming client disconnected before the run completed.");
                     AddRunEvent(db, run, "RunCancelled", new { runId, reason = "client-disconnected" }, abandonedAt);
-                    await db.SaveChangesAsync(CancellationToken.None);
+                    try
+                    {
+                        await db.SaveChangesAsync(CancellationToken.None);
+                    }
+                    catch (DbUpdateConcurrencyException)
+                    {
+                        await db.Entry(run).ReloadAsync(CancellationToken.None);
+                        if (!AgentRunStateMachine.IsTerminal(run.Status))
+                        {
+                            if (run.Status == AIAgentRunStatus.Running)
+                                stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, abandonedAt);
+                            stateMachine.Transition(
+                                run, AIAgentRunStatus.Cancelled, abandonedAt,
+                                "agent.run.abandoned",
+                                "The streaming client disconnected before the run completed.");
+                            AddRunEvent(db, run, "RunCancelled", new { runId, reason = "client-disconnected" }, abandonedAt);
+                            await db.SaveChangesAsync(CancellationToken.None);
+                        }
+                    }
                 }
             }
         }
