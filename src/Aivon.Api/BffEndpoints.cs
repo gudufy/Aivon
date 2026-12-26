@@ -582,6 +582,7 @@ internal static class BffEndpoints
             ITenantResolver tenantResolver,
             IEntityMetadataRegistry metadataRegistry,
             MetadataFieldPermissionFilter fieldPermissionFilter,
+            CapabilityRegistry capabilityRegistry,
             ICapabilityAuthorizer authorizer,
             CancellationToken cancellationToken) =>
         {
@@ -601,7 +602,25 @@ internal static class BffEndpoints
             var filtered = await fieldPermissionFilter.FilterAsync(
                 resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
                 definition, cancellationToken);
-            return Results.Ok(filtered);
+
+            async ValueTask<string?> AuthorizedUiCapabilityAsync(string? capabilityId)
+            {
+                if (string.IsNullOrWhiteSpace(capabilityId) ||
+                    !capabilityRegistry.TryGet(capabilityId, out var capability) ||
+                    !capability.Descriptor.IsEnabled ||
+                    (capability.Descriptor.Exposure & CapabilityExposure.UI) == 0 ||
+                    !await authorizer.AuthorizeAsync(capability.Descriptor, context, cancellationToken))
+                    return null;
+                return capabilityId;
+            }
+
+            return Results.Ok(filtered with
+            {
+                DefaultSearchCapabilityId = await AuthorizedUiCapabilityAsync(filtered.DefaultSearchCapabilityId),
+                DefaultDetailCapabilityId = await AuthorizedUiCapabilityAsync(filtered.DefaultDetailCapabilityId),
+                CreateCapabilityId = await AuthorizedUiCapabilityAsync(filtered.CreateCapabilityId),
+                UpdateCapabilityId = await AuthorizedUiCapabilityAsync(filtered.UpdateCapabilityId)
+            });
         });
 
         group.MapGet("/forms/{formId}", async (
