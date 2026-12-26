@@ -183,18 +183,51 @@ public sealed class FormDefinitionGeneratorTests
                 new FormFieldDefinition("ContactPhone", "联系电话", FormFieldType.Phone, "text", false, false, true, false, 1),
                 new FormFieldDefinition("Email", "电子邮箱", FormFieldType.Email, "text", false, false, true, false, 2)
             ],
-            []);
+            [])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Contacts", "联系人", EntityRelationshipKind.OneToMany,
+                    "crm.customer-contact", "crm.customer.get",
+                    ParentKeyField: "Id", ChildKeyField: "CustomerId")
+                {
+                    ResultCollectionProperty = "Contacts"
+                },
+                new EntityRelationshipDefinition(
+                    "Internal", "Internal", EntityRelationshipKind.OneToMany,
+                    "crm.internal", "crm.customer.get",
+                    ParentKeyField: "Id", ChildKeyField: "CustomerId",
+                    IsVisible: false)
+                {
+                    ResultCollectionProperty = "Internal"
+                }
+            ]
+        };
         var filteredEntity = new EntityDefinition(
             "crm.customer", "客户", 1,
             [
                 new EntityFieldDefinition("Name", "客户名称", MetadataFieldKind.String),
                 new EntityFieldDefinition("ContactPhone", "联系电话", MetadataFieldKind.String, IsReadOnly: true)
-            ]);
+            ])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Contacts", "联系人", EntityRelationshipKind.OneToMany,
+                    "crm.customer-contact", "crm.customer.get",
+                    ParentKeyField: "Id", ChildKeyField: "CustomerId")
+                {
+                    ResultCollectionProperty = "Contacts"
+                }
+            ]
+        };
         var filter = new FormDefinitionPermissionFilter();
 
         var filtered = filter.Filter(form, filteredEntity);
 
         Assert.Equal(2, filtered.Fields.Count);
+        Assert.Equal(new[] { "Contacts" }, filtered.Relationships.Select(x => x.Name));
         Assert.False(Assert.Single(filtered.Fields, x => x.Name == "Name").ReadOnly);
         Assert.True(Assert.Single(filtered.Fields, x => x.Name == "ContactPhone").ReadOnly);
         Assert.Equal(new[] { "Name", "ContactPhone" }, Assert.Single(filtered.Sections).FieldNames.ToArray());
