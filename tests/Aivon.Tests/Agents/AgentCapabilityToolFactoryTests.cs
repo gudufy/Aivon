@@ -28,7 +28,8 @@ public sealed class AgentCapabilityToolFactoryTests
             null!,
             null!,
             null!,
-            TimeProvider.System);
+            TimeProvider.System,
+            new AgentRunExecutionSignals());
         var definition = new AgentDefinition(
             "crm-assistant",
             "CRM Assistant",
@@ -63,7 +64,7 @@ public sealed class AgentCapabilityToolFactoryTests
             new AgentExecutionBudget(definition.ExecutionPolicy));
 
         Assert.Equal(
-            ["crm_customer_lookup", "crm_order_create"],
+            ["crm_customer_lookup", "crm_order_create", "crm_order_approve"],
             tools.Select(x => x.Name));
     }
 
