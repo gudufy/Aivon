@@ -249,9 +249,12 @@ public sealed class AgentRunApplicationService(
                     timedOut = true;
                     break;
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                catch (OperationCanceledException) when (
+                    cancellationToken.IsCancellationRequested ||
+                    cancellationRegistration.Token.IsCancellationRequested)
                 {
                     cancelled = true;
+                    failureMessage = "The Agent run was cancelled.";
                     break;
                 }
                 catch (Exception)
