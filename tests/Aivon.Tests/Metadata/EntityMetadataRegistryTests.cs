@@ -81,6 +81,29 @@ public sealed class EntityMetadataRegistryTests
     }
 
     [Fact]
+    public void Registry_rejects_relationships_with_unregistered_target_entities()
+    {
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Contacts", "Contacts", EntityRelationshipKind.OneToMany,
+                    "crm.missing-contact", "crm.customer.get",
+                    ParentKeyField: "Id", ChildKeyField: "CustomerId")
+                {
+                    ResultCollectionProperty = "Contacts"
+                }
+            ]
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new EntityMetadataRegistry([definition]));
+
+        Assert.Contains("unknown target entity 'crm.missing-contact'", exception.Message);
+    }
+
+    [Fact]
     public void Registry_rejects_duplicate_relationship_names()
     {
         var relationship = new EntityRelationshipDefinition(
