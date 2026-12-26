@@ -19,7 +19,17 @@ public sealed record EntityFieldDefinition(
     bool IsReadOnly = false,
     string? ReferenceEntityId = null,
     MetadataDataClassification DataClassification = MetadataDataClassification.Normal,
-    IReadOnlyList<MetadataOption>? Options = null);
+    IReadOnlyList<MetadataOption>? Options = null)
+{
+    /// <summary>Overrides the default list visibility without changing form/detail visibility.</summary>
+    public bool? IsListVisible { get; init; }
+
+    public int? ListOrder { get; init; }
+
+    public int? ListWidth { get; init; }
+
+    public string? ListFormat { get; init; }
+}
 
 public sealed record EntityDefinition(
     string Name,
@@ -34,14 +44,3 @@ public sealed record EntityDefinition(
     public EntityCrudStrategy CrudStrategy { get; init; }
 }
 
-public sealed partial record EntityFieldDefinition
-{
-    /// <summary>Overrides the default list visibility without changing form/detail visibility.</summary>
-    public bool? IsListVisible { get; init; }
-
-    public int? ListOrder { get; init; }
-
-    public int? ListWidth { get; init; }
-
-    public string? ListFormat { get; init; }
-}
