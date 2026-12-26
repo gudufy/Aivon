@@ -158,7 +158,8 @@ public sealed record EntityRelationshipDefinitionDto(
     string? DisassociateCapabilityId,
     bool IsVisible,
     int Order,
-    string? ResultCollectionProperty);
+    string? ResultCollectionProperty,
+    string? TargetSearchCapabilityId);
 
 public sealed record FormLayoutDefinitionDto(int Columns);
 public sealed record FormSectionDefinitionDto(string Id, string Title, int Order, IReadOnlyList<string> FieldNames);
