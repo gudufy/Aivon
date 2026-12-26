@@ -117,6 +117,8 @@ internal sealed class CapabilityExecutor(
             };
             var execution = await ExecuteCoreAsync(
                 registration, input, executionContext, snapshot.OperationId, cancellationToken, isApprovedExecution: true);
+            await approvalService.MarkExecutedAsync(
+                snapshot.ApprovalId, executionContext, cancellationToken);
             return Succeeded(execution, registration, context);
         }
         catch (Exception exception) when (TryMapFailure(exception, operationId, context, cancellationToken, out _))
