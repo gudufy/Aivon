@@ -87,6 +87,16 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
                     throw new InvalidOperationException(
                         $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has an invalid key/join configuration.");
 
+                if (relationship.AssociateCapabilityId is not null &&
+                    (string.IsNullOrWhiteSpace(relationship.ParentIdArgumentName) ||
+                     string.IsNullOrWhiteSpace(relationship.TargetIdArgumentName) ||
+                     string.IsNullOrWhiteSpace(relationship.AssociationFlagArgumentName) ||
+                     relationship.ParentIdArgumentName.Any(character => !char.IsLetterOrDigit(character) && character != '_') ||
+                     relationship.TargetIdArgumentName.Any(character => !char.IsLetterOrDigit(character) && character != '_') ||
+                     relationship.AssociationFlagArgumentName.Any(character => !char.IsLetterOrDigit(character) && character != '_')))
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has an invalid association capability argument mapping.");
+
                 if (relationship.Order < 0)
                     throw new InvalidOperationException(
                         $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has a negative order.");
