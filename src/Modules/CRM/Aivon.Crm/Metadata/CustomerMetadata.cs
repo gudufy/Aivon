@@ -20,13 +20,48 @@ public static class CustomerMetadata
             new("Address", "联系地址", MetadataFieldKind.String, MaxLength: 500, DataClassification: MetadataDataClassification.PersonalInformation),
             new("OwnerUserId", "负责人", MetadataFieldKind.Reference, ReferenceEntityId: "identity.user"),
             new("OrganizationId", "所属组织", MetadataFieldKind.Reference, ReferenceEntityId: "identity.organization"),
-            new("Contacts.Name", "联系人姓名", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
-            new("Contacts.Phone", "联系人电话", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
-            new("Contacts.Email", "联系人邮箱", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
-            new("FollowUps.Content", "跟进内容", MetadataFieldKind.String, DataClassification: MetadataDataClassification.PersonalInformation),
             new("Status", "状态", MetadataFieldKind.Enum, IsFilterable: true, IsSortable: true,
                 Options: [new("1", "正常"), new("2", "已停用")])
         ],
         Description: "CRM 客户基础资料",
-        RequiredPermission: "crm.customer.view");
+        RequiredPermission: "crm.customer.view")
+    {
+        Relationships =
+        [
+            new(
+                Name: "Contacts",
+                DisplayName: "联系人",
+                Kind: EntityRelationshipKind.OneToMany,
+                TargetEntityId: "crm.customer-contact",
+                ListQueryId: "crm.customer.get",
+                ParentKeyField: "Id",
+                ChildKeyField: "CustomerId",
+                CreateCapabilityId: "crm.customer-contact.create",
+                Order: 0),
+            new(
+                Name: "FollowUps",
+                DisplayName: "跟进记录",
+                Kind: EntityRelationshipKind.OneToMany,
+                TargetEntityId: "crm.customer-follow-up",
+                ListQueryId: "crm.customer.get",
+                ParentKeyField: "Id",
+                ChildKeyField: "CustomerId",
+                CreateCapabilityId: "crm.customer.follow-up.add",
+                IsVisible: true,
+                Order: 1),
+            new(
+                Name: "Tags",
+                DisplayName: "客户标签",
+                Kind: EntityRelationshipKind.ManyToMany,
+                TargetEntityId: "crm.customer-tag",
+                ListQueryId: "crm.customer.get",
+                JoinEntityId: "crm.customer-tag-mapping",
+                JoinParentKeyField: "CustomerId",
+                JoinChildKeyField: "TagId",
+                CreateCapabilityId: "crm.customer-tag.create",
+                AssociateCapabilityId: "crm.customer-tag.change",
+                DisassociateCapabilityId: "crm.customer-tag.change",
+                Order: 2)
+        ]
+    };
 }
