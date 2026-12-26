@@ -54,7 +54,7 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
                 if (string.IsNullOrWhiteSpace(relationship.Name) ||
                     string.IsNullOrWhiteSpace(relationship.DisplayName) ||
                     string.IsNullOrWhiteSpace(relationship.TargetEntityId) ||
-                    string.IsNullOrWhiteSpace(relationship.ListQueryId))
+                    string.IsNullOrWhiteSpace(relationship.ListCapabilityId))
                     throw new InvalidOperationException(
                         $"Entity metadata '{definition.Name}' contains a relationship with missing identity, target or list query.");
 
