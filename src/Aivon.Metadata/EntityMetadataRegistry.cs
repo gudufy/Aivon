@@ -131,9 +131,21 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
         {
             foreach (var relationship in entity.Relationships)
             {
-                if (!result.ContainsKey(relationship.TargetEntityId))
+                if (!result.TryGetValue(relationship.TargetEntityId, out var targetEntity))
                     throw new InvalidOperationException(
                         $"Entity metadata '{entity.Name}' relationship '{relationship.Name}' references unknown target entity '{relationship.TargetEntityId}'.");
+
+                if ((relationship.QueryDefinitionId is null) !=
+                    (relationship.ParentFilterFieldName is null))
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{entity.Name}' relationship '{relationship.Name}' must configure both its independent query ID and parent filter field.");
+
+                if (relationship.ParentFilterFieldName is not null &&
+                    (!targetEntity.Fields.Any(field =>
+                        string.Equals(field.Name, relationship.ParentFilterFieldName, StringComparison.OrdinalIgnoreCase) &&
+                        field.Kind is MetadataFieldKind.Guid or MetadataFieldKind.Reference)))
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{entity.Name}' relationship '{relationship.Name}' parent filter field must reference a GUID field on the target entity.");
 
                 if (relationship.Kind == EntityRelationshipKind.ManyToMany &&
                     relationship.JoinEntityId is string joinEntityId &&
