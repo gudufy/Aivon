@@ -258,6 +258,80 @@ public sealed class AgentRunWorkerExecutorTests
             protector.Unprotect(tenantId, "session-state", session.Id, session.SessionStateJson));
         Assert.Contains("What date works for you?",
             protector.Unprotect(tenantId, "run-event", waitingEvent.Id, waitingEvent.PayloadJson));
+
+        // A wait signal without the state produced by that execution is not safely
+        // resumable. It must be surfaced for reconciliation instead of reusing stale state.
+        var noSnapshotConversationId = Guid.CreateVersion7();
+        var noSnapshotRunId = Guid.CreateVersion7();
+        var noSnapshotTurnId = Guid.CreateVersion7();
+        var noSnapshotConversation = new AIConversation
+        {
+            Id = noSnapshotConversationId,
+            TenantId = tenantId,
+            OwnerUserId = userId,
+            AgentId = "crm-assistant",
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var noSnapshotRun = new AIAgentRun
+        {
+            Id = noSnapshotRunId,
+            TenantId = tenantId,
+            ConversationId = noSnapshotConversationId,
+            TurnId = noSnapshotTurnId,
+            AgentId = "crm-assistant",
+            AgentVersion = "1.0",
+            ModelKey = "default",
+            InitiatorUserId = userId,
+            Status = AIAgentRunStatus.Running,
+            CreatedAt = now,
+            StartedAt = now
+        };
+        db.AIConversations.Add(noSnapshotConversation);
+        db.AIAgentRuns.Add(noSnapshotRun);
+        db.AIConversationMessages.Add(new AIConversationMessage
+        {
+            TenantId = tenantId,
+            ConversationId = noSnapshotConversationId,
+            TurnId = noSnapshotTurnId,
+            Sequence = 1,
+            Role = AIConversationMessageRole.User,
+            Content = "Book another meeting",
+            CreatedAt = now
+        });
+        db.AIAgentRunLocks.Add(new AIAgentRunLock
+        {
+            TenantId = tenantId,
+            AgentRunId = noSnapshotRunId,
+            AgentRun = noSnapshotRun,
+            LeaseOwner = "worker-test",
+            LeaseExpiresAt = now.AddMinutes(1),
+            LastHeartbeatAt = now,
+            Generation = 6
+        });
+        await db.SaveChangesAsync();
+
+        var noSnapshotExecutor = new AgentRunWorkerExecutor(
+            controlDb,
+            tenantFactory,
+            new AgentDefinitionRegistry([definition]),
+            new WaitingForInputAgentRuntime(includeSessionState: false),
+            protector,
+            new AgentRunStateMachine(),
+            TimeProvider.System);
+        await noSnapshotExecutor.ExecuteAsync(new AgentRunLease(
+            tenantId, noSnapshotRunId, "worker-test", 6, now.AddMinutes(1)));
+
+        var interventionRun = await verify.AIAgentRuns.SingleAsync(x => x.Id == noSnapshotRunId);
+        Assert.Equal(AIAgentRunStatus.RequiresIntervention, interventionRun.Status);
+        Assert.Equal("agent.run.session-snapshot-missing", interventionRun.ErrorCode);
+        Assert.Contains(await verify.AIAgentRunEvents
+            .Where(x => x.AgentRunId == noSnapshotRunId)
+            .Select(x => x.EventType)
+            .ToListAsync(), x => x == "RunRequiresIntervention");
+        Assert.DoesNotContain(await verify.AIAgentSessions
+            .Select(x => x.ConversationId)
+            .ToListAsync(), x => x == noSnapshotConversationId);
     }
 
     [Fact]
@@ -391,7 +465,7 @@ public sealed class AgentRunWorkerExecutorTests
             (await verify.AIAgentToolCalls.SingleAsync()).Status);
     }
 
-    private sealed class WaitingForInputAgentRuntime : IAgentRuntime
+    private sealed class WaitingForInputAgentRuntime(bool includeSessionState = true) : IAgentRuntime
     {
         public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
             AgentRunRequest request,
@@ -402,7 +476,7 @@ public sealed class AgentRunWorkerExecutorTests
             yield return new AgentRuntimeEvent(
                 AgentRuntimeEventType.RunWaitingForInput,
                 Text: "What date works for you?",
-                SessionStateJson: "{\"waiting\":true}");
+                SessionStateJson: includeSessionState ? "{\"waiting\":true}" : null);
         }
     }
 
