@@ -687,6 +687,27 @@ internal static class BffEndpoints
             return Results.Empty;
         });
 
+        group.MapPost("/agent-runs/{runId:guid}/cancel", async (
+            Guid runId,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            AgentRunApplicationService agentRuns,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var cancelled = await agentRuns.CancelAsync(
+                resolution.Tenant.TenantId, userId, runId, cancellationToken);
+            return cancelled ? Results.Accepted() : Results.NotFound();
+        });
+
         group.MapGet("/agent-runs/{runId:guid}", async (
             Guid runId,
             HttpContext httpContext,
