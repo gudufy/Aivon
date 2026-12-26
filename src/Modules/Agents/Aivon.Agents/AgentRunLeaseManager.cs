@@ -14,7 +14,7 @@ public sealed record AgentRunLease(
 
 /// <summary>
 /// Owns database-backed AgentRun leases. LeaseGeneration is a fencing token:
-/// every successful claim/heartbeat advances it, invalidating stale workers.
+/// every new claim advances it, invalidating workers from prior leases.
 /// </summary>
 public sealed class AgentRunLeaseManager(
     ITenantDbContextFactory tenantDbContextFactory,
@@ -83,7 +83,6 @@ public sealed class AgentRunLeaseManager(
         if (run is null)
             return null;
 
-        run.LeaseGeneration++;
         run.LeaseExpiresAt = now.Add(leaseDuration);
         run.LastHeartbeatAt = now;
         try
