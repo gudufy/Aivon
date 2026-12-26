@@ -43,6 +43,8 @@ public sealed record EntityRelationshipDefinition(
     string? ParentKeyField = null,
     string? ChildKeyField = null,
     string? JoinEntityId = null,
+    string? JoinParentKeyField = null,
+    string? JoinChildKeyField = null,
     string? CreateCapabilityId = null,
     string? UpdateCapabilityId = null,
     string? DeleteCapabilityId = null,
