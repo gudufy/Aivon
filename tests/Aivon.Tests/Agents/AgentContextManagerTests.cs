@@ -61,7 +61,8 @@ public sealed class AgentContextManagerTests
         db.AIConversationMessages.AddRange(
             Message(tenantId, conversationId, Guid.CreateVersion7(), 1, AIConversationMessageRole.User, "Earlier question", now),
             Message(tenantId, conversationId, Guid.CreateVersion7(), 2, AIConversationMessageRole.Assistant, "Earlier answer", now),
-            Message(tenantId, conversationId, currentTurnId, 3, AIConversationMessageRole.User, "Current request", now));
+            Message(tenantId, conversationId, currentTurnId, 3, AIConversationMessageRole.User, "Current request", now),
+            Message(tenantId, conversationId, Guid.CreateVersion7(), 4, AIConversationMessageRole.User, "Future concurrent turn", now));
         await db.SaveChangesAsync();
 
         var manager = new AgentContextManager(factory, protector);
