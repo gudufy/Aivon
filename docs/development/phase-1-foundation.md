@@ -87,7 +87,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 
 The following are not to be treated as implemented until code and tests exist:
 
-1. **Agent task engine completion:** finish the reconciliation/operator recovery workflow for uncertain ToolCall side effects; propagate provider `Retry-After` metadata through the model adapter; add effective-dated provider/model price catalogs and currency-aware cost calculation without hard-coded or guessed prices; complete replay/reconnect acceptance including retention and stale-sequence behavior; and add remaining production-grade multi-worker/restart and cancellation recovery tests. Durable queue workers, tenant discovery, lease/heartbeat/fencing, conservative lease-expiry recovery, input/approval/external-event resume, opt-in context compaction and token usage persistence are implemented and covered by CI.
+1. **Agent task engine completion:** implement the platform Context Manager and `AgentContextSnapshots` persistence defined in architecture documents 05 and 18 (conversation summary, dynamically budgeted recent messages, structured active-task context, and explicit provider boundaries for user/business/knowledge context); then finish ToolCall reconciliation/operator recovery, provider `Retry-After` propagation, effective-dated model pricing and currency-aware cost calculation, event replay/retention acceptance, and remaining production-grade multi-worker/restart and cancellation recovery tests. Durable queue workers, tenant discovery, lease/heartbeat/fencing, conservative lease-expiry recovery, input/approval/external-event resume, opt-in MAF context compaction and token usage persistence are implemented and covered by CI.
 2. **QueryDefinition and full CRUD engine:** validated query schema, safe filtering/sorting/paging, metadata-driven standard CRUD, server-side DataRef re-authorization, schema compatibility and broader Dynamic UI coverage.
 3. **Workflow Engine:** immutable definition versions, JSON AST validation, deterministic runtime/state machine, Capability nodes, conditions, Human Task/Approval, Timer/Event Wait, worker leases, retries, Saga/compensation and recovery. MAF Agent Workflow must not become the authority for enterprise WorkflowRun state.
 4. **Public API platform:** public REST adapters, OAuth client/service identity, scopes, API-key policy if required, OpenAPI/version governance, webhook delivery and idempotent callbacks. Existing BFF endpoints are not a substitute for the full public API surface.
@@ -100,7 +100,7 @@ The following are not to be treated as implemented until code and tests exist:
 
 ## Next implementation order
 
-1. Finish Agent task durability and its PoC acceptance before calling Agent Runtime 1.0 complete.
+1. Implement the platform Context Manager / AgentContextSnapshots vertical slice from documents 05 and 18, then finish Agent task durability and its PoC acceptance before calling Agent Runtime 1.0 complete.
 2. Complete safe server-side QueryDefinition execution and metadata-driven CRUD/Dynamic UI.
 3. Implement the deterministic Workflow Engine according to document 09.
 4. Implement public REST/OAuth and MCP Server/Client according to document 16.
