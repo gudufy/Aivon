@@ -387,24 +387,32 @@
                     </RadzenDataGridColumn>
                 }
             }
-            else
+            else if (_metadata is { } metadata)
             {
-                <RadzenDataGridColumn TItem="CustomerListItemDto" Property="Code" Title="客户编号" Width="160px" />
-                <RadzenDataGridColumn TItem="CustomerListItemDto" Property="Name" Title="客户名称">
-                    <Template Context="customer">
-                        <button class="text-link" @onclick="() => ShowDetailsAsync(customer)">@customer.Name</button>
-                        @if (!string.IsNullOrWhiteSpace(customer.ShortName))
-                        {
-                            <div class="sub-text">@customer.ShortName</div>
-                        }
-                    </Template>
-                </RadzenDataGridColumn>
-                <RadzenDataGridColumn TItem="CustomerListItemDto" Title="客户类型" Width="120px">
-                    <Template Context="customer">@TypeName(customer.Type)</Template>
-                </RadzenDataGridColumn>
-                <RadzenDataGridColumn TItem="CustomerListItemDto" Title="状态" Width="110px">
-                    <Template Context="customer"><span class="status-pill @(customer.Status == 1 ? "active" : "disabled")">@StatusName(customer.Status)</span></Template>
-                </RadzenDataGridColumn>
+                @foreach (var field in metadata.Fields.Where(x =>
+                    x.IsVisible && x.Name is "Code" or "Name" or "Type" or "Status"))
+                {
+                    <RadzenDataGridColumn TItem="CustomerListItemDto" Property="@field.Name" Title="@field.DisplayName">
+                        <Template Context="customer">
+                            @if (field.Name == "Name")
+                            {
+                                <button class="text-link" @onclick="() => ShowDetailsAsync(customer)">@customer.Name</button>
+                            }
+                            else if (field.Name == "Type")
+                            {
+                                @TypeName(customer.Type)
+                            }
+                            else if (field.Name == "Status")
+                            {
+                                <span class="status-pill @(customer.Status == 1 ? "active" : "disabled")">@StatusName(customer.Status)</span>
+                            }
+                            else
+                            {
+                                @CustomerColumnValue(customer, field.Name)
+                            }
+                        </Template>
+                    </RadzenDataGridColumn>
+                }
             }
             <RadzenDataGridColumn TItem="CustomerListItemDto" Title="操作" Width="180px">
                 <Template Context="customer">
