@@ -102,7 +102,7 @@ public sealed class AgentRunApplicationServiceTests
         await foreach (var _ in service.RunStreamingAsync(
                            tenantId, userId, conversation.Id, "Second turn", context)) { }
 
-        Assert.Equal([null, "{\"turn\":1}"], runtime.ObservedSessionStates);
+        Assert.Equal(new string?[] { null, "{\"turn\":1}" }, runtime.ObservedSessionStates);
         var db = await factory.CreateAsync(tenantId, CancellationToken.None);
         Assert.Equal(2, await db.AIAgentRuns.CountAsync(x => x.ConversationId == conversation.Id));
         Assert.Single(await db.AIAgentSessions.Where(x => x.ConversationId == conversation.Id).ToListAsync());
