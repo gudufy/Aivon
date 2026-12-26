@@ -27,6 +27,10 @@ public partial class _20261226121000_AddAgentRunLeaseFencing : Migration
             name: "LeaseExpiresAt",
             table: "AIAgentRuns");
 
+        migrationBuilder.DropColumn(
+            name: "LastHeartbeatAt",
+            table: "AIAgentRuns");
+
         migrationBuilder.CreateIndex(
             name: "IX_AIAgentRuns_TenantId_Status_CreatedAt",
             table: "AIAgentRuns",
@@ -80,6 +84,12 @@ public partial class _20261226121000_AddAgentRunLeaseFencing : Migration
 
         migrationBuilder.AddColumn<DateTimeOffset>(
             name: "LeaseExpiresAt",
+            table: "AIAgentRuns",
+            type: "datetimeoffset",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTimeOffset>(
+            name: "LastHeartbeatAt",
             table: "AIAgentRuns",
             type: "datetimeoffset",
             nullable: true);
