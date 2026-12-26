@@ -45,6 +45,7 @@ public static class EntityMetadataServiceCollectionExtensions
         services.AddSingleton(definition);
         services.TryAddSingleton<IEntityMetadataRegistry, EntityMetadataRegistry>();
         services.TryAddScoped<MetadataFieldPermissionFilter>();
+        services.TryAddScoped<QueryDefinitionPermissionFilter>();
         return services;
     }
 }
