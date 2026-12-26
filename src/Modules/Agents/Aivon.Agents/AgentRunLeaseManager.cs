@@ -107,6 +107,14 @@ public sealed class AgentRunLeaseManager(
             return null;
 
         var db = await tenantDbContextFactory.CreateAsync(lease.TenantId, cancellationToken);
+        var runCanContinue = await db.AIAgentRuns.AnyAsync(
+            x => x.Id == lease.RunId &&
+                 x.Status == AIAgentRunStatus.Running &&
+                 x.CancellationRequestedAt == null,
+            cancellationToken);
+        if (!runCanContinue)
+            return null;
+
         var runLock = await db.AIAgentRunLocks.SingleOrDefaultAsync(
             x => x.AgentRunId == lease.RunId &&
                  x.LeaseOwner == lease.WorkerId &&
@@ -168,19 +176,23 @@ public sealed class AgentRunLeaseManager(
             runLock.LastHeartbeatAt = now;
             runLock.Generation++;
 
-            if (run is not null && run.Status == AIAgentRunStatus.Running)
+            if (run is not null &&
+                run.Status is AIAgentRunStatus.Running or AIAgentRunStatus.CancelRequested)
             {
+                var cancelled = run.Status == AIAgentRunStatus.CancelRequested;
                 stateMachine.Transition(
                     run,
-                    AIAgentRunStatus.RequiresIntervention,
+                    cancelled ? AIAgentRunStatus.Cancelled : AIAgentRunStatus.RequiresIntervention,
                     now,
-                    "agent.run.lease-expired",
-                    "The worker lease expired before the AgentRun reached a durable completion point. Tool outcomes must be reconciled before retry.");
+                    cancelled ? "agent.run.cancelled" : "agent.run.lease-expired",
+                    cancelled
+                        ? "The AgentRun was cancelled after its worker lease expired."
+                        : "The worker lease expired before the AgentRun reached a durable completion point. Tool outcomes must be reconciled before retry.");
                 var eventId = Guid.CreateVersion7();
                 var payload = JsonSerializer.Serialize(new
                 {
                     runId = run.Id,
-                    reason = "lease-expired",
+                    reason = cancelled ? "cancel-requested" : "lease-expired",
                     leaseGeneration = runLock.Generation
                 });
                 run.LastEventSequence++;
@@ -190,7 +202,7 @@ public sealed class AgentRunLeaseManager(
                     TenantId = tenantId,
                     AgentRunId = run.Id,
                     Sequence = run.LastEventSequence,
-                    EventType = "RunRequiresIntervention",
+                    EventType = cancelled ? "RunCancelled" : "RunRequiresIntervention",
                     PayloadJson = dataProtector.Protect(tenantId, "run-event", eventId, payload),
                     CreatedAt = now
                 });
