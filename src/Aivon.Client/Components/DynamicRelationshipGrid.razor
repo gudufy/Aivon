@@ -1,0 +1,143 @@
+@using System.Globalization
+@using System.Text.Json
+@using Aivon.Client.Services
+
+<section class="relationship-card">
+    <div class="section-heading">
+        <div>
+            <h3>@Relationship.DisplayName</h3>
+            <p>@(Relationship.Kind == 2 ? "多对多关系" : "一对多关系") · @Items.GetArrayLength() 条记录</p>
+        </div>
+        <div class="row-actions">
+            @if (CanCreate)
+            {
+                <button type="button" class="rz-button rz-button-sm" @onclick="OnCreate">新增</button>
+            }
+            @if (CanAssociate)
+            {
+                <button type="button" class="rz-button rz-button-sm" @onclick="OnAssociate">关联</button>
+            }
+        </div>
+    </div>
+
+    @if (Items.ValueKind != JsonValueKind.Array || Items.GetArrayLength() == 0)
+    {
+        <div class="page-state compact-state">暂无@Relationship.DisplayName</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="data-table relationship-table">
+                <thead>
+                    <tr>
+                        @foreach (var field in VisibleFields)
+                        {
+                            <th>@field.DisplayName</th>
+                        }
+                        @if (CanUpdate || CanDelete || CanDisassociate)
+                        {
+                            <th class="actions-column">操作</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Items.EnumerateArray())
+                    {
+                        <tr @key="GetKey(item)">
+                            @foreach (var field in VisibleFields)
+                            {
+                                <td>@FormatValue(item, field)</td>
+                            }
+                            @if (CanUpdate || CanDelete || CanDisassociate)
+                            {
+                                <td>
+                                    <div class="row-actions">
+                                        @if (CanUpdate)
+                                        {
+                                            <button type="button" class="text-link" @onclick="() => OnEdit.InvokeAsync(item)">编辑</button>
+                                        }
+                                        @if (CanDelete)
+                                        {
+                                            <button type="button" class="text-link danger-link" @onclick="() => OnDelete.InvokeAsync(item)">停用</button>
+                                        }
+                                        @if (CanDisassociate)
+                                        {
+                                            <button type="button" class="text-link danger-link" @onclick="() => OnDisassociate.InvokeAsync(item)">解除关联</button>
+                                        }
+                                    </div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public EntityRelationshipDefinitionDto Relationship { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public EntityDefinitionDto TargetEntity { get; set; } = default!;
+
+    [Parameter]
+    public JsonElement Items { get; set; }
+
+    [Parameter] public bool CanCreate { get; set; }
+    [Parameter] public bool CanUpdate { get; set; }
+    [Parameter] public bool CanDelete { get; set; }
+    [Parameter] public bool CanAssociate { get; set; }
+    [Parameter] public bool CanDisassociate { get; set; }
+
+    [Parameter] public EventCallback OnCreate { get; set; }
+    [Parameter] public EventCallback OnAssociate { get; set; }
+    [Parameter] public EventCallback<JsonElement> OnEdit { get; set; }
+    [Parameter] public EventCallback<JsonElement> OnDelete { get; set; }
+    [Parameter] public EventCallback<JsonElement> OnDisassociate { get; set; }
+
+    private IReadOnlyList<EntityFieldDto> VisibleFields =>
+        TargetEntity.Fields.Where(field => field.IsVisible &&
+            field.Name is not "Id" and not "TenantId" and not "RowVersion")
+            .OrderBy(field => field.Name == "Name" ? 0 : 1)
+            .ToArray();
+
+    private string GetKey(JsonElement item) =>
+        item.TryGetProperty("id", out var id) ? id.ToString() :
+        item.TryGetProperty("Id", out id) ? id.ToString() : item.GetRawText();
+
+    private static string FormatValue(JsonElement item, EntityFieldDto field)
+    {
+        if (!TryGetProperty(item, field.Name, out var value) ||
+            value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return "—";
+
+        if (value.ValueKind == JsonValueKind.True) return "是";
+        if (value.ValueKind == JsonValueKind.False) return "否";
+        if (value.ValueKind == JsonValueKind.String &&
+            DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var date))
+            return date.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+        return value.ToString();
+    }
+
+    private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+        }
+
+        value = default;
+        return false;
+    }
+}
