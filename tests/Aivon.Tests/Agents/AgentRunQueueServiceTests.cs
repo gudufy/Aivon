@@ -34,6 +34,8 @@ public sealed class AgentRunQueueServiceTests
         var run = await db.AIAgentRuns.SingleAsync(x => x.Id == queued.Id);
         var message = await db.AIConversationMessages.SingleAsync(x => x.TurnId == queued.TurnId);
         var runEvent = await db.AIAgentRunEvents.SingleAsync(x => x.AgentRunId == queued.Id);
+        var outboxEvent = await db.OutboxMessages.SingleAsync(
+            x => x.EventType == "AgentRun.Queued");
 
         Assert.Equal(AIAgentRunStatus.Queued, queued.Status);
         Assert.Equal(AIAgentRunStatus.Queued, run.Status);
@@ -41,6 +43,7 @@ public sealed class AgentRunQueueServiceTests
         Assert.Equal(AIConversationMessageRole.User, message.Role);
         Assert.Equal("Hello agent", message.Content);
         Assert.Equal("RunQueued", runEvent.EventType);
+        Assert.Contains(queued.Id.ToString(), outboxEvent.PayloadJson);
         Assert.Contains(queued.Id.ToString(),
             protector.Unprotect(tenantId, "run-event", runEvent.Id, runEvent.PayloadJson));
     }
