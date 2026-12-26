@@ -265,6 +265,7 @@ public sealed class AIAgentRun : ITenantRowVersionedEntity, IAuditExcludedEntity
     public required string AgentVersion { get; set; }
     public required string ModelKey { get; set; }
     public Guid InitiatorUserId { get; set; }
+    public Guid? OrganizationId { get; set; }
     public AIAgentRunStatus Status { get; set; } = AIAgentRunStatus.Pending;
     public string? CurrentStep { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -276,6 +277,7 @@ public sealed class AIAgentRun : ITenantRowVersionedEntity, IAuditExcludedEntity
     public string? ErrorMessage { get; set; }
     public string? LeaseOwner { get; set; }
     public DateTimeOffset? LeaseExpiresAt { get; set; }
+    public long LeaseGeneration { get; set; }
     public long LastEventSequence { get; set; }
     public int Version { get; set; } = 1;
     public byte[] RowVersion { get; set; } = [];
