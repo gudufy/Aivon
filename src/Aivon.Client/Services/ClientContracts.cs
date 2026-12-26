@@ -159,7 +159,10 @@ public sealed record EntityRelationshipDefinitionDto(
     bool IsVisible,
     int Order,
     string? ResultCollectionProperty,
-    string? TargetSearchCapabilityId);
+    string? TargetSearchCapabilityId)
+{
+    public string AssociationFlagArgumentName { get; init; } = "attach";
+}
 
 public sealed record FormLayoutDefinitionDto(int Columns);
 public sealed record FormSectionDefinitionDto(string Id, string Title, int Order, IReadOnlyList<string> FieldNames);
