@@ -25,8 +25,20 @@ public sealed class AgentRunWorkerExecutor(
         var db = await tenantDbContextFactory.CreateAsync(lease.TenantId, cancellationToken);
         var run = await db.AIAgentRuns.SingleOrDefaultAsync(
             x => x.Id == lease.RunId, cancellationToken);
-        if (run is null || run.Status != AIAgentRunStatus.Running ||
+        if (run is null ||
             !await IsLeaseCurrentAsync(db, lease, cancellationToken))
+            return;
+        if (run.Status == AIAgentRunStatus.CancelRequested)
+        {
+            var cancelledAt = timeProvider.GetUtcNow();
+            stateMachine.Transition(
+                run, AIAgentRunStatus.Cancelled, cancelledAt,
+                "agent.run.cancelled", "The Agent run was cancelled before execution started.");
+            AppendEvent(db, run, "RunCancelled", new { runId = run.Id }, cancelledAt);
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+        if (run.Status != AIAgentRunStatus.Running)
             return;
 
         var actor = await controlDb.TenantMemberships.AsNoTracking()
