@@ -253,6 +253,135 @@ public sealed class AgentRunQueueService(
             run.ErrorCode, run.ErrorMessage);
     }
 
+    /// <summary>
+    /// Atomically records an approval outcome and requeues the same AgentRun/Turn.
+    /// The caller must first authorize and complete the approval operation.
+    /// </summary>
+    public async Task<AgentRunSummary> ResumeAfterApprovalAsync(
+        Guid tenantId,
+        Guid runOwnerUserId,
+        Guid runId,
+        Guid approvalId,
+        Guid approverUserId,
+        string outcomeMessage,
+        string toolResultJson,
+        bool approved,
+        CapabilityExecutionContext executionContext,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty || runOwnerUserId == Guid.Empty || runId == Guid.Empty ||
+            approvalId == Guid.Empty || approverUserId == Guid.Empty)
+            throw new ArgumentException("Tenant, owner, run, approval and approver identifiers are required.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(outcomeMessage);
+        ArgumentException.ThrowIfNullOrWhiteSpace(toolResultJson);
+        if (executionContext.TenantId != tenantId ||
+            executionContext.Actor.UserId != approverUserId ||
+            !executionContext.Actor.IsAuthenticated)
+            throw new InvalidOperationException("The approval execution context does not match the authenticated approver.");
+
+        var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
+        var run = await db.AIAgentRuns.SingleOrDefaultAsync(
+            x => x.Id == runId && x.InitiatorUserId == runOwnerUserId,
+            cancellationToken)
+            ?? throw new KeyNotFoundException("The AgentRun was not found.");
+        if (run.Status != AIAgentRunStatus.WaitingForApproval)
+            throw new InvalidOperationException("The AgentRun is not waiting for approval.");
+        if (run.OrganizationId != executionContext.OrganizationId)
+            throw new UnauthorizedAccessException("Switch to the organization that owns this AgentRun.");
+
+        var approval = await db.CapabilityApprovalRequests.AsNoTracking().SingleOrDefaultAsync(
+            x => x.Id == approvalId && x.TenantId == tenantId &&
+                 x.AgentRunId == runId && x.InitiatorId == runOwnerUserId,
+            cancellationToken)
+            ?? throw new KeyNotFoundException("The approval request does not belong to this AgentRun.");
+        var expectedStatus = approved
+            ? CapabilityApprovalStatus.Executed
+            : CapabilityApprovalStatus.Rejected;
+        if (approval.Status != expectedStatus)
+            throw new InvalidOperationException("The approval outcome has not been durably completed.");
+
+        var toolCall = await db.AIAgentToolCalls.SingleOrDefaultAsync(
+            x => x.AgentRunId == runId && x.OperationId == approval.OperationId &&
+                 x.Status == AIAgentToolCallStatus.PendingApproval,
+            cancellationToken)
+            ?? throw new InvalidOperationException("The pending Agent tool call for this approval was not found.");
+
+        var conversation = await db.AIConversations.SingleOrDefaultAsync(
+            x => x.Id == run.ConversationId && x.OwnerUserId == runOwnerUserId &&
+                 x.Status == AIConversationStatus.Active,
+            cancellationToken)
+            ?? throw new KeyNotFoundException("The active Agent conversation was not found.");
+
+        var now = timeProvider.GetUtcNow();
+        var nextSequence = await db.AIConversationMessages
+            .Where(x => x.ConversationId == run.ConversationId)
+            .Select(x => (long?)x.Sequence)
+            .MaxAsync(cancellationToken) ?? 0;
+        db.AIConversationMessages.Add(new AIConversationMessage
+        {
+            TenantId = tenantId,
+            ConversationId = run.ConversationId,
+            TurnId = run.TurnId,
+            Sequence = nextSequence + 1,
+            Role = AIConversationMessageRole.User,
+            Content = outcomeMessage,
+            ContentType = AIConversationContentType.ApprovalNotice,
+            MetadataJson = JsonSerializer.Serialize(new { approvalId, approved, operationId = approval.OperationId }),
+            CreatedAt = now
+        });
+
+        toolCall.Status = approved ? AIAgentToolCallStatus.Succeeded : AIAgentToolCallStatus.Failed;
+        toolCall.ResultJson = dataProtector.Protect(tenantId, "tool-result", toolCall.Id, toolResultJson);
+        toolCall.ErrorCode = approved ? null : "capability.approval.rejected";
+        toolCall.ErrorMessage = approved ? null : "The requested capability operation was rejected.";
+        toolCall.CompletedAt = now;
+
+        stateMachine.Transition(run, AIAgentRunStatus.Queued, now);
+        conversation.LastMessageAt = now;
+        conversation.UpdatedAt = now;
+        db.Entry(conversation).Property(x => x.UpdatedAt).IsModified = true;
+        AppendEvent(db, run, "RunApprovalResolved", new
+        {
+            runId, approvalId, approved, operationId = approval.OperationId
+        }, now);
+        AppendEvent(db, run, "RunResumed", new
+        {
+            runId, reason = "Approval", approvalId, approved
+        }, now);
+        AppendEvent(db, run, "RunQueued", new
+        {
+            runId, conversationId = run.ConversationId, turnId = run.TurnId, resumed = true
+        }, now);
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            EventType = "AgentRun.Queued",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                tenantId, runId, conversationId = run.ConversationId, turnId = run.TurnId,
+                resumed = true, approvalId
+            }),
+            OccurredAt = now
+        });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new InvalidOperationException(
+                "The AgentRun changed while its approval outcome was being recorded. Refresh and retry.",
+                exception);
+        }
+
+        return new AgentRunSummary(
+            run.Id, run.ConversationId, run.TurnId, run.AgentId, run.AgentVersion,
+            run.Status, run.CurrentStep, run.CreatedAt, run.StartedAt, run.CompletedAt,
+            run.ErrorCode, run.ErrorMessage);
+    }
+
     public async IAsyncEnumerable<AgentRuntimeEvent> StreamEventsAsync(
         Guid tenantId,
         Guid ownerUserId,
