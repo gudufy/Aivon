@@ -25,6 +25,25 @@ public sealed class AgentRunStateMachineTests
         Assert.True(AgentRunStateMachine.IsTerminal(run.Status));
     }
 
+    [Theory]
+    [InlineData(AIAgentRunStatus.WaitingForInput)]
+    [InlineData(AIAgentRunStatus.WaitingForApproval)]
+    [InlineData(AIAgentRunStatus.WaitingForExternalEvent)]
+    public void Waiting_run_can_return_to_durable_queue(AIAgentRunStatus waitingStatus)
+    {
+        var machine = new AgentRunStateMachine();
+        var now = DateTimeOffset.UtcNow;
+        var run = NewRun();
+        machine.Transition(run, AIAgentRunStatus.Queued, now);
+        machine.Transition(run, AIAgentRunStatus.Running, now.AddSeconds(1));
+        machine.Transition(run, waitingStatus, now.AddSeconds(2));
+
+        machine.Transition(run, AIAgentRunStatus.Queued, now.AddSeconds(3));
+
+        Assert.Equal(AIAgentRunStatus.Queued, run.Status);
+        Assert.Null(run.CompletedAt);
+    }
+
     [Fact]
     public void State_machine_rejects_skipping_required_states()
     {
