@@ -179,6 +179,18 @@ public sealed class CrmModule : IAivonModule
                 Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow,
                 RequiresIdempotencyKey = true
             });
+        services.AddCapability<SearchCustomerTagsInput, CustomerTagSearchResult, SearchCustomerTagsHandler>(
+            new CapabilityDescriptor(
+                "crm.customer-tag.search",
+                "查询客户标签",
+                "按关键字分页查询当前租户的客户标签。",
+                RequiredPermission: "crm.customer.view",
+                RiskLevel: CapabilityRiskLevel.Low)
+            {
+                Kind = CapabilityKind.Query,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API |
+                           CapabilityExposure.Agent | CapabilityExposure.MCP | CapabilityExposure.Workflow
+            });
         services.AddCapability<ChangeCustomerTagInput, bool, ChangeCustomerTagHandler>(
             new CapabilityDescriptor(
                 "crm.customer-tag.change",
