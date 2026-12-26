@@ -262,7 +262,23 @@ public sealed class AgentRunWorkerExecutor(
         }
         else if (waitingStatus is AIAgentRunStatus waiting && !completed)
         {
-            if (newSessionState is not null)
+            if (string.IsNullOrWhiteSpace(newSessionState))
+            {
+                // A waiting run is only resumable when the runtime supplied the exact
+                // session snapshot produced by this execution. Reusing the previous
+                // snapshot could silently discard tool results or intermediate state.
+                stateMachine.Transition(
+                    run, AIAgentRunStatus.RequiresIntervention, finishedAt,
+                    "agent.run.session-snapshot-missing",
+                    "The Agent runtime requested a wait state without a durable session snapshot. Reconcile the execution before resuming.");
+                AppendEvent(db, run, "RunRequiresIntervention", new
+                {
+                    runId = run.Id,
+                    reason = "waiting-session-snapshot-missing",
+                    requestedState = waiting.ToString()
+                }, finishedAt);
+            }
+            else
             {
                 if (session is null)
                 {
@@ -291,22 +307,22 @@ public sealed class AgentRunWorkerExecutor(
                     session.LastAgentRunId = run.Id;
                     session.UpdatedAt = finishedAt;
                 }
-            }
 
-            stateMachine.Transition(run, waiting, finishedAt);
-            var waitingEventType = waiting switch
-            {
-                AIAgentRunStatus.WaitingForInput => "RunWaitingForInput",
-                AIAgentRunStatus.WaitingForApproval => "RunWaitingForApproval",
-                AIAgentRunStatus.WaitingForExternalEvent => "RunWaitingForExternalEvent",
-                AIAgentRunStatus.Paused => "RunPaused",
-                _ => throw new InvalidOperationException("Unsupported AgentRun waiting state.")
-            };
-            AppendEvent(db, run, waitingEventType, new
-            {
-                runId = run.Id,
-                prompt = waitingPrompt
-            }, finishedAt);
+                stateMachine.Transition(run, waiting, finishedAt);
+                var waitingEventType = waiting switch
+                {
+                    AIAgentRunStatus.WaitingForInput => "RunWaitingForInput",
+                    AIAgentRunStatus.WaitingForApproval => "RunWaitingForApproval",
+                    AIAgentRunStatus.WaitingForExternalEvent => "RunWaitingForExternalEvent",
+                    AIAgentRunStatus.Paused => "RunPaused",
+                    _ => throw new InvalidOperationException("Unsupported AgentRun waiting state.")
+                };
+                AppendEvent(db, run, waitingEventType, new
+                {
+                    runId = run.Id,
+                    prompt = waitingPrompt
+                }, finishedAt);
+            }
         }
         else if (cancellationToken.IsCancellationRequested && failureCode is null &&
                  !timeout.IsCancellationRequested && !completed)
