@@ -67,6 +67,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 - Agent session state, run-event payloads and tool input/result payloads are protected with tenant/resource-specific Data Protection purposes.
 - BFF endpoints stream Agent runtime events and expose owner-scoped run/event history and cooperative cancellation.
 - Run cancellation is persisted and signalled to an active in-process run; abandoned streaming runs are marked for cancellation.
+- Current Agent execution is still hosted inside the HTTP streaming request; client disconnect currently cancels that in-process run. Durable database dispatch, independent BackgroundService execution and sequence-based reconnect are not implemented and remain a blocking Agent Task Engine milestone.
 
 ### Explicit migrations and operations
 - Separate Control and Tenant migration assemblies with design-time factories.
