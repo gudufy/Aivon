@@ -67,6 +67,8 @@ public sealed record EntityDefinition(
     bool IsReadOnly = false,
     string? RequiredPermission = null)
 {
-    public EntityCrudStrategy CrudStrategy { get; init; }\n\n    public IReadOnlyList<EntityRelationshipDefinition> Relationships { get; init; } = [];
+    public EntityCrudStrategy CrudStrategy { get; init; }
+
+    public IReadOnlyList<EntityRelationshipDefinition> Relationships { get; init; } = [];
 }
 
