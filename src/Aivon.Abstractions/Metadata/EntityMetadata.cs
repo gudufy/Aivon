@@ -55,6 +55,9 @@ public sealed record EntityRelationshipDefinition(
 {
     /// <summary>Collection property projected from the list capability result.</summary>
     public string? ResultCollectionProperty { get; init; }
+
+    /// <summary>Search capability used to select target rows in a many-to-many editor.</summary>
+    public string? TargetSearchCapabilityId { get; init; }
 }
 
 public sealed record EntityDefinition(
