@@ -135,6 +135,7 @@ public sealed class AgentRunWorkerExecutor(
         string? failureMessage = null;
         var completed = false;
         var flushAt = 0;
+        var lastTextFlushAt = timeProvider.GetUtcNow();
 
         try
         {
@@ -145,13 +146,16 @@ public sealed class AgentRunWorkerExecutor(
                 {
                     case AgentRuntimeEventType.TextDelta when !string.IsNullOrEmpty(runtimeEvent.Text):
                         responseText.Append(runtimeEvent.Text);
-                        if (responseText.Length - flushAt >= 256)
+                        var textUpdateAt = timeProvider.GetUtcNow();
+                        if (responseText.Length - flushAt >= 256 ||
+                            textUpdateAt - lastTextFlushAt >= TimeSpan.FromMilliseconds(100))
                         {
                             await AppendEventAsync(
                                 db, run, "TextDelta",
                                 new { text = responseText.ToString(flushAt, responseText.Length - flushAt) },
-                                timeProvider.GetUtcNow(), linked.Token);
+                                textUpdateAt, linked.Token);
                             flushAt = responseText.Length;
+                            lastTextFlushAt = textUpdateAt;
                         }
                         break;
 
