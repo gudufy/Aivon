@@ -1,4 +1,5 @@
 using Aivon.Agents.Runtime;
+using Microsoft.Extensions.AI;
 using Xunit;
 
 namespace Aivon.Tests.Agents;
@@ -20,6 +21,37 @@ public sealed class AgentRunExecutionSignalsTests
         Assert.Equal(approvalId, signals.PendingApprovalId);
         Assert.Equal("Manager approval is required.", signals.PendingApprovalPrompt);
         Assert.False(signals.TryBeginApprovalInvocation());
+    }
+
+    [Fact]
+    public void Model_usage_is_captured_as_individual_provider_responses()
+    {
+        var signals = new AgentRunExecutionSignals();
+        signals.RecordModelUsage("model-a", new UsageDetails
+        {
+            InputTokenCount = 10,
+            OutputTokenCount = 5,
+            TotalTokenCount = 15,
+            CachedInputTokenCount = 3
+        });
+        signals.RecordModelUsage("model-b", new UsageDetails
+        {
+            InputTokenCount = 20,
+            OutputTokenCount = 7,
+            TotalTokenCount = 27
+        });
+
+        var snapshots = signals.DrainModelUsage();
+
+        Assert.Equal(2, snapshots.Count);
+        Assert.Equal("model-a", snapshots[0].ProviderModelId);
+        Assert.Equal(10, snapshots[0].InputTokenCount);
+        Assert.Equal(5, snapshots[0].OutputTokenCount);
+        Assert.Equal(3, snapshots[0].CachedInputTokenCount);
+        Assert.Equal("model-b", snapshots[1].ProviderModelId);
+        Assert.Equal(20, snapshots[1].InputTokenCount);
+        Assert.Equal(7, snapshots[1].OutputTokenCount);
+        Assert.Empty(signals.DrainModelUsage());
     }
 
     [Fact]
