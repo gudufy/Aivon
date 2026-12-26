@@ -35,6 +35,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 - Server-side tenant resolution and storage binding validation.
 - SecretReference-based connection string resolution (configuration adapter only; production secret manager is still required).
 - Tenant query filters, TenantId stamping/validation, composite tenant alternate keys and composite tenant foreign keys.
+- Scoped TenantDbContextFactory serializes concurrent context creation and disposal, returns one context per scope and rejects cross-tenant reuse.
 - SQL Server rowversion mapping for tenant entities.
 - Tenant role, permission definition, role-permission and tenant-member-role tables.
 - Tenant role creation, permission assignment, membership-checked role assignment and revocation services.
