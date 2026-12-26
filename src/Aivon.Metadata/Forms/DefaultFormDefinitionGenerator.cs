@@ -186,7 +186,7 @@ public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
                 // remain explicit until the corresponding Capability is registered.
                 return _generated.GetOrAdd(
                     generatedId,
-                    _ => generator.Generate(entity, purpose));
+                    _ => generator.Generate(entity, purpose, GetSubmissionCapability(entity, purpose)));
             }
         }
 
@@ -210,12 +210,20 @@ public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
                     var id = $"{entity.Name}.{purpose.ToString().ToLowerInvariant()}";
                     if (_byId.ContainsKey(id))
                         continue;
-                    result[id] = _generated.GetOrAdd(id, _ => generator.Generate(entity, purpose));
+                    result[id] = _generated.GetOrAdd(id, _ => generator.Generate(entity, purpose, GetSubmissionCapability(entity, purpose)));
                 }
             }
         }
         return result.Values.ToArray();
     }
+
+    private static string? GetSubmissionCapability(EntityDefinition entity, FormPurpose purpose) =>
+        purpose switch
+        {
+            FormPurpose.Create or FormPurpose.QuickCreate => entity.CreateCapabilityId,
+            FormPurpose.Edit or FormPurpose.Supplement => entity.UpdateCapabilityId,
+            _ => null
+        };
 
     private static IReadOnlyList<FormPurpose> GetGeneratedPurposes(EntityDefinition entity) =>
         entity.CrudStrategy == EntityCrudStrategy.ReadOnly
