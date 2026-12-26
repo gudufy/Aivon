@@ -6,6 +6,7 @@ using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Microsoft.Extensions.AI;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Aivon.Agents.Runtime;
 
@@ -13,6 +14,7 @@ public sealed class AgentCapabilityToolFactory(
     CapabilityRegistry capabilityRegistry,
     ICapabilityExecutor capabilityExecutor,
     ITenantDbContextFactory tenantDbContextFactory,
+    IServiceScopeFactory scopeFactory,
     AgentDataProtector dataProtector,
     TimeProvider timeProvider)
 {
@@ -44,6 +46,7 @@ public sealed class AgentCapabilityToolFactory(
                 request,
                 capabilityExecutor,
                 tenantDbContextFactory,
+                scopeFactory,
                 dataProtector,
                 timeProvider,
                 gate,
@@ -75,6 +78,7 @@ public sealed class AgentCapabilityToolFactory(
         AgentRunRequest request,
         ICapabilityExecutor capabilityExecutor,
         ITenantDbContextFactory tenantDbContextFactory,
+        IServiceScopeFactory scopeFactory,
         AgentDataProtector dataProtector,
         TimeProvider timeProvider,
         SemaphoreSlim gate,
@@ -97,7 +101,12 @@ public sealed class AgentCapabilityToolFactory(
                     });
                 }
 
-                var db = await tenantDbContextFactory.CreateAsync(
+                // Tool-call persistence must not share the capability executor's scoped
+                // DbContext. Command transaction cleanup intentionally clears its tracker.
+                await using var persistenceScope = scopeFactory.CreateAsyncScope();
+                var persistenceFactory = persistenceScope.ServiceProvider
+                    .GetRequiredService<ITenantDbContextFactory>();
+                var db = await persistenceFactory.CreateAsync(
                     request.TenantId, cancellationToken);
                 var now = timeProvider.GetUtcNow();
                 if (request.LeaseOwner is not null)
