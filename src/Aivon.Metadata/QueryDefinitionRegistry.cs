@@ -9,10 +9,14 @@ public sealed class QueryDefinitionRegistry : IQueryDefinitionRegistry
 
     public QueryDefinitionRegistry(
         IEnumerable<QueryDefinition> definitions,
-        IEntityMetadataRegistry entityMetadataRegistry)
+        IEntityMetadataRegistry entityMetadataRegistry,
+        IQueryDefinitionGenerator? queryDefinitionGenerator = null)
     {
         ArgumentNullException.ThrowIfNull(entityMetadataRegistry);
-        _definitions = Build(definitions, entityMetadataRegistry);
+        _definitions = Build(
+            definitions,
+            entityMetadataRegistry,
+            queryDefinitionGenerator ?? new DefaultQueryDefinitionGenerator());
     }
 
     public QueryDefinition? Get(string queryId)
@@ -33,7 +37,8 @@ public sealed class QueryDefinitionRegistry : IQueryDefinitionRegistry
 
     private static IReadOnlyDictionary<string, QueryDefinition> Build(
         IEnumerable<QueryDefinition> definitions,
-        IEntityMetadataRegistry entityMetadataRegistry)
+        IEntityMetadataRegistry entityMetadataRegistry,
+        IQueryDefinitionGenerator queryDefinitionGenerator)
     {
         var result = new Dictionary<string, QueryDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var definition in definitions)
@@ -93,6 +98,20 @@ public sealed class QueryDefinitionRegistry : IQueryDefinitionRegistry
             if (!result.TryAdd(normalized.Id, normalized))
                 throw new InvalidOperationException(
                     $"Query definition '{normalized.Id}' is registered more than once.");
+        }
+
+        // Generate a conventional list query for every entity without an explicit
+        // query definition. Module-specific definitions always take precedence.
+        foreach (var entity in entityMetadataRegistry.GetAll().Where(x => x.IsEnabled))
+        {
+            if (result.Values.Any(query =>
+                    string.Equals(query.EntityId, entity.Name, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var generated = queryDefinitionGenerator.Generate(entity);
+            if (generated.IsEnabled && !result.TryAdd(generated.Id, generated))
+                throw new InvalidOperationException(
+                    $"Generated query definition '{generated.Id}' conflicts with a registered query.");
         }
 
         return result;
