@@ -165,10 +165,12 @@ public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
         if (_byId.TryGetValue(formId, out var registered))
             return registered;
 
-        if (_entityMetadataRegistry is null || _generator is null)
+        var metadataRegistry = _entityMetadataRegistry;
+        var generator = _generator;
+        if (metadataRegistry is null || generator is null)
             return null;
 
-        foreach (var entity in _entityMetadataRegistry.GetAll().Where(x => x.IsEnabled))
+        foreach (var entity in metadataRegistry.GetAll().Where(x => x.IsEnabled))
         {
             foreach (var purpose in GeneratedPurposes)
             {
@@ -180,7 +182,7 @@ public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
                 // remain explicit until the corresponding Capability is registered.
                 return _generated.GetOrAdd(
                     generatedId,
-                    _ => _generator.Generate(entity, purpose));
+                    _ => generator.Generate(entity, purpose));
             }
         }
 
@@ -193,16 +195,18 @@ public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
     public IReadOnlyCollection<FormDefinition> GetAll()
     {
         var result = _byId.Values.ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);
-        if (_entityMetadataRegistry is not null && _generator is not null)
+        var metadataRegistry = _entityMetadataRegistry;
+        var generator = _generator;
+        if (metadataRegistry is not null && generator is not null)
         {
-            foreach (var entity in _entityMetadataRegistry.GetAll().Where(x => x.IsEnabled))
+            foreach (var entity in metadataRegistry.GetAll().Where(x => x.IsEnabled))
             {
                 foreach (var purpose in GeneratedPurposes)
                 {
                     var id = $"{entity.Name}.{purpose.ToString().ToLowerInvariant()}";
                     if (_byId.ContainsKey(id))
                         continue;
-                    result[id] = Get(id)!;
+                    result[id] = _generated.GetOrAdd(id, _ => generator.Generate(entity, purpose));
                 }
             }
         }
