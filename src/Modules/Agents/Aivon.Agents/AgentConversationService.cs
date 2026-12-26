@@ -71,6 +71,7 @@ public sealed class AgentConversationService(
         Guid ownerUserId,
         int pageSize = 30,
         DateTimeOffset? before = null,
+        string? agentId = null,
         CancellationToken cancellationToken = default)
     {
         if (tenantId == Guid.Empty || ownerUserId == Guid.Empty)
@@ -79,6 +80,8 @@ public sealed class AgentConversationService(
         var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
         var query = db.AIConversations.AsNoTracking()
             .Where(x => x.OwnerUserId == ownerUserId && x.Status != AIConversationStatus.Deleted);
+        if (!string.IsNullOrWhiteSpace(agentId))
+            query = query.Where(x => x.AgentId == agentId);
         if (before is not null)
             query = query.Where(x => x.UpdatedAt < before.Value);
 
