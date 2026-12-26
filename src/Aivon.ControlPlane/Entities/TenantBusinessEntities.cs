@@ -272,6 +272,8 @@ public sealed class AIAgentRun : ITenantRowVersionedEntity, IAuditExcludedEntity
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public DateTimeOffset? CancellationRequestedAt { get; set; }
+    public int RetryCount { get; set; }
+    public DateTimeOffset? NextAttemptAt { get; set; }
     public string? ErrorCode { get; set; }
     public string? ErrorMessage { get; set; }
     public long LastEventSequence { get; set; }
