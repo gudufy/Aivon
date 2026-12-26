@@ -94,6 +94,10 @@ else if (_entity is not null && _query is not null)
                                     }
                                 </th>
                             }
+                            @if (!string.IsNullOrWhiteSpace(_entity.DisableCapabilityId))
+                            {
+                                <th>操作</th>
+                            }
                         </tr>
                     </thead>
                     <tbody>
@@ -104,6 +108,16 @@ else if (_entity is not null && _query is not null)
                                 @foreach (var column in _query.Columns.OrderBy(x => x.Order).Where(x => x.IsVisible))
                                 {
                                     <td>@FormatValue(item, column)</td>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(_entity.DisableCapabilityId))
+                                {
+                                    <td>
+                                        <button class="button subtle small" type="button"
+                                                @onclick="() => DisableAsync(item)"
+                                                @onclick:stopPropagation="true" disabled="@_searching">
+                                            停用
+                                        </button>
+                                    </td>
                                 }
                             </tr>
                         }
@@ -180,9 +194,9 @@ else if (_entity is not null && _query is not null)
             _pageSize = _query.PageSize;
             _keywordField = _entity.Fields
                 .Where(item => item.IsSearchable &&
-                    _query.SearchArgumentMappings.ContainsKey(field.Name) &&
+                    _query.SearchArgumentMappings.ContainsKey(item.Name) &&
                     _query.Filters.Any(filter =>
-                        filter.FieldName == field.Name && filter.Operators.Contains(2)))
+                        filter.FieldName == item.Name && filter.Operators.Contains(2)))
                 .OrderBy(item => item.Name.Equals("Name", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                 .Select(item => item.Name)
                 .FirstOrDefault();
@@ -300,6 +314,31 @@ else if (_entity is not null && _query is not null)
             !Guid.TryParse(id.ToString(), out var recordId))
             return;
         Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}/{recordId:D}");
+    }
+
+    private async Task DisableAsync(JsonElement item)
+    {
+        if (_entity is null || string.IsNullOrWhiteSpace(_entity.DisableCapabilityId) ||
+            !TryGet(item, "id", out var id) || !Guid.TryParse(id.ToString(), out var recordId))
+            return;
+        _searching = true;
+        _error = null;
+        try
+        {
+            await Api.ExecuteCapabilityAsync<bool>(
+                _entity.DisableCapabilityId,
+                new Dictionary<string, object?> { [_entity.DisableIdArgumentName] = recordId },
+                requiresIdempotencyKey: true);
+            await LoadPageAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _searching = false;
+        }
     }
 
     private async Task SortAsync(string fieldName)
