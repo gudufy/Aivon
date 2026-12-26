@@ -545,9 +545,9 @@ internal static class BffEndpoints
                 return Results.Unauthorized();
 
             var items = await conversations.ListAsync(
-                resolution.Tenant.TenantId, userId, cancellationToken: cancellationToken);
-            return Results.Ok(items.Where(x =>
-                string.Equals(x.AgentId, agentId, StringComparison.OrdinalIgnoreCase)));
+                resolution.Tenant.TenantId, userId, agentId: agentId,
+                cancellationToken: cancellationToken);
+            return Results.Ok(items);
         });
 
         group.MapPost("/agents/{agentId}/conversations", async (
@@ -581,12 +581,12 @@ internal static class BffEndpoints
 
         group.MapGet("/conversations/{conversationId:guid}/messages", async (
             Guid conversationId,
-            long afterSequence,
-            int pageSize,
             HttpContext httpContext,
             ITenantResolver tenantResolver,
             AgentConversationService conversations,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            long afterSequence = 0,
+            int pageSize = 100) =>
         {
             var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
             if (resolution is null)
