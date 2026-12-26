@@ -79,6 +79,7 @@ public sealed class AgentContextManager(
         // token budget. The estimator is deliberately conservative, not a tokenizer.
         var candidates = await db.AIConversationMessages.AsNoTracking()
             .Where(x => x.ConversationId == request.ConversationId &&
+                        x.Sequence > (snapshot?.LastSummarizedSequence ?? 0) &&
                         x.TurnId != request.TurnId &&
                         (x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.User ||
                          x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.Assistant))
