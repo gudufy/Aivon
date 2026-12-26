@@ -51,7 +51,8 @@ public sealed class AgentCapabilityToolFactory(
                 timeProvider,
                 gate,
                 budget,
-                executionSignals);
+                executionSignals,
+                isApprovalCapable);
             var functionName = ToToolName(descriptor.Id);
             var function = AIFunctionFactory.Create(
                 (Func<JsonElement, CancellationToken, Task<string>>)session.InvokeAsync,
@@ -83,7 +84,8 @@ public sealed class AgentCapabilityToolFactory(
         TimeProvider timeProvider,
         SemaphoreSlim gate,
         AgentExecutionBudget budget,
-        AgentRunExecutionSignals? executionSignals)
+        AgentRunExecutionSignals? executionSignals,
+        bool isApprovalCapable)
     {
         [Description("Arguments for the capability, encoded as a JSON object.")]
         public async Task<string> InvokeAsync(
@@ -133,7 +135,7 @@ public sealed class AgentCapabilityToolFactory(
                 if (isApprovalCapable && executionSignals is not null)
                 {
                     if (!executionSignals.TryBeginApprovalInvocation())
-                {
+                    {
                         return JsonSerializer.Serialize(new
                         {
                             status = "Rejected",
