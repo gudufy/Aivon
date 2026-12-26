@@ -30,6 +30,7 @@ else if (_entity is not null && _query is not null)
                 <input class="form-input" placeholder="搜索…" @bind="_keyword" @bind:event="oninput"
                        @onkeydown="HandleSearchKeyDown" />
                 <button class="button primary" type="button" @onclick="SearchAsync" disabled="@_searching">搜索</button>
+                <button class="button subtle" type="button" @onclick="ResetAsync" disabled="@_searching">重置</button>
             </div>
             <div class="row-actions">
                 @if (!string.IsNullOrWhiteSpace(_entity.CreateCapabilityId))
@@ -39,6 +40,26 @@ else if (_entity is not null && _query is not null)
                 <span class="muted-text">共 @_totalCount 条记录</span>
             </div>
         </div>
+
+        @if (FilterFields.Count > 0)
+        {
+            <div class="grid-toolbar">
+                @foreach (var field in FilterFields)
+                {
+                    <label class="form-field">
+                        <span>@field.DisplayName</span>
+                        <select class="form-input" value="@GetFilterValue(field.Name)"
+                                @onchange="args => SetFilterValue(field.Name, args.Value?.ToString())">
+                            <option value="">全部</option>
+                            @foreach (var option in field.Options ?? [])
+                            {
+                                <option value="@option.Value">@option.Label</option>
+                            }
+                        </select>
+                    </label>
+                }
+            </div>
+        }
 
         @if (_searching)
         {
@@ -115,6 +136,29 @@ else if (_entity is not null && _query is not null)
     private int _pageSize = 20;
     private int _totalCount;
     private string? _keywordField;
+    private readonly Dictionary<string, string> _filterValues = new(StringComparer.OrdinalIgnoreCase);
+
+    private IReadOnlyList<EntityFieldDto> FilterFields =>
+        _entity is null || _query is null
+            ? []
+            : _entity.Fields
+                .Where(field => field.IsVisible && field.IsFilterable && field.Kind == 7 &&
+                    _query.SearchArgumentMappings.ContainsKey(field.Name) &&
+                    _query.Filters.Any(filter => filter.FieldName == field.Name && filter.Operators.Contains(1)))
+                .OrderBy(field => field.Name.Equals("Type", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(field => field.Name)
+                .ToArray();
+
+    private string GetFilterValue(string fieldName) =>
+        _filterValues.TryGetValue(fieldName, out var value) ? value : string.Empty;
+
+    private void SetFilterValue(string fieldName, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            _filterValues.Remove(fieldName);
+        else
+            _filterValues[fieldName] = value;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -166,16 +210,25 @@ else if (_entity is not null && _query is not null)
         _error = null;
         try
         {
-            QueryFilterRequestDto[] filters = string.IsNullOrWhiteSpace(_keyword) || string.IsNullOrWhiteSpace(_keywordField)
-                ? []
-                : [new QueryFilterRequestDto(
+            var filters = new List<QueryFilterRequestDto>();
+            if (!string.IsNullOrWhiteSpace(_keyword) && !string.IsNullOrWhiteSpace(_keywordField))
+                filters.Add(new QueryFilterRequestDto(
                     _keywordField,
                     2,
-                    JsonSerializer.SerializeToElement(_keyword.Trim()))];
+                    JsonSerializer.SerializeToElement(_keyword.Trim())));
+
+            foreach (var field in FilterFields)
+            {
+                if (_filterValues.TryGetValue(field.Name, out var selectedValue))
+                    filters.Add(new QueryFilterRequestDto(
+                        field.Name,
+                        1,
+                        JsonSerializer.SerializeToElement(selectedValue)));
+            }
             QuerySortRequestDto[] sorting = string.IsNullOrWhiteSpace(_sortField)
                 ? []
                 : [new QuerySortRequestDto(_sortField, _descending ? 2 : 1)];
-            var request = new QueryRequestDto(_page, _pageSize, filters, sorting);
+            var request = new QueryRequestDto(_page, _pageSize, filters.ToArray(), sorting);
             var response = await Api.PostAsync<JsonElement>(
                 $"/api/bff/metadata/entities/{Uri.EscapeDataString(EntityId)}/queries/{Uri.EscapeDataString(_query.Id)}/execute",
                 request);
@@ -208,6 +261,14 @@ else if (_entity is not null && _query is not null)
 
     private async Task SearchAsync()
     {
+        _page = 1;
+        await LoadPageAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        _keyword = string.Empty;
+        _filterValues.Clear();
         _page = 1;
         await LoadPageAsync();
     }
