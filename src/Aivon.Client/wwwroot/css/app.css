@@ -41,3 +41,10 @@
 .relationship-table .actions-column{width:150px}
 .relationship-card .compact-state{padding:18px;background:#fafbfd;border:1px dashed #e3e8f0;border-radius:7px;margin:0;text-align:center}
 .danger-link{color:#b94d4d}
+
+.relationship-picker{margin-top:12px;padding:12px;background:#fafbfd;border:1px solid #e8edf4;border-radius:8px}
+.picker-toolbar{display:flex;gap:8px;align-items:center}
+.picker-toolbar .form-input{max-width:420px}
+.picker-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 2px;border-top:1px solid #edf0f5;font-size:12px;color:#536176}
+.picker-row:first-of-type{margin-top:10px}
+.picker-row button:disabled{color:#98a2b2;cursor:default}
