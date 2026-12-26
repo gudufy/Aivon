@@ -143,8 +143,10 @@
             <DynamicRelationshipGrid Relationship="@contactsRelationship" TargetEntity="@contactsMetadata"
                                       Items="@JsonSerializer.SerializeToElement(_selected.Contacts)"
                                       CanCreate="@CanCapability(contactsRelationship.CreateCapabilityId)"
+                                      CanUpdate="@CanCapability(contactsRelationship.UpdateCapabilityId)"
                                       CanDelete="@CanCapability(contactsRelationship.DeleteCapabilityId)"
-                                      OnCreate="@(() => _showContactEditor = true)"
+                                      OnCreate="@OpenCreateContactEditor"
+                                      OnEdit="@OpenEditContactFromGridAsync"
                                       OnDelete="@DisableContactFromGridAsync" />
         }
 
@@ -182,7 +184,7 @@
         @if (_showContactEditor)
         {
             <section class="inline-editor">
-                <h3>添加联系人</h3>
+                <h3>@(_editingContactId is null ? "添加联系人" : "编辑联系人")</h3>
                 <EditForm Model="@_contactModel" OnValidSubmit="@CreateContactAsync">
                     <DataAnnotationsValidator />
                     <div class="editor-grid">
@@ -214,8 +216,8 @@
                         <label class="check-row"><InputCheckbox @bind-Value="_contactModel.IsPrimary" /> 设为主要联系人</label>
                     </div>
                     <div class="editor-actions">
-                        <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@(() => _showContactEditor = false)" />
-                        <RadzenButton Text="保存联系人" ButtonType="ButtonType.Submit" IsBusy="@_detailSaving" Disabled="@(_detailSaving || FieldReadOnly("Contacts.Name"))" />
+                        <RadzenButton Text="取消" ButtonStyle="ButtonStyle.Light" Click="@CloseContactEditor" />
+                        <RadzenButton Text="@(_editingContactId is null ? "保存联系人" : "保存修改")" ButtonType="ButtonType.Submit" IsBusy="@_detailSaving" Disabled="@(_detailSaving || FieldReadOnly("Contacts.Name"))" />
                     </div>
                 </EditForm>
             </section>
@@ -423,6 +425,7 @@
     private IReadOnlyList<TenantMemberOption> _tenantMembers = [];
     private string _selectedOwnerUserId = "";
     private bool _showContactEditor;
+    private Guid? _editingContactId;
     private bool _showFollowUpEditor;
     private bool _showTagEditor;
     private bool _detailSaving;
@@ -1057,27 +1060,97 @@
         }
     }
 
+    private void OpenCreateContactEditor()
+    {
+        _editingContactId = null;
+        _contactModel.Reset();
+        _showContactEditor = true;
+    }
+
+    private void CloseContactEditor()
+    {
+        _showContactEditor = false;
+        _editingContactId = null;
+        _contactModel.Reset();
+    }
+
+    private Task OpenEditContactFromGridAsync(JsonElement item)
+    {
+        var idText = item.TryGetProperty("id", out var idValue) ? idValue.ToString() :
+            item.TryGetProperty("Id", out idValue) ? idValue.ToString() : null;
+        if (!Guid.TryParse(idText, out var contactId))
+            return Task.CompletedTask;
+
+        _editingContactId = contactId;
+        _contactModel.Name = ReadJsonString(item, "name") ?? string.Empty;
+        _contactModel.Position = ReadJsonString(item, "position");
+        _contactModel.Phone = ReadJsonString(item, "phone");
+        _contactModel.Email = ReadJsonString(item, "email");
+        _contactModel.IsPrimary = ReadJsonBoolean(item, "isPrimary");
+        _showContactEditor = true;
+        return Task.CompletedTask;
+    }
+
+    private static string? ReadJsonString(JsonElement item, string name)
+    {
+        foreach (var property in item.EnumerateObject())
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                return property.Value.ValueKind == JsonValueKind.Null ? null : property.Value.ToString();
+        return null;
+    }
+
+    private static bool ReadJsonBoolean(JsonElement item, string name)
+    {
+        foreach (var property in item.EnumerateObject())
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                return property.Value.ValueKind == JsonValueKind.True;
+        return false;
+    }
+
     private async Task CreateContactAsync()
     {
         if (_selected is null || _detailSaving) return;
         _detailSaving = true;
         try
         {
-            await Api.ExecuteCapabilityAsync<CustomerContactDto>(
-                "crm.customer-contact.create",
-                new
-                {
-                    customerId = _selected.Id,
-                    name = _contactModel.Name,
-                    position = _contactModel.Position,
-                    phone = FieldReadOnly("Contacts.Phone") ? null : _contactModel.Phone,
-                    email = FieldReadOnly("Contacts.Email") ? null : _contactModel.Email,
-                    isPrimary = _contactModel.IsPrimary
-                },
-                requiresIdempotencyKey: true);
-            Notifications.Notify(NotificationSeverity.Success, "联系人已添加", "客户联系人资料已保存。");
-            _showContactEditor = false;
-            _contactModel.Reset();
+            var isEditing = _editingContactId is Guid;
+            if (isEditing)
+            {
+                await Api.ExecuteCapabilityAsync<CustomerContactDto>(
+                    "crm.customer-contact.update",
+                    new
+                    {
+                        customerId = _selected.Id,
+                        contactId = _editingContactId,
+                        name = _contactModel.Name,
+                        position = _contactModel.Position,
+                        phone = FieldReadOnly("Contacts.Phone") ? null : _contactModel.Phone,
+                        email = FieldReadOnly("Contacts.Email") ? null : _contactModel.Email,
+                        isPrimary = _contactModel.IsPrimary
+                    },
+                    requiresIdempotencyKey: true);
+            }
+            else
+            {
+                await Api.ExecuteCapabilityAsync<CustomerContactDto>(
+                    "crm.customer-contact.create",
+                    new
+                    {
+                        customerId = _selected.Id,
+                        name = _contactModel.Name,
+                        position = _contactModel.Position,
+                        phone = FieldReadOnly("Contacts.Phone") ? null : _contactModel.Phone,
+                        email = FieldReadOnly("Contacts.Email") ? null : _contactModel.Email,
+                        isPrimary = _contactModel.IsPrimary
+                    },
+                    requiresIdempotencyKey: true);
+            }
+
+            Notifications.Notify(
+                NotificationSeverity.Success,
+                isEditing ? "联系人已更新" : "联系人已添加",
+                "客户联系人资料已保存。");
+            CloseContactEditor();
             await ReloadSelectedAsync();
         }
         catch (AivonApiException exception)
