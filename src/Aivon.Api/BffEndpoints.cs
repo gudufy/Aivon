@@ -676,7 +676,14 @@ internal static class BffEndpoints
                 });
             }
 
-            filteredForm = filteredForm with { Relationships = visibleRelationships };
+            var submissionCapability = await CanUseRelationshipCapabilityAsync(filteredForm.SubmissionCapability)
+                ? filteredForm.SubmissionCapability
+                : null;
+            filteredForm = filteredForm with
+            {
+                Relationships = visibleRelationships,
+                SubmissionCapability = submissionCapability
+            };
 
             var actions = new List<FormActionDefinition>();
             foreach (var action in form.Actions)
