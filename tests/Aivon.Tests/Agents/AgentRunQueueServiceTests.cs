@@ -223,8 +223,8 @@ public sealed class AgentRunQueueServiceTests
         var events = await updatedDb.AIAgentRunEvents
             .Where(x => x.AgentRunId == run.Id).OrderBy(x => x.Sequence).ToListAsync();
         var outbox = await updatedDb.OutboxMessages
-            .Where(x => x.EventType == "AgentRun.Queued")
-            .OrderByDescending(x => x.OccurredAt)
+            .Where(x => x.EventType == "AgentRun.Queued" &&
+                        x.PayloadJson.Contains(approvalId.ToString()))
             .FirstAsync();
 
         Assert.Equal(run.Id, resumed.Id);
