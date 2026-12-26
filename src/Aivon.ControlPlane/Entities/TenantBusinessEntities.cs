@@ -271,7 +271,6 @@ public sealed class AIAgentRun : ITenantRowVersionedEntity, IAuditExcludedEntity
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
-    public DateTimeOffset? LastHeartbeatAt { get; set; }
     public DateTimeOffset? CancellationRequestedAt { get; set; }
     public string? ErrorCode { get; set; }
     public string? ErrorMessage { get; set; }
