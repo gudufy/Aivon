@@ -33,3 +33,15 @@ public sealed record EntityDefinition(
 {
     public EntityCrudStrategy CrudStrategy { get; init; }
 }
+
+public sealed partial record EntityFieldDefinition
+{
+    /// <summary>Overrides the default list visibility without changing form/detail visibility.</summary>
+    public bool? IsListVisible { get; init; }
+
+    public int? ListOrder { get; init; }
+
+    public int? ListWidth { get; init; }
+
+    public string? ListFormat { get; init; }
+}
