@@ -166,4 +166,18 @@ public sealed record CreateCustomerTagInput(
 
 public sealed record CustomerTagDetail(Guid Id, string Code, string Name);
 
+public sealed record SearchCustomerTagsInput(
+    [property: System.ComponentModel.DataAnnotations.StringLength(100)]
+    string? Keyword = null,
+    [property: System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)]
+    int PageNumber = 1,
+    [property: System.ComponentModel.DataAnnotations.Range(1, 100)]
+    int PageSize = 20);
+
+public sealed record CustomerTagSearchResult(
+    IReadOnlyList<CustomerTagDetail> Items,
+    int TotalCount,
+    int PageNumber,
+    int PageSize);
+
 public sealed record ChangeCustomerTagInput(Guid CustomerId, Guid TagId, bool Attach);
