@@ -125,7 +125,8 @@ public sealed record AgentContextReductionRequest(
     string ModelKey,
     string? ExistingSummary,
     IReadOnlyList<AgentContextMessage> Messages,
-    int MaxOutputTokens = 512);
+    int MaxOutputTokens = 512,
+    int MaxReductionDurationSeconds = 30);
 
 public interface IAgentContextReducer
 {
