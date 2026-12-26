@@ -35,6 +35,16 @@ public sealed class AgentDefinitionRegistryTests
         Assert.DoesNotContain(first, all);
     }
 
+    [Fact]
+    public void Execution_policy_keeps_context_window_opt_in_and_per_agent()
+    {
+        var defaults = new AgentExecutionPolicy();
+        var configured = new AgentExecutionPolicy(MaxContextWindowTokens: 32768);
+
+        Assert.Null(defaults.MaxContextWindowTokens);
+        Assert.Equal(32768, configured.MaxContextWindowTokens);
+    }
+
     private static AgentDefinition Definition(string id, string version) =>
         new(
             id,
