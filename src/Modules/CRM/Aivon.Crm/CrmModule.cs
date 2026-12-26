@@ -27,6 +27,29 @@ public sealed class CrmModule : IAivonModule
         services.AddScoped<CustomerFieldPermissionPolicy>();
         var customerMetadata = CustomerMetadata.Create();
         services.AddEntityMetadata(customerMetadata);
+        services.AddQueryDefinition(new QueryDefinition(
+            Id: "crm.customer.default",
+            EntityId: "crm.customer",
+            Name: "default",
+            DisplayName: "客户列表",
+            Columns:
+            [
+                new("Code", Order: 0, Width: 150),
+                new("Name", Order: 1, Width: 240),
+                new("Type", Order: 2, Width: 120),
+                new("Status", Order: 3, Width: 100)
+            ],
+            Filters:
+            [
+                new("Code", [QueryFilterOperator.Equals, QueryFilterOperator.Contains]),
+                new("Name", [QueryFilterOperator.Contains, QueryFilterOperator.StartsWith]),
+                new("Type", [QueryFilterOperator.Equals, QueryFilterOperator.In]),
+                new("Status", [QueryFilterOperator.Equals, QueryFilterOperator.In])
+            ],
+            DefaultSorting: [new("Name"), new("Code")],
+            PageSize: 20,
+            MaximumPageSize: 100,
+            RequiredPermission: "crm.customer.view"));
         var formGenerator = new DefaultFormDefinitionGenerator();
         var createForm = formGenerator.Generate(
             customerMetadata, FormPurpose.Create, "crm.customer.create");
