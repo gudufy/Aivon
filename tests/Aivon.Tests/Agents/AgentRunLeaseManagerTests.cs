@@ -58,6 +58,31 @@ public sealed class AgentRunLeaseManagerTests
     }
 
     [Fact]
+    public async Task Release_clears_owned_lease_and_invalidates_its_fencing_token()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var run = NewRun(tenantId, AIAgentRunStatus.Queued);
+        await SeedAsync(factory, tenantId, run);
+        var manager = CreateManager(factory, CreateProtector());
+        var now = DateTimeOffset.UtcNow;
+        var lease = await manager.ClaimNextAsync(
+            tenantId, "worker-a", now, TimeSpan.FromSeconds(30));
+
+        var released = await manager.ReleaseAsync(lease!, now.AddSeconds(5));
+        var renewed = await manager.RenewAsync(
+            lease!, now.AddSeconds(6), TimeSpan.FromSeconds(30));
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var runLock = await db.AIAgentRunLocks.SingleAsync(x => x.AgentRunId == run.Id);
+
+        Assert.True(released);
+        Assert.Null(renewed);
+        Assert.Null(runLock.LeaseOwner);
+        Assert.Null(runLock.LeaseExpiresAt);
+        Assert.Equal(lease!.Generation + 1, runLock.Generation);
+    }
+
+    [Fact]
     public async Task Heartbeat_extends_lease_without_changing_fencing_token()
     {
         using var factory = new InMemoryTenantDbContextFactory();
