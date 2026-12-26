@@ -209,6 +209,7 @@ public sealed class AgentRunApplicationService(
             AgentVersion = definition.Version,
             ModelKey = definition.ModelKey,
             InitiatorUserId = ownerUserId,
+            OrganizationId = executionContext.OrganizationId,
             Status = AIAgentRunStatus.Pending,
             CreatedAt = now,
             StartedAt = now,
