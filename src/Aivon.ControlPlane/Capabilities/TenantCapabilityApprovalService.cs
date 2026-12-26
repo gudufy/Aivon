@@ -175,14 +175,16 @@ public sealed class TenantCapabilityApprovalService(
         request.Status = CapabilityApprovalStatus.Approved;
         request.ApproverId = actorId;
         request.ApprovedAt = timeProvider.GetUtcNow();
-        db.CapabilityApprovalActions.Add(NewAction(
-            request, "Approved", actorId, comment, request.ApprovedAt.Value));
+        var approvalAction = NewAction(
+            request, "Approved", actorId, comment, request.ApprovedAt.Value);
+        db.CapabilityApprovalActions.Add(approvalAction);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
+            db.Entry(approvalAction).State = EntityState.Detached;
             await db.Entry(request).ReloadAsync(cancellationToken);
             if (request.Status == CapabilityApprovalStatus.Approved &&
                 request.ApproverId == actorId)
@@ -208,13 +210,15 @@ public sealed class TenantCapabilityApprovalService(
             throw new InvalidOperationException("Only a pending approval can be rejected.");
         request.Status = CapabilityApprovalStatus.Rejected;
         request.ApproverId = actorId;
-        db.CapabilityApprovalActions.Add(NewAction(request, "Rejected", actorId, comment, timeProvider.GetUtcNow()));
+        var approvalAction = NewAction(request, "Rejected", actorId, comment, timeProvider.GetUtcNow());
+        db.CapabilityApprovalActions.Add(approvalAction);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
+            db.Entry(approvalAction).State = EntityState.Detached;
             await db.Entry(request).ReloadAsync(cancellationToken);
             if (request.Status == CapabilityApprovalStatus.Rejected &&
                 request.ApproverId == actorId)
