@@ -28,8 +28,11 @@ public sealed class AgentCapabilityToolFactory(
                 continue;
 
             var descriptor = registration.Descriptor;
+            var isReadOnlyQuery = descriptor.Kind == CapabilityKind.Query;
+            var isIdempotentCommand = descriptor.Kind == CapabilityKind.Command &&
+                                      descriptor.RequiresIdempotencyKey;
             if (!descriptor.IsEnabled ||
-                descriptor.Kind != CapabilityKind.Query ||
+                (!isReadOnlyQuery && !isIdempotentCommand) ||
                 (descriptor.Exposure & CapabilityExposure.Agent) == 0 ||
                 descriptor.RiskLevel != CapabilityRiskLevel.Low ||
                 descriptor.RequiresApproval ||
