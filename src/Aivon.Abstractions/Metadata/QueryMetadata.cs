@@ -47,6 +47,14 @@ public sealed record QueryDefinition(
     string? RequiredPermission = null,
     bool IsEnabled = true);
 
+public interface IQueryDefinitionGenerator
+{
+    QueryDefinition Generate(
+        EntityDefinition entity,
+        int pageSize = 20,
+        int maximumPageSize = 100);
+}
+
 public interface IQueryDefinitionRegistry
 {
     QueryDefinition? Get(string queryId);
