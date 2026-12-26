@@ -153,6 +153,11 @@ public interface ICapabilityApprovalService
         CapabilityExecutionContext context,
         CancellationToken cancellationToken);
 
+    ValueTask MarkExecutedAsync(
+        Guid approvalId,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken);
+
     ValueTask RejectAsync(
         Guid approvalId,
         string? comment,
