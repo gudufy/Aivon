@@ -78,6 +78,38 @@ public sealed class AgentRunApplicationServiceTests
     }
 
     [Fact]
+    public async Task Disconnecting_after_run_start_marks_the_run_cancelled()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var factory = new InMemoryTenantDbContextFactory();
+        var registry = new AgentDefinitionRegistry([Definition("crm-assistant")]);
+        var service = new AgentRunApplicationService(
+            factory, registry, new SuccessfulAgentRuntime(),
+            new AgentDataProtector(new EphemeralDataProtectionProvider()),
+            new AgentRunCancellationRegistry(), TimeProvider.System);
+        var conversation = await new AgentConversationService(
+            factory, registry, TimeProvider.System).CreateAsync(
+                tenantId, userId, "crm-assistant", null);
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+        var enumerator = service.RunStreamingAsync(
+            tenantId, userId, conversation.Id, "Start a task", context).GetAsyncEnumerator();
+
+        Assert.True(await enumerator.MoveNextAsync());
+        Assert.Equal(AgentRuntimeEventType.RunStarted, enumerator.Current.Type);
+        await enumerator.DisposeAsync();
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var run = await db.AIAgentRuns.SingleAsync(x => x.ConversationId == conversation.Id);
+        Assert.Equal(AIAgentRunStatus.Cancelled, run.Status);
+        Assert.Equal("agent.run.abandoned", run.ErrorCode);
+    }
+
+    [Fact]
     public async Task Subsequent_turn_restores_the_encrypted_agent_session()
     {
         var tenantId = Guid.CreateVersion7();
