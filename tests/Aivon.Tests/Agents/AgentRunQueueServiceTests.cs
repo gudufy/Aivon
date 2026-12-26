@@ -318,11 +318,14 @@ public sealed class AgentRunQueueServiceTests
         Assert.Equal(AIAgentRunStatus.Queued, resumedRun.Status);
         Assert.Equal(AIConversationMessageRole.System, messages[^1].Role);
         Assert.Equal(AIConversationContentType.SystemNotice, messages[^1].ContentType);
-        Assert.Contains("untrusted data", messages[^1].Content);
-        Assert.Contains("pay-123", messages[^1].Content);
+        Assert.Contains("protected payload", messages[^1].Content);
+        Assert.DoesNotContain("pay-123", messages[^1].Content);
         Assert.Equal("ExternalEventReceived", events[^3].EventType);
         Assert.Equal("payment-provider", events[^3].EventSource);
         Assert.Equal("evt-123", events[^3].DeduplicationKey);
+        var protectedEventPayload = protector.Unprotect(
+            tenantId, "run-event", events[^3].Id, events[^3].PayloadJson);
+        Assert.Contains("pay-123", protectedEventPayload);
         Assert.Equal("RunResumed", events[^2].EventType);
         Assert.Equal("RunQueued", events[^1].EventType);
         Assert.Equal(2, outboxCount);
