@@ -184,7 +184,7 @@ public sealed class AgentContextManagerTests
     }
 
     [Fact]
-    public async Task SnapshotWriter_rejects_a_watermark_beyond_persisted_messages()
+    public async Task SnapshotWriter_rejects_a_watermark_that_overlaps_active_turn()
     {
         using var factory = new InMemoryTenantDbContextFactory();
         var tenantId = Guid.CreateVersion7();
@@ -216,6 +216,9 @@ public sealed class AgentContextManagerTests
             CreatedAt = now,
             Status = AIAgentRunStatus.Running
         });
+        db.AIConversationMessages.Add(Message(
+            tenantId, conversationId, turnId, 1,
+            AIConversationMessageRole.User, "Current request", now));
         await db.SaveChangesAsync();
 
         var writer = new AgentContextSnapshotWriter(
