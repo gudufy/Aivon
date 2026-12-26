@@ -374,6 +374,9 @@ public sealed class AgentRunApplicationService(
                 : cancelled ? AIAgentRunStatus.Cancelled : AIAgentRunStatus.Failed;
             var errorCode = timedOut ? "agent.run.timeout" :
                 cancelled ? "agent.run.cancelled" : failureCode ?? "agent.run.failed";
+            if (targetStatus == AIAgentRunStatus.Cancelled &&
+                run.Status == AIAgentRunStatus.Running)
+                stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, finishedAt);
             stateMachine.Transition(run, targetStatus, finishedAt, errorCode, failureMessage);
             AddRunEvent(db, run, timedOut ? "RunExpired" : cancelled ? "RunCancelled" : "RunFailed",
                 new { runId, errorCode = run.ErrorCode }, finishedAt);
@@ -411,6 +414,8 @@ public sealed class AgentRunApplicationService(
                     if (!AgentRunStateMachine.IsTerminal(run.Status))
                     {
                         var abandonedAt = timeProvider.GetUtcNow();
+                        if (run.Status == AIAgentRunStatus.Running)
+                            stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, abandonedAt);
                         stateMachine.Transition(
                             run, AIAgentRunStatus.Cancelled, abandonedAt,
                             "agent.run.abandoned",
