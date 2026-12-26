@@ -200,6 +200,7 @@ public sealed class CapabilityExecutorTests
         Assert.Equal(operationId, result.OperationId);
         Assert.Equal(42, result.Data!.Value.GetInt32());
         Assert.Equal(approvalId, ApprovalAwareHandler.LastApprovalId);
+        Assert.Equal(approvalId, approvalService.MarkedExecutedApprovalId);
     }
 
     [Fact]
@@ -304,6 +305,7 @@ public sealed class CapabilityExecutorTests
         public CapabilityApprovalRequestResult CreateResult { get; init; } = new(Guid.Empty, DateTimeOffset.MinValue);
         public CapabilityApprovalSnapshot Snapshot { get; init; } = null!;
         public CapabilityExecutionContext? LastContext { get; private set; }
+        public Guid? MarkedExecutedApprovalId { get; private set; }
 
         public ValueTask<CapabilityApprovalRequestResult> CreateRequestAsync(
             CapabilityDescriptor capability, object input, CapabilityExecutionContext context,
@@ -320,8 +322,11 @@ public sealed class CapabilityExecutorTests
         public ValueTask ApproveAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;
 
-        public ValueTask MarkExecutedAsync(Guid approvalId, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
-            ValueTask.CompletedTask;
+        public ValueTask MarkExecutedAsync(Guid approvalId, CapabilityExecutionContext context, CancellationToken cancellationToken)
+        {
+            MarkedExecutedApprovalId = approvalId;
+            return ValueTask.CompletedTask;
+        }
 
         public ValueTask RejectAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;
