@@ -138,6 +138,104 @@ public sealed class AgentRunQueueServiceTests
         Assert.Equal(2, outbox.Count);
     }
 
+    [Theory]
+    [InlineData(true, CapabilityApprovalStatus.Executed, AIAgentToolCallStatus.Succeeded)]
+    [InlineData(false, CapabilityApprovalStatus.Rejected, AIAgentToolCallStatus.Failed)]
+    public async Task Approval_outcome_updates_tool_call_and_requeues_the_same_run_atomically(
+        bool approved,
+        CapabilityApprovalStatus approvalStatus,
+        AIAgentToolCallStatus expectedToolStatus)
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var ownerId = Guid.CreateVersion7();
+        var approverId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var approvalId = Guid.CreateVersion7();
+        var operationId = Guid.CreateVersion7();
+        var toolCallId = Guid.CreateVersion7();
+        await SeedConversationAsync(factory, tenantId, ownerId, conversationId);
+        var protector = CreateProtector();
+        var service = CreateService(factory, protector);
+        var ownerContext = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(ownerId, null, "Owner", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+        var queued = await service.EnqueueAsync(
+            tenantId, ownerId, conversationId, "Initial request", ownerContext);
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var run = await db.AIAgentRuns.SingleAsync(x => x.Id == queued.Id);
+        var now = DateTimeOffset.UtcNow;
+        var stateMachine = new AgentRunStateMachine();
+        stateMachine.Transition(run, AIAgentRunStatus.Running, now);
+        stateMachine.Transition(run, AIAgentRunStatus.WaitingForApproval, now);
+        db.CapabilityApprovalRequests.Add(new CapabilityApprovalRequest
+        {
+            Id = approvalId,
+            TenantId = tenantId,
+            CapabilityId = "crm.order.create",
+            ContractVersion = 1,
+            InitiatorId = ownerId,
+            ApproverId = approverId,
+            AgentRunId = run.Id,
+            ConversationId = conversationId,
+            OperationId = operationId,
+            ParametersSnapshot = "{}",
+            ParametersHash = "hash",
+            IdempotencyKey = toolCallId.ToString("N"),
+            ApprovalPermission = "capability.approval.approve",
+            Status = approvalStatus,
+            CreatedAt = now,
+            ExpiresAt = now.AddMinutes(10)
+        });
+        db.AIAgentToolCalls.Add(new AIAgentToolCall
+        {
+            TenantId = tenantId,
+            AgentRunId = run.Id,
+            ToolCallId = toolCallId.ToString("N"),
+            CapabilityId = "crm.order.create",
+            Status = AIAgentToolCallStatus.PendingApproval,
+            InputJson = protector.Protect(tenantId, "tool-input", toolCallId, "{}"),
+            OperationId = operationId,
+            StartedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        var approverContext = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(approverId, null, "Approver", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+        var toolResult = JsonSerializer.Serialize(new { status = approved ? "Succeeded" : "Rejected" });
+        var resumed = await service.ResumeAfterApprovalAsync(
+            tenantId, ownerId, run.Id, approvalId, approverId,
+            approved ? "Approved and executed." : "Rejected.",
+            toolResult, approved, approverContext);
+
+        var updatedDb = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var updatedRun = await updatedDb.AIAgentRuns.SingleAsync(x => x.Id == run.Id);
+        var updatedTool = await updatedDb.AIAgentToolCalls.SingleAsync(x => x.AgentRunId == run.Id);
+        var messages = await updatedDb.AIConversationMessages
+            .Where(x => x.TurnId == run.TurnId).OrderBy(x => x.Sequence).ToListAsync();
+        var events = await updatedDb.AIAgentRunEvents
+            .Where(x => x.AgentRunId == run.Id).OrderBy(x => x.Sequence).ToListAsync();
+        var outbox = await updatedDb.OutboxMessages.SingleAsync(x => x.EventType == "AgentRun.Queued");
+
+        Assert.Equal(run.Id, resumed.Id);
+        Assert.Equal(run.TurnId, resumed.TurnId);
+        Assert.Equal(AIAgentRunStatus.Queued, updatedRun.Status);
+        Assert.Equal(expectedToolStatus, updatedTool.Status);
+        Assert.Equal(toolResult,
+            protector.Unprotect(tenantId, "tool-result", toolCallId, updatedTool.ResultJson!));
+        Assert.Equal(AIConversationContentType.ApprovalNotice, messages[^1].ContentType);
+        Assert.Equal("RunApprovalResolved", events[^3].EventType);
+        Assert.Equal("RunResumed", events[^2].EventType);
+        Assert.Equal("RunQueued", events[^1].EventType);
+        Assert.Contains(run.Id.ToString(), outbox.PayloadJson);
+    }
+
     [Fact]
     public async Task Disconnecting_event_reader_does_not_cancel_or_change_queued_run()
     {
