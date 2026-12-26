@@ -138,20 +138,76 @@ public sealed class DefaultFormDefinitionGenerator : IFormDefinitionGenerator
         name.Equals("RowVersion", StringComparison.OrdinalIgnoreCase);
 }
 
-public sealed class FormDefinitionRegistry(IEnumerable<FormDefinition> definitions) : IFormDefinitionRegistry
+public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
 {
-    private readonly IReadOnlyDictionary<string, FormDefinition> _byId = Build(definitions);
+    private static readonly FormPurpose[] GeneratedPurposes =
+        [FormPurpose.Create, FormPurpose.Edit, FormPurpose.View];
+
+    private readonly IReadOnlyDictionary<string, FormDefinition> _byId;
+    private readonly IEntityMetadataRegistry? _entityMetadataRegistry;
+    private readonly IFormDefinitionGenerator? _generator;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, FormDefinition> _generated =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public FormDefinitionRegistry(
+        IEnumerable<FormDefinition> definitions,
+        IEntityMetadataRegistry? entityMetadataRegistry = null,
+        IFormDefinitionGenerator? generator = null)
+    {
+        _byId = Build(definitions);
+        _entityMetadataRegistry = entityMetadataRegistry;
+        _generator = generator;
+    }
 
     public FormDefinition? Get(string formId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(formId);
-        return _byId.GetValueOrDefault(formId);
+        if (_byId.TryGetValue(formId, out var registered))
+            return registered;
+
+        if (_entityMetadataRegistry is null || _generator is null)
+            return null;
+
+        foreach (var entity in _entityMetadataRegistry.GetAll().Where(x => x.IsEnabled))
+        {
+            foreach (var purpose in GeneratedPurposes)
+            {
+                var generatedId = $"{entity.Name}.{purpose.ToString().ToLowerInvariant()}";
+                if (!string.Equals(generatedId, formId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                // Generated forms describe fields and layout only. Write actions
+                // remain explicit until the corresponding Capability is registered.
+                return _generated.GetOrAdd(
+                    generatedId,
+                    _ => _generator.Generate(entity, purpose));
+            }
+        }
+
+        return null;
     }
 
     public FormDefinition? Get(string entityType, FormPurpose purpose) =>
         Get($"{entityType}.{purpose.ToString().ToLowerInvariant()}");
 
-    public IReadOnlyCollection<FormDefinition> GetAll() => _byId.Values.ToArray();
+    public IReadOnlyCollection<FormDefinition> GetAll()
+    {
+        var result = _byId.Values.ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);
+        if (_entityMetadataRegistry is not null && _generator is not null)
+        {
+            foreach (var entity in _entityMetadataRegistry.GetAll().Where(x => x.IsEnabled))
+            {
+                foreach (var purpose in GeneratedPurposes)
+                {
+                    var id = $"{entity.Name}.{purpose.ToString().ToLowerInvariant()}";
+                    if (_byId.ContainsKey(id))
+                        continue;
+                    result[id] = Get(id)!;
+                }
+            }
+        }
+        return result.Values.ToArray();
+    }
 
     private static IReadOnlyDictionary<string, FormDefinition> Build(IEnumerable<FormDefinition> definitions)
     {
