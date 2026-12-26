@@ -78,6 +78,38 @@ public sealed class AgentRunApplicationServiceTests
     }
 
     [Fact]
+    public async Task Subsequent_turn_restores_the_encrypted_agent_session()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var factory = new InMemoryTenantDbContextFactory();
+        var registry = new AgentDefinitionRegistry([Definition("crm-assistant")]);
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var runtime = new StatefulAgentRuntime();
+        var conversations = new AgentConversationService(factory, registry, TimeProvider.System);
+        var conversation = await conversations.CreateAsync(tenantId, userId, "crm-assistant", "CRM");
+        var service = new AgentRunApplicationService(
+            factory, registry, runtime, protector,
+            new AgentRunCancellationRegistry(), TimeProvider.System);
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+
+        await foreach (var _ in service.RunStreamingAsync(
+                           tenantId, userId, conversation.Id, "First turn", context)) { }
+        await foreach (var _ in service.RunStreamingAsync(
+                           tenantId, userId, conversation.Id, "Second turn", context)) { }
+
+        Assert.Equal([null, "{\"turn\":1}"], runtime.ObservedSessionStates);
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        Assert.Equal(2, await db.AIAgentRuns.CountAsync(x => x.ConversationId == conversation.Id));
+        Assert.Single(await db.AIAgentSessions.Where(x => x.ConversationId == conversation.Id).ToListAsync());
+        Assert.Equal(4, await db.AIConversationMessages.CountAsync(x => x.ConversationId == conversation.Id));
+    }
+
+    [Fact]
     public async Task Cancellation_is_persisted_and_signalled_to_the_active_runtime()
     {
         var tenantId = Guid.CreateVersion7();
@@ -144,6 +176,24 @@ public sealed class AgentRunApplicationServiceTests
             yield return new AgentRuntimeEvent(
                 AgentRuntimeEventType.RunCompleted,
                 SessionStateJson: "{\"secret\":\"session-state\"}");
+        }
+    }
+
+    private sealed class StatefulAgentRuntime : IAgentRuntime
+    {
+        public List<string?> ObservedSessionStates { get; } = [];
+
+        public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
+            AgentRunRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            ObservedSessionStates.Add(request.SessionStateJson);
+            var turn = request.SessionStateJson is null ? 1 : 2;
+            yield return new AgentRuntimeEvent(AgentRuntimeEventType.TextDelta, $"Turn {turn}");
+            yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunCompleted,
+                SessionStateJson: $"{{\"turn\":{turn}}}");
         }
     }
 
