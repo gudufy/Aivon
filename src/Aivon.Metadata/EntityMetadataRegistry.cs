@@ -98,9 +98,16 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
 
                 if ((relationship.ChildIdArgumentName is not null &&
                      !IsSafeArgumentName(relationship.ChildIdArgumentName)) ||
-                    (relationship.ChildKeyField is not null && !IsSafeArgumentName(relationship.ChildKeyField)))
+                    (relationship.ChildKeyField is not null && !IsSafeArgumentName(relationship.ChildKeyField)) ||
+                    (relationship.ParentFilterFieldName is not null &&
+                     !IsSafeArgumentName(relationship.ParentFilterFieldName)) ||
+                    (relationship.QueryDefinitionId is not null &&
+                     (string.IsNullOrWhiteSpace(relationship.QueryDefinitionId) ||
+                      relationship.QueryDefinitionId.Any(character =>
+                          !char.IsLetterOrDigit(character) && character is not '.' and not '-' and not '_'))))
+
                     throw new InvalidOperationException(
-                        $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has an invalid child key/identifier mapping.");
+                        $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has an invalid child key, identifier or independent query mapping.");
 
                 if (relationship.AssociateCapabilityId is not null &&
                     (string.IsNullOrWhiteSpace(relationship.ParentIdArgumentName) ||
