@@ -121,4 +121,5 @@ The following are not to be treated as implemented until code and tests exist:
 - Commit `459aaa7a6e` adds SQL Server regression coverage for cancellation during command commit; both Push and Pull Request CI runs passed Restore, Release Build, automated tests, and Shared/Dedicated migration runner.
 - The approved 21 architecture Markdown documents are the source of truth; implementation status here is not a replacement for those documents.
 
-- Commit `e8ab1cc938` adds AgentRun organization context, the dedicated `AIAgentRunLocks` table and migration, database-backed claim/renew/recovery primitives, stale-worker fencing before Capability tool invocation, InMemory lifecycle tests and a SQL Server competing-worker claim test. Its CI run is pending at the time of this note.
+
+- Commit `f10dbcca9b` passed both Push and Pull Request CI: Restore, Release Build, all automated tests, and the SQL Server migration runner across Shared and Dedicated tenant storage groups. This verifies the AgentRun lease/fencing migration and its SQL Server competing-worker test. The database lease primitives are still not connected to an independent BackgroundService execution pipeline.
