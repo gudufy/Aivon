@@ -54,6 +54,10 @@ public sealed class AgentContextSnapshotWriter(
         var snapshot = await db.AIAgentContextSnapshots.SingleOrDefaultAsync(
             x => x.ConversationId == update.ConversationId,
             cancellationToken);
+        if (snapshot is not null &&
+            update.LastSummarizedSequence < snapshot.LastSummarizedSequence)
+            throw new InvalidOperationException("A context snapshot cannot move its summary watermark backwards.");
+
         if (snapshot is null)
         {
             snapshot = new Aivon.ControlPlane.Entities.AIAgentContextSnapshot
