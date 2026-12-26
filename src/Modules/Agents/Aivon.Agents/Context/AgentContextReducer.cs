@@ -36,7 +36,8 @@ public sealed class AgentContextReducer(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (string.IsNullOrWhiteSpace(request.ModelKey) || request.Messages.Count == 0)
+        if (string.IsNullOrWhiteSpace(request.ModelKey) ||
+            (request.Messages.Count == 0 && string.IsNullOrWhiteSpace(request.ExistingSummary)))
             return null;
 
         var client = modelClientResolver.GetClient(request.ModelKey);
