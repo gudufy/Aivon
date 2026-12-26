@@ -39,7 +39,9 @@ public sealed record AgentRunRequest(
     string AgentVersion,
     string UserMessage,
     string? SessionStateJson,
-    CapabilityExecutionContext ExecutionContext);
+    CapabilityExecutionContext ExecutionContext,
+    string? LeaseOwner = null,
+    long LeaseGeneration = 0);
 
 public enum AgentRuntimeEventType
 {
