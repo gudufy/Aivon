@@ -673,6 +673,7 @@ public sealed class AgentRunQueueService(
             "ToolApprovalRequested" => AgentRuntimeEventType.ToolApprovalRequested,
             "RunApprovalResolved" => AgentRuntimeEventType.RunApprovalResolved,
             "ExternalEventReceived" => AgentRuntimeEventType.ExternalEventReceived,
+            "RunRetryScheduled" => AgentRuntimeEventType.RunRetryScheduled,
             "MessageCompleted" => AgentRuntimeEventType.MessageCompleted,
             "RunCompleted" => AgentRuntimeEventType.RunCompleted,
             "RunFailed" or "RunExpired" => AgentRuntimeEventType.RunFailed,
