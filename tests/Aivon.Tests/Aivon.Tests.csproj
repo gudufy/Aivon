@@ -17,6 +17,7 @@
     <ProjectReference Include="../../src/Aivon.Capabilities/Aivon.Capabilities.csproj" />
     <ProjectReference Include="../../src/Aivon.ControlPlane/Aivon.ControlPlane.csproj" />
     <ProjectReference Include="../../src/Modules/CRM/Aivon.Crm/Aivon.Crm.csproj" />
+    <ProjectReference Include="../../src/Modules/Agents/Aivon.Agents/Aivon.Agents.csproj" />
     <ProjectReference Include="../../src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj" />
     <ProjectReference Include="../../src/Aivon.Migrations.Control/Aivon.Migrations.Control.csproj" />
     <ProjectReference Include="../../src/Aivon.Api/Aivon.Api.csproj" />
