@@ -182,8 +182,8 @@ public sealed class FormDefinitionRegistry : IFormDefinitionRegistry
                 if (!string.Equals(generatedId, formId, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                // Generated forms describe fields and layout only. Write actions
-                // remain explicit until the corresponding Capability is registered.
+                // Generated write actions are exposed only for explicitly declared entity capabilities.
+                // The BFF performs the final UI-exposure and authorization check before returning the form.
                 return _generated.GetOrAdd(
                     generatedId,
                     _ => generator.Generate(entity, purpose, GetSubmissionCapability(entity, purpose)));
