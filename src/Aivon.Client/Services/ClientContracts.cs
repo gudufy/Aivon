@@ -36,6 +36,10 @@ public sealed record EntityDefinitionDto(
     public string? UpdateCapabilityId { get; init; }
     public string UpdateIdArgumentName { get; init; } = "id";
     public string? ConcurrencyFieldName { get; init; }
+    public string? OwnerAssignmentCapabilityId { get; init; }
+    public string OwnerAssignmentIdArgumentName { get; init; } = "id";
+    public string OwnerAssignmentUserArgumentName { get; init; } = "ownerUserId";
+    public string OwnerAssignmentFieldName { get; init; } = "OwnerUserId";
 }
 
 public sealed record QueryDefinitionDto(
