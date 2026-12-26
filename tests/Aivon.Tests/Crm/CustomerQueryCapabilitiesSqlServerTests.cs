@@ -117,6 +117,14 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.True(contact.IsPrimary);
         Assert.Equal("Primary Contact", contact.Name);
 
+        var updatedContact = await executor.ExecuteAsync<UpdateCustomerContactInput, CustomerContactDetail?>(
+            "crm.customer-contact.update",
+            new UpdateCustomerContactInput(created.Id, contact.Id, "Director", "654321", "updated-contact@example.test", true),
+            contextA);
+        Assert.NotNull(updatedContact);
+        Assert.Equal("Director", updatedContact.Position);
+        Assert.Equal("654321", updatedContact.Phone);
+
         var tagContext = contextA with { IdempotencyKey = "crm-tag-create-001" };
         var tagInput = new CreateCustomerTagInput("VIP", "重要客户");
         var tag = await executor.ExecuteAsync<CreateCustomerTagInput, CustomerTagDetail>(
@@ -165,6 +173,14 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.Single(updated.Contacts);
         Assert.Equal(contact.Id, updated.Contacts[0].Id);
 
+        var contactDisabled = await executor.ExecuteAsync<DisableCustomerContactInput, bool>(
+            "crm.customer-contact.disable",
+            new DisableCustomerContactInput(created.Id, contact.Id),
+            contextA);
+        Assert.True(contactDisabled);
+        Assert.Equal(CustomerContactStatus.Inactive,
+            (await ReadCustomerContactAsync(options, tenantA, contact.Id)).Status);
+
         await Assert.ThrowsAsync<CapabilityConcurrencyException>(async () =>
             await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
                 "crm.customer.update",
@@ -212,11 +228,11 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.Equal(0, await ReadCustomerByNameCountAsync(options, tenantA, "Must Not Persist"));
 
         var (auditCount, outboxCount, idempotencyCount) = await ReadAuditOutboxCountsAsync(options, tenantA);
-        Assert.Equal(10, auditCount);
-        Assert.Equal(10, outboxCount);
+        Assert.Equal(12, auditCount);
+        Assert.Equal(12, outboxCount);
         Assert.Equal(4, idempotencyCount);
         var dataChanges = await ReadCustomerDataChangesAsync(options, tenantA);
-        Assert.Equal(10, dataChanges.Count);
+        Assert.Equal(12, dataChanges.Count);
         var customerUpdate = dataChanges.Single(x =>
             x.EntityType == typeof(Customer).FullName &&
             x.Operation == "Updated" &&
