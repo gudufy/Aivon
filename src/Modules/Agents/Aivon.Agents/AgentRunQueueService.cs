@@ -358,6 +358,7 @@ public sealed class AgentRunQueueService(
             "TextDelta" => AgentRuntimeEventType.TextDelta,
             "ToolStarted" => AgentRuntimeEventType.ToolStarted,
             "ToolCompleted" => AgentRuntimeEventType.ToolCompleted,
+            "ToolApprovalRequested" => AgentRuntimeEventType.ToolApprovalRequested,
             "MessageCompleted" => AgentRuntimeEventType.MessageCompleted,
             "RunCompleted" => AgentRuntimeEventType.RunCompleted,
             "RunFailed" or "RunExpired" => AgentRuntimeEventType.RunFailed,
