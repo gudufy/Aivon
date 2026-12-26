@@ -620,7 +620,8 @@ internal static class BffEndpoints
                 DefaultDetailCapabilityId = await AuthorizedUiCapabilityAsync(filtered.DefaultDetailCapabilityId),
                 CreateCapabilityId = await AuthorizedUiCapabilityAsync(filtered.CreateCapabilityId),
                 UpdateCapabilityId = await AuthorizedUiCapabilityAsync(filtered.UpdateCapabilityId),
-                OwnerAssignmentCapabilityId = await AuthorizedUiCapabilityAsync(filtered.OwnerAssignmentCapabilityId)
+                OwnerAssignmentCapabilityId = await AuthorizedUiCapabilityAsync(filtered.OwnerAssignmentCapabilityId),
+                DisableCapabilityId = await AuthorizedUiCapabilityAsync(filtered.DisableCapabilityId)
             });
         });
 
