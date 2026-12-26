@@ -20,12 +20,13 @@ public sealed class AgentRunApplicationServiceTests
         var factory = new InMemoryTenantDbContextFactory();
         var registry = new AgentDefinitionRegistry([Definition("crm-assistant")]);
         var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var cancellationRegistry = new AgentRunCancellationRegistry();
         var runtime = new SuccessfulAgentRuntime();
         var conversations = new AgentConversationService(factory, registry, TimeProvider.System);
         var conversation = await conversations.CreateAsync(tenantId, userId, "crm-assistant", "CRM");
 
         var service = new AgentRunApplicationService(
-            factory, registry, runtime, protector, TimeProvider.System);
+            factory, registry, runtime, protector, cancellationRegistry, TimeProvider.System);
         var context = new CapabilityExecutionContext(
             tenantId,
             new ActorContext(userId, null, "Test User", true),
@@ -76,6 +77,53 @@ public sealed class AgentRunApplicationServiceTests
         Assert.DoesNotContain("session-state", persistedEvents[1].PayloadJson);
     }
 
+    [Fact]
+    public async Task Cancellation_is_persisted_and_signalled_to_the_active_runtime()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var factory = new InMemoryTenantDbContextFactory();
+        var registry = new AgentDefinitionRegistry([Definition("crm-assistant")]);
+        var cancellationRegistry = new AgentRunCancellationRegistry();
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var conversations = new AgentConversationService(factory, registry, TimeProvider.System);
+        var conversation = await conversations.CreateAsync(tenantId, userId, "crm-assistant", null);
+        var service = new AgentRunApplicationService(
+            factory, registry, new BlockingAgentRuntime(), protector,
+            cancellationRegistry, TimeProvider.System);
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+
+        await using var enumerator = service.RunStreamingAsync(
+            tenantId, userId, conversation.Id, "Do a long task", context)
+            .GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync());
+        Assert.Equal(AgentRuntimeEventType.RunStarted, enumerator.Current.Type);
+
+        var run = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var runId = await run.AIAgentRuns
+            .Where(x => x.ConversationId == conversation.Id)
+            .Select(x => x.Id)
+            .SingleAsync();
+
+        Assert.True(await service.CancelAsync(tenantId, userId, runId));
+        var remaining = new List<AgentRuntimeEvent>();
+        while (await enumerator.MoveNextAsync())
+            remaining.Add(enumerator.Current);
+
+        Assert.Contains(remaining, x =>
+            x.Type == AgentRuntimeEventType.RunFailed &&
+            x.ErrorCode == "agent.run.cancelled");
+
+        var persisted = await (await factory.CreateAsync(tenantId, CancellationToken.None))
+            .AIAgentRuns.SingleAsync(x => x.Id == runId);
+        Assert.Equal(AIAgentRunStatus.Cancelled, persisted.Status);
+        Assert.NotNull(persisted.CancellationRequestedAt);
+    }
+
     private static AgentDefinition Definition(string id) =>
         new(
             id, id, "Test agent", "1.0", "default", "You are a test agent.",
@@ -99,29 +147,42 @@ public sealed class AgentRunApplicationServiceTests
         }
     }
 
+    private sealed class BlockingAgentRuntime : IAgentRuntime
+    {
+        public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
+            AgentRunRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            yield break;
+        }
+    }
+
     private sealed class InMemoryTenantDbContextFactory : ITenantDbContextFactory, IDisposable
     {
         private readonly string _databaseName = Guid.CreateVersion7().ToString("N");
-        private readonly Dictionary<Guid, TenantDbContext> _contexts = [];
+        private readonly List<TenantDbContext> _contexts = [];
 
         public Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_contexts.TryGetValue(tenantId, out var db))
-            {
-                var options = new DbContextOptionsBuilder<TenantDbContext>()
-                    .UseInMemoryDatabase(_databaseName)
-                    .Options;
-                db = new TenantDbContext(options, tenantId, Array.Empty<ITenantModelContributor>());
-                _contexts.Add(tenantId, db);
-            }
+            var options = new DbContextOptionsBuilder<TenantDbContext>()
+                .UseInMemoryDatabase(_databaseName)
+                .Options;
+            var db = new TenantDbContext(options, tenantId, Array.Empty<ITenantModelContributor>());
+            lock (_contexts)
+                _contexts.Add(db);
             return Task.FromResult(db);
         }
 
         public void Dispose()
         {
-            foreach (var context in _contexts.Values)
-                context.Dispose();
+            lock (_contexts)
+            {
+                foreach (var context in _contexts)
+                    context.Dispose();
+                _contexts.Clear();
+            }
         }
     }
 }
