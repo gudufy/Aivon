@@ -141,6 +141,9 @@ public sealed record AddCustomerFollowUpInput(
 public sealed record UpdateCustomerContactInput(
     Guid CustomerId,
     Guid ContactId,
+    [property: System.ComponentModel.DataAnnotations.Required]
+    [property: System.ComponentModel.DataAnnotations.StringLength(160)]
+    string Name,
     [property: System.ComponentModel.DataAnnotations.StringLength(100)]
     string? Position,
     [property: System.ComponentModel.DataAnnotations.Phone]
