@@ -22,11 +22,11 @@ public sealed class AgentRunStateMachine
                 AIAgentRunStatus.RequiresIntervention
             ],
             [AIAgentRunStatus.WaitingForInput] =
-                [AIAgentRunStatus.Running, AIAgentRunStatus.Cancelled, AIAgentRunStatus.Expired],
+                [AIAgentRunStatus.Queued, AIAgentRunStatus.Running, AIAgentRunStatus.Cancelled, AIAgentRunStatus.Expired],
             [AIAgentRunStatus.WaitingForApproval] =
-                [AIAgentRunStatus.Running, AIAgentRunStatus.Cancelled, AIAgentRunStatus.Expired],
+                [AIAgentRunStatus.Queued, AIAgentRunStatus.Running, AIAgentRunStatus.Cancelled, AIAgentRunStatus.Expired],
             [AIAgentRunStatus.WaitingForExternalEvent] =
-                [AIAgentRunStatus.Running, AIAgentRunStatus.Cancelled, AIAgentRunStatus.Expired],
+                [AIAgentRunStatus.Queued, AIAgentRunStatus.Running, AIAgentRunStatus.Cancelled, AIAgentRunStatus.Expired],
             [AIAgentRunStatus.Paused] = [AIAgentRunStatus.Queued, AIAgentRunStatus.Cancelled],
             [AIAgentRunStatus.CancelRequested] =
                 [AIAgentRunStatus.Cancelled, AIAgentRunStatus.Failed, AIAgentRunStatus.RequiresIntervention],
