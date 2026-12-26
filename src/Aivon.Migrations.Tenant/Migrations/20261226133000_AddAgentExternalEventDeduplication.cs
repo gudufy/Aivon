@@ -37,7 +37,7 @@ public sealed partial class _20261226133000_AddAgentExternalEventDeduplication :
         migrationBuilder.CreateIndex(
             name: "IX_AIAgentRunEvents_TenantId_AgentRunId_EventSource_DeduplicationKey",
             table: "AIAgentRunEvents",
-            columns: new[] { "TenantId", "AgentRunId", "EventSource", "DeduplicationKey" },
+            columns: new[] { "TenantId", "EventSource", "DeduplicationKey" },
             unique: true,
             filter: "[EventSource] IS NOT NULL AND [DeduplicationKey] IS NOT NULL");
     }
