@@ -52,13 +52,6 @@ public sealed record QueryDefinitionDto(
     bool IsEnabled,
     string? SearchCapabilityId = null)
 {
-    public string? DefaultSearchCapabilityId { get; init; }
-    public string? DefaultDetailCapabilityId { get; init; }
-    public string DetailIdArgumentName { get; init; } = "id";
-    public string? CreateCapabilityId { get; init; }
-    public string? UpdateCapabilityId { get; init; }
-    public string UpdateIdArgumentName { get; init; } = "id";
-    public string? ConcurrencyFieldName { get; init; }
     public IReadOnlyDictionary<string, string> SearchArgumentMappings { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     public string PageArgumentName { get; init; } = "pageNumber";
