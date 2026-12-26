@@ -46,6 +46,27 @@ public sealed class AgentRunQueueServiceTests
     }
 
     [Fact]
+    public async Task Enqueue_rejects_a_second_active_run_for_the_same_conversation()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        await SeedConversationAsync(factory, tenantId, userId, conversationId);
+        var service = CreateService(factory, CreateProtector());
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+
+        await service.EnqueueAsync(tenantId, userId, conversationId, "First turn", context);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.EnqueueAsync(tenantId, userId, conversationId, "Second turn", context));
+    }
+
+    [Fact]
     public async Task Disconnecting_event_reader_does_not_cancel_or_change_queued_run()
     {
         using var factory = new InMemoryTenantDbContextFactory();
