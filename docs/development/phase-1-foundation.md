@@ -135,3 +135,4 @@ The following are not to be treated as implemented until code and tests exist:
 - Worker text events are now flushed to the durable event log at either 256 characters or 100 ms between received deltas, keeping event replay useful without writing every model token as a separate row.
 - Graceful-shutdown handling now persists a run that has already produced a complete session state, while still leaving genuinely in-flight work leased for conservative recovery.
 - Conversation admission explicitly marks `UpdatedAt` modified on every enqueue so the rowversion serialization guard remains effective even if concurrent requests share the same timestamp precision.
+- Verification update: commit `97cf1393a3` passed both Push and Pull Request CI (Restore, Release Build, all tests, Shared/Dedicated tenant migration runner). Commit `9992c06f73` adds the final rowversion-touch hardening after graceful-shutdown handling; its CI is pending.
