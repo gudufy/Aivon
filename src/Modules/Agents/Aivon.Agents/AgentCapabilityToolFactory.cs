@@ -33,12 +33,13 @@ public sealed class AgentCapabilityToolFactory(
             var isReadOnlyQuery = descriptor.Kind == CapabilityKind.Query;
             var isIdempotentCommand = descriptor.Kind == CapabilityKind.Command &&
                                       descriptor.RequiresIdempotencyKey;
+            var isApprovalCapable =
+                descriptor.RequiresApproval || descriptor.ApprovalPolicy != ApprovalPolicyType.None;
             if (!descriptor.IsEnabled ||
                 (!isReadOnlyQuery && !isIdempotentCommand) ||
                 (descriptor.Exposure & CapabilityExposure.Agent) == 0 ||
                 descriptor.RiskLevel != CapabilityRiskLevel.Low ||
-                (descriptor.RequiresApproval || descriptor.ApprovalPolicy != ApprovalPolicyType.None) &&
-                !isIdempotentCommand)
+                (isApprovalCapable && (!isIdempotentCommand || executionSignals is null)))
                 continue;
 
             var session = new AgentCapabilityToolSession(
@@ -127,21 +128,22 @@ public sealed class AgentCapabilityToolFactory(
                             errorCode = "agent.run.lease_lost"
                         });
                 }
-                var isApprovalCapable =
-                    descriptor.RequiresApproval || descriptor.ApprovalPolicy != ApprovalPolicyType.None;
-                if (isApprovalCapable &&
-                    executionSignals is not null &&
-                    !executionSignals.TryBeginApprovalInvocation())
+                var approvalInvocationAcquired = false;
+                var approvalInvocationCompleted = false;
+                if (isApprovalCapable && executionSignals is not null)
                 {
-                    return JsonSerializer.Serialize(new
-                    {
-                        status = "Rejected",
-                        errorCode = "agent.approval.already_pending",
-                        message = "Another approval request is already pending for this AgentRun."
-                    });
+                    if (!executionSignals.TryBeginApprovalInvocation())
+                {
+                        return JsonSerializer.Serialize(new
+                        {
+                            status = "Rejected",
+                            errorCode = "agent.approval.already_pending",
+                            message = "Another approval request is already pending for this AgentRun."
+                        });
+                    }
+                    approvalInvocationAcquired = true;
                 }
 
-                var approvalInvocationCompleted = false;
                 var toolCallId = Guid.CreateVersion7();
                 var inputJson = arguments.ValueKind == JsonValueKind.Undefined
                     ? "{}"
@@ -262,7 +264,7 @@ public sealed class AgentCapabilityToolFactory(
             }
             finally
             {
-                if (isApprovalCapable && executionSignals is not null && !approvalInvocationCompleted)
+                if (approvalInvocationAcquired && executionSignals is not null && !approvalInvocationCompleted)
                 {
                     try
                     {
