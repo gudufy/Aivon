@@ -285,6 +285,7 @@ public sealed class AIAgentRunLock : ITenantRowVersionedEntity, IAuditExcludedEn
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid TenantId { get; set; }
     public Guid AgentRunId { get; set; }
+    public AIAgentRun AgentRun { get; set; } = null!;
     public string? LeaseOwner { get; set; }
     public DateTimeOffset? LeaseExpiresAt { get; set; }
     public DateTimeOffset? LastHeartbeatAt { get; set; }
