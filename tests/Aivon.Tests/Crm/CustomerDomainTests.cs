@@ -27,6 +27,27 @@ public sealed class CustomerDomainTests
     }
 
     [Fact]
+    public void Newly_created_customer_can_be_assigned_to_its_creator_as_default_owner()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var creatorId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var customer = new Customer(
+            Guid.CreateVersion7(),
+            tenantId,
+            "C-NEW",
+            "New Customer",
+            CustomerType.Company,
+            creatorId,
+            now);
+
+        customer.AssignOwner(creatorId, creatorId, now);
+
+        Assert.Equal(creatorId, customer.OwnerUserId);
+        Assert.Equal(creatorId, customer.CreatedBy);
+    }
+
+    [Fact]
     public void Disabled_customer_cannot_be_modified_or_reassigned()
     {
         var customer = new Customer(
