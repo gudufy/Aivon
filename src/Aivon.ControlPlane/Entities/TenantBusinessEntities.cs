@@ -253,6 +253,22 @@ public sealed class AIAgentSession : ITenantRowVersionedEntity, IAuditExcludedEn
     public byte[] RowVersion { get; set; } = [];
 }
 
+/// <summary>
+/// Tenant-scoped, encrypted conversation summary and structured active-task snapshot.
+/// This is distinct from the opaque MAF AgentSession state.
+/// </summary>
+public sealed class AIAgentContextSnapshot : ITenantRowVersionedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public Guid ConversationId { get; set; }
+    public string? ConversationSummaryProtected { get; set; }
+    public string? CurrentTaskContextProtected { get; set; }
+    public long LastSummarizedSequence { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
 public sealed class AIAgentRun : ITenantRowVersionedEntity, IAuditExcludedEntity
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
