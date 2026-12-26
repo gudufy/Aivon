@@ -3,6 +3,7 @@
 @using System.Text.Json
 @using Aivon.Client.Services
 @inject AivonApiClient Api
+@inject NavigationManager Navigation
 
 <PageTitle>@(_entity?.DisplayName ?? "数据列表") - Aivon</PageTitle>
 
@@ -30,7 +31,13 @@ else if (_entity is not null && _query is not null)
                        @onkeydown="HandleSearchKeyDown" />
                 <button class="button primary" type="button" @onclick="SearchAsync" disabled="@_searching">搜索</button>
             </div>
-            <span class="muted-text">共 @_totalCount 条记录</span>
+            <div class="row-actions">
+                @if (!string.IsNullOrWhiteSpace(_entity.CreateCapabilityId))
+                {
+                    <a class="button primary" href="/entities/@Uri.EscapeDataString(EntityId)/new">新增</a>
+                }
+                <span class="muted-text">共 @_totalCount 条记录</span>
+            </div>
         </div>
 
         @if (_searching)
@@ -71,7 +78,8 @@ else if (_entity is not null && _query is not null)
                     <tbody>
                         @foreach (var item in _items)
                         {
-                            <tr @key="RecordKey(item)">
+                            <tr @key="RecordKey(item)" class="@(_entity.DefaultDetailCapabilityId is null ? null : "clickable-row")"
+                                @onclick="() => OpenDetail(item)">
                                 @foreach (var column in _query.Columns.OrderBy(x => x.Order).Where(x => x.IsVisible))
                                 {
                                     <td>@FormatValue(item, column)</td>
@@ -222,6 +230,15 @@ else if (_entity is not null && _query is not null)
         if (_page * _pageSize >= _totalCount) return;
         _page++;
         await LoadPageAsync();
+    }
+
+    private void OpenDetail(JsonElement item)
+    {
+        if (_entity?.DefaultDetailCapabilityId is null ||
+            !TryGet(item, "id", out var id) ||
+            !Guid.TryParse(id.ToString(), out var recordId))
+            return;
+        Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}/{recordId:D}");
     }
 
     private async Task SortAsync(string fieldName)
