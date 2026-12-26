@@ -15,22 +15,64 @@ public partial class _20261226121000_AddAgentRunLeaseFencing : Migration
             type: "uniqueidentifier",
             nullable: true);
 
-        migrationBuilder.AddColumn<long>(
-            name: "LeaseGeneration",
-            table: "AIAgentRuns",
-            type: "bigint",
-            nullable: false,
-            defaultValue: 0L);
+        migrationBuilder.DropColumn(
+            name: "LeaseOwner",
+            table: "AIAgentRuns");
+
+        migrationBuilder.DropColumn(
+            name: "LeaseExpiresAt",
+            table: "AIAgentRuns");
+
+        migrationBuilder.CreateTable(
+            name: "AIAgentRunLocks",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                AgentRunId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                LeaseOwner = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                LeaseExpiresAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
+                LastHeartbeatAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
+                Generation = table.Column<long>(type: "bigint", nullable: false),
+                RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_AIAgentRunLocks", x => x.Id);
+                table.UniqueConstraint("AK_AIAgentRunLocks_TenantId_Id", x => new { x.TenantId, x.Id });
+            });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_AIAgentRunLocks_TenantId_AgentRunId",
+            table: "AIAgentRunLocks",
+            columns: new[] { "TenantId", "AgentRunId" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_AIAgentRunLocks_TenantId_LeaseOwner_LeaseExpiresAt",
+            table: "AIAgentRunLocks",
+            columns: new[] { "TenantId", "LeaseOwner", "LeaseExpiresAt" });
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropColumn(
-            name: "OrganizationId",
-            table: "AIAgentRuns");
+        migrationBuilder.DropTable(name: "AIAgentRunLocks");
+
+        migrationBuilder.AddColumn<string>(
+            name: "LeaseOwner",
+            table: "AIAgentRuns",
+            type: "nvarchar(200)",
+            maxLength: 200,
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTimeOffset>(
+            name: "LeaseExpiresAt",
+            table: "AIAgentRuns",
+            type: "datetimeoffset",
+            nullable: true);
 
         migrationBuilder.DropColumn(
-            name: "LeaseGeneration",
+            name: "OrganizationId",
             table: "AIAgentRuns");
     }
 }
