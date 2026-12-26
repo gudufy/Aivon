@@ -290,6 +290,13 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         return await db.Set<CustomerTagMapping>().CountAsync(x => x.CustomerId == customerId);
     }
 
+    private static async Task<CustomerContact> ReadCustomerContactAsync(
+        DbContextOptions<TenantDbContext> options, Guid tenantId, Guid contactId)
+    {
+        await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
+        return await db.Set<CustomerContact>().SingleAsync(x => x.Id == contactId);
+    }
+
     private static async Task<Customer> ReadCustomerAsync(DbContextOptions<TenantDbContext> options, Guid tenantId, Guid customerId)
     {
         await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
