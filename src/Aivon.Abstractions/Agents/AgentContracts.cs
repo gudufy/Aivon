@@ -11,7 +11,8 @@ public sealed record AgentExecutionPolicy(
     int MaxSteps = 24,
     int MaxOutputTokens = 4096,
     int MaxConcurrentTools = 1,
-    int? MaxContextWindowTokens = null);
+    int? MaxContextWindowTokens = null,
+    int MaxRetries = 2);
 
 public sealed record AgentDefinition(
     string Id,
@@ -64,7 +65,8 @@ public enum AgentRuntimeEventType
     RunResumed = 16,
     ToolApprovalRequested = 17,
     RunApprovalResolved = 18,
-    ExternalEventReceived = 19
+    ExternalEventReceived = 19,
+    RunRetryScheduled = 20
 }
 
 public sealed record AgentRuntimeEvent(
