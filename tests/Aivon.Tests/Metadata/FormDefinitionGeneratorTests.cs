@@ -64,6 +64,9 @@ public sealed class FormDefinitionGeneratorTests
         });
         Assert.Empty(form.Actions);
         Assert.Null(form.SubmissionCapability);
+        Assert.Equal(
+            new[] { "Contacts", "FollowUps", "Tags" },
+            form.Relationships.Select(relationship => relationship.Name).ToArray());
     }
 
     [Fact]
