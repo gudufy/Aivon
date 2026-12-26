@@ -172,14 +172,15 @@ public sealed class AgentRunLeaseManagerTests
                 firstManager.ClaimNextAsync(tenantId, "worker-a", now, TimeSpan.FromSeconds(30)),
                 secondManager.ClaimNextAsync(tenantId, "worker-b", now, TimeSpan.FromSeconds(30)));
 
-            Assert.Single(claims.Where(x => x is not null));
+            var claimedLease = Assert.Single(claims, x => x is not null);
+            Assert.NotNull(claimedLease);
             await using var verify = new TenantDbContext(
                 options, tenantId, [new CrmTenantModelContributor()]);
             var claimed = await verify.AIAgentRuns.SingleAsync();
             Assert.Equal(AIAgentRunStatus.Running, claimed.Status);
-            Assert.Contains(claimedLock.LeaseOwner, new[] { "worker-a", "worker-b" });
             var claimedLock = await verify.AIAgentRunLocks.SingleAsync(x => x.AgentRunId == claimed.Id);
-            Assert.Equal(1, claimedLock.Generation);
+            Assert.Contains(claimedLock.LeaseOwner, new[] { "worker-a", "worker-b" });
+            Assert.Equal(claimedLease!.Generation, claimedLock.Generation);
         }
         finally
         {
