@@ -14,10 +14,13 @@
         <h1>客户管理</h1>
         <p>统一管理租户客户资料。列表、详情和操作均由服务端 Capability 提供。</p>
     </div>
-    @if (Can("crm.customer.create"))
-    {
-        <RadzenButton Text="新增客户" Icon="add" ButtonStyle="ButtonStyle.Primary" Click="@OpenCreate" />
-    }
+    <div class="row-actions">
+        <a class="button subtle" href="/entities/crm.customer">动态列表</a>
+        @if (Can("crm.customer.create"))
+        {
+            <RadzenButton Text="新增客户" Icon="add" ButtonStyle="ButtonStyle.Primary" Click="@OpenCreate" />
+        }
+    </div>
 </div>
 
 <div class="toolbar-card">
