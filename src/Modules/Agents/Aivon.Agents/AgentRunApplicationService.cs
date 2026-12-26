@@ -321,6 +321,7 @@ public sealed class AgentRunApplicationService(
             run.CancellationRequestedAt is not null)
         {
             cancelled = true;
+            timedOut = false;
             completed = false;
         }
 
