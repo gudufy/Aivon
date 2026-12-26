@@ -355,25 +355,57 @@
                     ShowPagingSummary="true" PagingSummaryFormat="第 {0} 页，共 {1} 页（{2} 条）"
                     AllowSorting="false" IsLoading="@_loading" EmptyText="暂无客户数据">
         <Columns>
-            <RadzenDataGridColumn TItem="CustomerListItemDto" Property="Code" Title="客户编号" Width="160px" />
-            <RadzenDataGridColumn TItem="CustomerListItemDto" Property="Name" Title="客户名称">
-                <Template Context="customer">
-                    <button class="text-link" @onclick="() => ShowDetailsAsync(customer)">@customer.Name</button>
-                    @if (!string.IsNullOrWhiteSpace(customer.ShortName))
-                    {
-                        <div class="sub-text">@customer.ShortName</div>
-                    }
-                </Template>
-            </RadzenDataGridColumn>
-            <RadzenDataGridColumn TItem="CustomerListItemDto" Title="客户类型" Width="120px">
-                <Template Context="customer">@TypeName(customer.Type)</Template>
-            </RadzenDataGridColumn>
-            <RadzenDataGridColumn TItem="CustomerListItemDto" Title="状态" Width="110px">
-                <Template Context="customer"><span class="status-pill @(customer.Status == 1 ? "active" : "disabled")">@StatusName(customer.Status)</span></Template>
-            </RadzenDataGridColumn>
-            <RadzenDataGridColumn TItem="CustomerListItemDto" Property="CreatedAt" Title="创建时间" Width="180px">
-                <Template Context="customer">@customer.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</Template>
-            </RadzenDataGridColumn>
+            @if (_queryDefinition is { Columns.Count: > 0 } query)
+            {
+                @foreach (var column in query.Columns.Where(x => x.IsVisible).OrderBy(x => x.Order))
+                {
+                    <RadzenDataGridColumn TItem="CustomerListItemDto" Property="@column.FieldName"
+                                          Title="@FieldLabel(column.FieldName, column.FieldName)"
+                                          Width="@(column.Width is int width ? $"{width}px" : null)">
+                        <Template Context="customer">
+                            @if (column.FieldName == "Name")
+                            {
+                                <button class="text-link" @onclick="() => ShowDetailsAsync(customer)">@customer.Name</button>
+                                @if (!string.IsNullOrWhiteSpace(customer.ShortName))
+                                {
+                                    <div class="sub-text">@customer.ShortName</div>
+                                }
+                            }
+                            else if (column.FieldName == "Type")
+                            {
+                                @TypeName(customer.Type)
+                            }
+                            else if (column.FieldName == "Status")
+                            {
+                                <span class="status-pill @(customer.Status == 1 ? "active" : "disabled")">@StatusName(customer.Status)</span>
+                            }
+                            else
+                            {
+                                @CustomerColumnValue(customer, column.FieldName)
+                            }
+                        </Template>
+                    </RadzenDataGridColumn>
+                }
+            }
+            else
+            {
+                <RadzenDataGridColumn TItem="CustomerListItemDto" Property="Code" Title="客户编号" Width="160px" />
+                <RadzenDataGridColumn TItem="CustomerListItemDto" Property="Name" Title="客户名称">
+                    <Template Context="customer">
+                        <button class="text-link" @onclick="() => ShowDetailsAsync(customer)">@customer.Name</button>
+                        @if (!string.IsNullOrWhiteSpace(customer.ShortName))
+                        {
+                            <div class="sub-text">@customer.ShortName</div>
+                        }
+                    </Template>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="CustomerListItemDto" Title="客户类型" Width="120px">
+                    <Template Context="customer">@TypeName(customer.Type)</Template>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="CustomerListItemDto" Title="状态" Width="110px">
+                    <Template Context="customer"><span class="status-pill @(customer.Status == 1 ? "active" : "disabled")">@StatusName(customer.Status)</span></Template>
+                </RadzenDataGridColumn>
+            }
             <RadzenDataGridColumn TItem="CustomerListItemDto" Title="操作" Width="180px">
                 <Template Context="customer">
                     <div class="row-actions">
@@ -398,6 +430,7 @@
     private FormDefinitionDto? _createForm;
     private FormDefinitionDto? _editForm;
     private EntityDefinitionDto? _metadata;
+    private QueryDefinitionDto? _queryDefinition;
     private int _count;
     private bool _loading;
     private bool _saving;
@@ -447,6 +480,8 @@
             _createForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.create");
             _editForm = await Api.GetAsync<FormDefinitionDto>("/api/bff/forms/crm.customer.edit");
             _metadata = await Api.GetAsync<EntityDefinitionDto>("/api/bff/metadata/entities/crm.customer");
+            _queryDefinition = (await Api.GetAsync<List<QueryDefinitionDto>>(
+                "/api/bff/metadata/entities/crm.customer/queries")).FirstOrDefault();
             if (Can("form.instance.list"))
                 await LoadDraftsAsync();
         }
@@ -1119,6 +1154,17 @@
             _detailSaving = false;
         }
     }
+
+    private static string CustomerColumnValue(CustomerListItemDto customer, string fieldName) =>
+        fieldName switch
+        {
+            "Code" => customer.Code,
+            "ShortName" => customer.ShortName ?? "—",
+            "CreatedAt" => customer.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+            "OwnerUserId" => customer.OwnerUserId?.ToString() ?? "—",
+            "OrganizationId" => customer.OrganizationId?.ToString() ?? "—",
+            _ => "—"
+        };
 
     private static string FollowUpTypeName(string value) => value switch
     {
