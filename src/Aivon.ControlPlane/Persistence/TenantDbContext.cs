@@ -200,6 +200,9 @@ public sealed class TenantDbContext(
             e.Property(x => x.LeaseOwner).HasMaxLength(200);
             e.Property(x => x.Generation).IsConcurrencyToken();
             e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasOne(x => x.AgentRun).WithOne()
+                .HasForeignKey<AIAgentRunLock>(x => x.AgentRunId)
+                .OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.TenantId, x.AgentRunId }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.LeaseOwner, x.LeaseExpiresAt });
         });
