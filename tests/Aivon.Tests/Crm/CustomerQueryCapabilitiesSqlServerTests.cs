@@ -203,6 +203,9 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.Equal(customerAId, Assert.Single(searchA.Items).Id);
 
         var contextB = new CapabilityExecutionContext(tenantB, Guid.CreateVersion7(), "UI", Guid.CreateVersion7());
+        var tagSearchB = await executor.ExecuteAsync<SearchCustomerTagsInput, CustomerTagSearchResult>(
+            "crm.customer-tag.search", new SearchCustomerTagsInput("VIP"), contextB);
+        Assert.Equal(0, tagSearchB.TotalCount);
         var searchB = await executor.ExecuteAsync<SearchCustomersInput, CustomerSearchResult>(
             "crm.customer.search", new SearchCustomersInput("Acme"), contextB);
         Assert.Equal(1, searchB.TotalCount);
