@@ -80,6 +80,74 @@ public sealed class FormDefinitionGeneratorTests
             provider.GetRequiredService<IFormDefinitionRegistry>());
     }
     [Fact]
+    public void Form_registry_generates_create_edit_and_view_forms_on_demand()
+    {
+        var entity = new EntityDefinition(
+            "inventory.product",
+            "商品",
+            1,
+            [
+                new EntityFieldDefinition("Name", "商品名称", MetadataFieldKind.String, IsRequired: true),
+                new EntityFieldDefinition("Price", "价格", MetadataFieldKind.Decimal)
+            ])
+        {
+            CrudStrategy = EntityCrudStrategy.StandardCrud
+        };
+        var services = new ServiceCollection();
+        services.AddEntityMetadata(entity);
+        services.AddFormEngine();
+        using var provider = services.BuildServiceProvider();
+
+        var registry = provider.GetRequiredService<IFormDefinitionRegistry>();
+        var create = registry.Get("inventory.product.create");
+        var edit = registry.Get("inventory.product", FormPurpose.Edit);
+        var view = registry.Get("inventory.product.view");
+
+        Assert.NotNull(create);
+        Assert.NotNull(edit);
+        Assert.NotNull(view);
+        Assert.Equal("新增商品", create.Title);
+        Assert.True(Assert.Single(create.Fields, x => x.Name == "Name").Required);
+        Assert.True(Assert.Single(view.Fields, x => x.Name == "Name").ReadOnly);
+        Assert.Empty(create.Actions);
+        Assert.Contains(registry.GetAll(), x => x.Id == "inventory.product.create");
+    }
+
+    [Fact]
+    public void Explicit_form_definition_takes_precedence_over_generated_form()
+    {
+        var entity = new EntityDefinition(
+            "inventory.product",
+            "商品",
+            1,
+            [new EntityFieldDefinition("Name", "商品名称", MetadataFieldKind.String)]);
+        var explicitForm = new FormDefinition(
+            "inventory.product.create",
+            "inventory.product.create",
+            "自定义商品录入",
+            2,
+            "inventory.product",
+            FormPurpose.Create,
+            new FormLayoutDefinition(1),
+            [new FormSectionDefinition("main", "录入", 0, ["Name"])],
+            [new FormFieldDefinition("Name", "商品名称", FormFieldType.Text, "text",
+                true, false, true, false, 0)],
+            []);
+
+        var services = new ServiceCollection();
+        services.AddEntityMetadata(entity);
+        services.AddFormDefinition(explicitForm);
+        using var provider = services.BuildServiceProvider();
+
+        var form = provider.GetRequiredService<IFormDefinitionRegistry>()
+            .Get("inventory.product.create");
+
+        Assert.NotNull(form);
+        Assert.Equal("自定义商品录入", form.Title);
+        Assert.Equal(2, form.Version);
+    }
+
+    [Fact]
     public void Permission_filter_removes_hidden_fields_and_marks_non_writable_fields_read_only()
     {
         var form = new FormDefinition(
