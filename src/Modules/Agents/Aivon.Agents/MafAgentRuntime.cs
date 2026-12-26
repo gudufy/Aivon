@@ -25,11 +25,12 @@ public sealed class MafAgentRuntime(
         if (!definition.IsEnabled)
             throw new InvalidOperationException($"Agent '{definition.Id}' is disabled.");
 
-        var chatClient = modelClientResolver.GetClient(definition.ModelKey)
+        var innerChatClient = modelClientResolver.GetClient(definition.ModelKey)
             ?? throw new InvalidOperationException(
                 $"No IChatClient is registered for agent model key '{definition.ModelKey}'.");
-
-        var tools = capabilityToolFactory.CreateTools(definition, request).ToList();
+        var budget = new AgentExecutionBudget(definition.ExecutionPolicy);
+        var chatClient = new BudgetedChatClient(innerChatClient, budget);
+        var tools = capabilityToolFactory.CreateTools(definition, request, budget).ToList();
         var agent = new ChatClientAgent(
             chatClient,
             definition.Instructions,
