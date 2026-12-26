@@ -155,7 +155,12 @@ public sealed class FormDefinitionGeneratorTests
 
         Assert.NotNull(form);
         Assert.Equal("crm.customer.follow-up.add", form.SubmissionCapability);
-        Assert.Contains(form.Fields, field => field.Name == "FollowUpType" && field.Required);
+        var followUpType = Assert.Single(form.Fields, field => field.Name == "FollowUpType");
+        Assert.True(followUpType.Required);
+        Assert.Equal(FormFieldType.Select, followUpType.Type);
+        Assert.Equal(
+            new[] { "电话", "拜访", "邮件", "会议", "其他" },
+            followUpType.Options!.Select(option => option.Label).ToArray());
         Assert.Contains(form.Fields, field => field.Name == "FollowUpAt" && field.Required);
         Assert.DoesNotContain(form.Fields, field => field.Name == "CreatedAt");
     }
