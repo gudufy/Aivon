@@ -6,7 +6,7 @@
     <div class="section-heading">
         <div>
             <h3>@Relationship.DisplayName</h3>
-            <p>@(Relationship.Kind == 2 ? "多对多关系" : "一对多关系") · @Items.GetArrayLength() 条记录</p>
+            <p>@(Relationship.Kind == 2 ? "多对多关系" : "一对多关系") · @ItemCount 条记录</p>
         </div>
         <div class="row-actions">
             @if (CanCreate)
@@ -20,7 +20,7 @@
         </div>
     </div>
 
-    @if (Items.ValueKind != JsonValueKind.Array || Items.GetArrayLength() == 0)
+    @if (ItemCount == 0)
     {
         <div class="page-state compact-state">暂无@Relationship.DisplayName</div>
     }
@@ -83,7 +83,16 @@
     public EntityDefinitionDto TargetEntity { get; set; } = default!;
 
     [Parameter]
-    public JsonElement Items { get; set; }
+    public JsonElement ParentRecord { get; set; }
+
+    private JsonElement Items =>
+        TryGetProperty(ParentRecord, Relationship.ResultCollectionProperty, out var collection) &&
+        collection.ValueKind == JsonValueKind.Array
+            ? collection
+            : default;
+
+    private int ItemCount =>
+        Items.ValueKind == JsonValueKind.Array ? Items.GetArrayLength() : 0;
 
     [Parameter] public bool CanCreate { get; set; }
     [Parameter] public bool CanUpdate { get; set; }
@@ -123,9 +132,9 @@
         return value.ToString();
     }
 
-    private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
+    private static bool TryGetProperty(JsonElement element, string? name, out JsonElement value)
     {
-        if (element.ValueKind == JsonValueKind.Object)
+        if (!string.IsNullOrWhiteSpace(name) && element.ValueKind == JsonValueKind.Object)
         {
             foreach (var property in element.EnumerateObject())
             {
