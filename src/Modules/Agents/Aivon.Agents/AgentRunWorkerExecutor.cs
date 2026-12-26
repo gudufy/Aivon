@@ -16,7 +16,8 @@ public sealed class AgentRunWorkerExecutor(
     IAgentRuntime agentRuntime,
     AgentDataProtector dataProtector,
     AgentRunStateMachine stateMachine,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    AgentRunExecutionSignals? executionSignals = null)
 {
     public async Task ExecuteAsync(
         AgentRunLease lease,
@@ -310,6 +311,33 @@ public sealed class AgentRunWorkerExecutor(
             .FirstOrDefaultAsync(CancellationToken.None);
 
         var finishedAt = timeProvider.GetUtcNow();
+        var usageSnapshots = executionSignals?.DrainModelUsage() ?? [];
+        if (usageSnapshots.Count > 0)
+        {
+            var lastUsageSequence = await db.AIAgentRunUsages
+                .Where(x => x.AgentRunId == run.Id)
+                .Select(x => (long?)x.Sequence)
+                .MaxAsync(CancellationToken.None) ?? 0;
+            foreach (var usage in usageSnapshots)
+            {
+                db.AIAgentRunUsages.Add(new AIAgentRunUsage
+                {
+                    TenantId = lease.TenantId,
+                    AgentRunId = run.Id,
+                    Sequence = ++lastUsageSequence,
+                    ModelKey = run.ModelKey,
+                    ProviderModelId = usage.ProviderModelId,
+                    InputTokenCount = usage.InputTokenCount,
+                    OutputTokenCount = usage.OutputTokenCount,
+                    TotalTokenCount = usage.TotalTokenCount,
+                    CachedInputTokenCount = usage.CachedInputTokenCount,
+                    ReasoningTokenCount = usage.ReasoningTokenCount,
+                    AdditionalCountsJson = usage.AdditionalCountsJson,
+                    CreatedAt = finishedAt
+                });
+            }
+        }
+
         if (unresolvedToolCall is not null)
         {
             // A ToolCall left Running has an unknown external outcome. This takes
@@ -401,8 +429,9 @@ public sealed class AgentRunWorkerExecutor(
         else if (cancellationToken.IsCancellationRequested && failureCode is null &&
                  !timeout.IsCancellationRequested && !completed)
         {
-            // Do not finalize a run during graceful host shutdown. Its lease will expire
-            // and recovery will require reconciliation rather than replaying side effects.
+            // Do not finalize a run during graceful host shutdown. Persist any provider
+            // usage already received, then let the lease expire for safe recovery.
+            await db.SaveChangesAsync(CancellationToken.None);
             return;
         }
         else if (retryableFailure && !completed)
