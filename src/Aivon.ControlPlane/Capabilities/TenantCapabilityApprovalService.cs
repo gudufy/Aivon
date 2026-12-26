@@ -191,16 +191,6 @@ public sealed class TenantCapabilityApprovalService(
         if (request.Status != CapabilityApprovalStatus.Approved)
             throw new InvalidOperationException(
                 "Only an approved capability request can be marked as executed.");
-        if (request.ExpiresAt <= timeProvider.GetUtcNow())
-        {
-            request.Status = CapabilityApprovalStatus.Expired;
-            db.CapabilityApprovalActions.Add(NewAction(
-                request, "Expired", Guid.Empty, "Approval request expired before execution was recorded.",
-                timeProvider.GetUtcNow()));
-            await db.SaveChangesAsync(cancellationToken);
-            throw new InvalidOperationException("Approval request has expired.");
-        }
-
         var now = timeProvider.GetUtcNow();
         request.Status = CapabilityApprovalStatus.Executed;
         request.ExecutedAt = now;
