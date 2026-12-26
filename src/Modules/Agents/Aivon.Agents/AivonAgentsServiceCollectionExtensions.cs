@@ -12,7 +12,7 @@ public static class AivonAgentsServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IAgentRegistry, AgentDefinitionRegistry>();
-        services.TryAddSingleton<IAgentModelClientResolver, KeyedAgentModelClientResolver>();
+        services.TryAddScoped<IAgentModelClientResolver, KeyedAgentModelClientResolver>();
         services.TryAddSingleton<AgentDataProtector>();
         services.TryAddScoped<AgentCapabilityToolFactory>();
         services.TryAddScoped<AgentConversationService>();
