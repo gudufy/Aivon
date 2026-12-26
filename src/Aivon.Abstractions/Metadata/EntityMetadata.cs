@@ -51,7 +51,11 @@ public sealed record EntityRelationshipDefinition(
     string? AssociateCapabilityId = null,
     string? DisassociateCapabilityId = null,
     bool IsVisible = true,
-    int Order = 0);
+    int Order = 0)
+{
+    /// <summary>Collection property projected from the list capability result.</summary>
+    public string? ResultCollectionProperty { get; init; }
+}
 
 public sealed record EntityDefinition(
     string Name,
