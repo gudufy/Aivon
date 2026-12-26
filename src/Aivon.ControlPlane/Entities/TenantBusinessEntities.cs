@@ -309,6 +309,23 @@ public sealed class AIAgentRunEvent : ITenantIdentifiedEntity, IAuditExcludedEnt
     public DateTimeOffset CreatedAt { get; set; }
 }
 
+public sealed class AIAgentRunUsage : ITenantIdentifiedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public Guid AgentRunId { get; set; }
+    public long Sequence { get; set; }
+    public required string ModelKey { get; set; }
+    public string? ProviderModelId { get; set; }
+    public long? InputTokenCount { get; set; }
+    public long? OutputTokenCount { get; set; }
+    public long? TotalTokenCount { get; set; }
+    public long? CachedInputTokenCount { get; set; }
+    public long? ReasoningTokenCount { get; set; }
+    public string? AdditionalCountsJson { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
 public sealed class AIAgentToolCall : ITenantRowVersionedEntity, IAuditExcludedEntity
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
