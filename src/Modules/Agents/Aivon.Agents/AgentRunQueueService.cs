@@ -106,6 +106,20 @@ public sealed class AgentRunQueueService(
         conversation.LastMessageAt = now;
         conversation.UpdatedAt = now;
         AppendEvent(db, run, "RunQueued", new { runId = run.Id, conversationId, turnId }, now);
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            EventType = "AgentRun.Queued",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                tenantId,
+                runId = run.Id,
+                conversationId,
+                turnId
+            }),
+            OccurredAt = now
+        });
         try
         {
             // AIConversation uses SQL Server rowversion. Updating it in the same
