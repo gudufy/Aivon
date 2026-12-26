@@ -21,6 +21,7 @@ public static class AivonAgentsServiceCollectionExtensions
         services.TryAddScoped<AgentCapabilityToolFactory>();
         services.TryAddScoped<AgentConversationService>();
         services.TryAddScoped<IAgentContextManager, AgentContextManager>();
+        services.TryAddScoped<IAgentContextReducer, AgentContextReducer>();
         services.TryAddScoped<IAgentContextSnapshotWriter, AgentContextSnapshotWriter>();
         services.TryAddScoped<AgentRunApplicationService>();
         services.TryAddScoped<AgentRunQueueService>();
