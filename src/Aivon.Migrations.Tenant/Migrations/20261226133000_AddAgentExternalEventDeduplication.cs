@@ -8,7 +8,7 @@ namespace Aivon.Migrations.Tenant.Migrations;
 
 [DbContext(typeof(TenantDbContext))]
 [Migration("20261226133000_AddAgentExternalEventDeduplication")]
-public sealed class _20261226133000_AddAgentExternalEventDeduplication : Migration
+public sealed partial class _20261226133000_AddAgentExternalEventDeduplication : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
