@@ -133,6 +133,10 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         var replayedTag = await executor.ExecuteAsync<CreateCustomerTagInput, CustomerTagDetail>(
             "crm.customer-tag.create", tagInput, tagContext);
         Assert.Equal(tag.Id, replayedTag.Id);
+        var tagSearch = await executor.ExecuteAsync<SearchCustomerTagsInput, CustomerTagSearchResult>(
+            "crm.customer-tag.search", new SearchCustomerTagsInput("VIP"), contextA);
+        Assert.Equal(1, tagSearch.TotalCount);
+        Assert.Equal(tag.Id, Assert.Single(tagSearch.Items).Id);
         var attachedTag = await executor.ExecuteAsync<ChangeCustomerTagInput, bool>(
             "crm.customer-tag.change",
             new ChangeCustomerTagInput(created.Id, tag.Id, true),
