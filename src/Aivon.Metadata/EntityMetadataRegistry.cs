@@ -15,6 +15,10 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
 
     public IReadOnlyCollection<EntityDefinition> GetAll() => _definitions.Values.ToArray();
 
+    private static bool IsSafeArgumentName(string? value) =>
+        !string.IsNullOrWhiteSpace(value) &&
+        value.All(character => char.IsLetterOrDigit(character) || character == '_');
+
     private static IReadOnlyDictionary<string, EntityDefinition> Build(IEnumerable<EntityDefinition> definitions)
     {
         var result = new Dictionary<string, EntityDefinition>(StringComparer.OrdinalIgnoreCase);
@@ -32,6 +36,11 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
             if (definition.IsReadOnly && crudStrategy != EntityCrudStrategy.ReadOnly)
                 throw new InvalidOperationException(
                     $"Read-only entity metadata '{definition.Name}' cannot use '{crudStrategy}'.");
+            if (!IsSafeArgumentName(definition.DetailIdArgumentName) ||
+                !IsSafeArgumentName(definition.UpdateIdArgumentName) ||
+                (definition.ConcurrencyFieldName is not null && !IsSafeArgumentName(definition.ConcurrencyFieldName)))
+                throw new InvalidOperationException(
+                    $"Entity metadata '{definition.Name}' has an invalid detail, update or concurrency field mapping.");
             var normalized = definition with
             {
                 CrudStrategy = crudStrategy,
@@ -86,6 +95,12 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
                 if (!validKeys)
                     throw new InvalidOperationException(
                         $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has an invalid key/join configuration.");
+
+                if ((relationship.ChildIdArgumentName is not null &&
+                     !IsSafeArgumentName(relationship.ChildIdArgumentName)) ||
+                    (relationship.ChildKeyField is not null && !IsSafeArgumentName(relationship.ChildKeyField)))
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has an invalid child key/identifier mapping.");
 
                 if (relationship.AssociateCapabilityId is not null &&
                     (string.IsNullOrWhiteSpace(relationship.ParentIdArgumentName) ||
