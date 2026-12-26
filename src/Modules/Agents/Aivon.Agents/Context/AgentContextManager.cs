@@ -98,9 +98,65 @@ public sealed class AgentContextManager(
         var otherFixedTokens = taskTokens + instructionTokens +
                                currentMessageTokens + capabilityTokens;
         var summaryTokens = EstimateTokens(summary);
+        var modelCallsConsumed = 0;
+        var stepsConsumed = 0;
         if (summaryTokens + otherFixedTokens > availableTokens)
-            throw new InvalidOperationException(
-                "The persisted summary, task context and fixed prompt exceed the configured Agent context budget; reduce the snapshot before retrying.");
+        {
+            var maximumSummaryTokens = Math.Min(
+                512,
+                availableTokens - otherFixedTokens - 128);
+            if (contextReducer is null ||
+                snapshotWriter is null ||
+                string.IsNullOrWhiteSpace(request.ModelKey) ||
+                request.MaxModelCalls <= 1 ||
+                request.MaxSteps <= 1 ||
+                maximumSummaryTokens < 64)
+                throw new InvalidOperationException(
+                    "The persisted summary and fixed prompt exceed the configured Agent context budget.");
+
+            try
+            {
+                modelCallsConsumed = 1;
+                stepsConsumed = 1;
+                var compactedSummary = await contextReducer.ReduceAsync(
+                    new AgentContextReductionRequest(
+                        request.ModelKey, summary, [], maximumSummaryTokens),
+                    cancellationToken);
+                var compactedTokens = EstimateTokens(compactedSummary);
+                if (string.IsNullOrWhiteSpace(compactedSummary) ||
+                    compactedTokens + otherFixedTokens > availableTokens)
+                    throw new InvalidOperationException(
+                        "The conversation summary could not be reduced to fit the configured Agent context budget.");
+
+                await snapshotWriter.SaveAsync(
+                    new AgentContextSnapshotUpdate(
+                        request.TenantId,
+                        request.ConversationId,
+                        request.OwnerUserId,
+                        request.AgentRunId,
+                        compactedSummary,
+                        taskContext,
+                        summaryWatermark),
+                    cancellationToken);
+                summary = compactedSummary;
+                summaryTokens = compactedTokens;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                logger?.LogWarning(
+                    exception,
+                    "Conversation summary compaction failed for tenant {TenantId}, conversation {ConversationId}.",
+                    request.TenantId,
+                    request.ConversationId);
+                throw new InvalidOperationException(
+                    "The persisted conversation summary could not be reduced to fit the configured Agent context budget.",
+                    exception);
+            }
+        }
 
         var candidatesWithLookahead = await db.AIConversationMessages.AsNoTracking()
             .Where(x => x.ConversationId == request.ConversationId &&
@@ -121,10 +177,8 @@ public sealed class AgentContextManager(
         var remainingTokens = availableTokens - summaryTokens - otherFixedTokens;
         var selectedDescending = SelectRecentMessages(candidates, remainingTokens);
         var historyOverflow = hasMoreHistory || selectedDescending.Count < candidates.Length;
-        var modelCallsConsumed = 0;
-        var stepsConsumed = 0;
-
         if (historyOverflow &&
+            modelCallsConsumed == 0 &&
             contextReducer is not null &&
             snapshotWriter is not null &&
             !string.IsNullOrWhiteSpace(request.ModelKey) &&
