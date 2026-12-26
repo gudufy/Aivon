@@ -94,6 +94,23 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
             if (!result.TryAdd(normalized.Name, normalized))
                 throw new InvalidOperationException($"Entity metadata '{definition.Name}' is registered more than once.");
         }
+
+        foreach (var entity in result.Values)
+        {
+            foreach (var relationship in entity.Relationships)
+            {
+                if (!result.ContainsKey(relationship.TargetEntityId))
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{entity.Name}' relationship '{relationship.Name}' references unknown target entity '{relationship.TargetEntityId}'.");
+
+                if (relationship.Kind == EntityRelationshipKind.ManyToMany &&
+                    relationship.JoinEntityId is string joinEntityId &&
+                    !result.ContainsKey(joinEntityId))
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{entity.Name}' relationship '{relationship.Name}' references unknown join entity '{joinEntityId}'.");
+            }
+        }
+
         return result;
     }
 }
