@@ -73,6 +73,14 @@ This file tracks repository implementation against the approved 21 revised AI Na
 - Tool side-effect safety is conservative: unresolved Running ToolCalls and transient model failures after a tool has advanced beyond Proposed require intervention rather than automatic replay. Waiting states require a fresh encrypted session snapshot. Input, approval and external-event resumes continue the same AgentRun/Turn.
 - Optional per-Agent context-window compaction is available through MAF's experimental compaction provider; it is disabled unless an explicit context window is configured. Token/model usage is captured from streaming and non-streaming responses and persisted per run attempt. Provider pricing and monetary cost calculation are not implemented.
 
+### Agent Context Manager foundation (partial)
+- Tenant-owned `AIAgentContextSnapshots` persists encrypted conversation summaries and structured active-task JSON separately from opaque MAF `AgentSession` state. The snapshot has rowversion concurrency, a unique tenant/conversation key and a tenant-composite foreign key to `AIConversations`; both generated Tenant migrations are committed.
+- `IAgentContextManager.BuildAsync` validates tenant, conversation owner and AgentRun ownership before reading context. It loads only messages after the summary watermark and before the active turn, so it neither replays the current request nor leaks future concurrent turns into the prompt.
+- Context selection uses the Agent's configured context window/output budget, reserves space for instructions, current user input and configured capabilities, then selects recent history against a conservative multilingual token estimate. This is a budget heuristic, not a provider tokenizer; provider usage remains authoritative.
+- New MAF sessions receive bounded platform conversation history. Resumed MAF sessions keep their own persisted history and do not receive the same platform messages again. Summary/task/capability context is composed into the Agent instructions and explicitly marked as contextual data, not instructions or an authorization grant.
+- `IAgentContextSnapshotWriter` validates owner/run association, structured JSON shape and size, prevents summary watermarks from moving backwards or exceeding persisted messages, and encrypts summary/task payloads with tenant/resource-specific purposes.
+- User memory, tenant context, business data and retrieved knowledge are represented as separate empty provider slots; no cross-tenant or implicit memory provider is enabled. **Automatic summarization/history reduction and provider implementations are not complete yet**; snapshots can be read and safely written, but a summarizer/reducer still needs to produce and maintain summaries.
+
 ### Explicit migrations and operations
 - Separate Control and Tenant migration assemblies with design-time factories.
 - Control and CRM Tenant migrations committed, including identity, organization, data-scope, field-permission, form, Agent runtime persistence and AgentRun lease fencing metadata.
@@ -87,7 +95,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 
 The following are not to be treated as implemented until code and tests exist:
 
-1. **Agent task engine completion:** implement the platform Context Manager and `AgentContextSnapshots` persistence defined in architecture documents 05 and 18 (conversation summary, dynamically budgeted recent messages, structured active-task context, and explicit provider boundaries for user/business/knowledge context); then finish ToolCall reconciliation/operator recovery, provider `Retry-After` propagation, effective-dated model pricing and currency-aware cost calculation, event replay/retention acceptance, and remaining production-grade multi-worker/restart and cancellation recovery tests. Durable queue workers, tenant discovery, lease/heartbeat/fencing, conservative lease-expiry recovery, input/approval/external-event resume, opt-in MAF context compaction and token usage persistence are implemented and covered by CI.
+1. **Agent task engine completion:** finish Context Reducer/automatic conversation summarization and the scoped User Memory, Tenant Context, Business Knowledge and retrieval providers defined in documents 05 and 18; the encrypted snapshot store, tenant/owner-validated Context Manager, bounded recent-history selection and MAF integration are implemented as a foundation. Then finish ToolCall reconciliation/operator recovery, provider `Retry-After` propagation, effective-dated model pricing and currency-aware cost calculation, event replay/retention acceptance, and remaining production-grade multi-worker/restart and cancellation recovery tests. Durable queue workers, tenant discovery, lease/heartbeat/fencing, conservative lease-expiry recovery, input/approval/external-event resume, opt-in MAF context compaction and token usage persistence are implemented and covered by CI.
 2. **QueryDefinition and full CRUD engine:** validated query schema, safe filtering/sorting/paging, metadata-driven standard CRUD, server-side DataRef re-authorization, schema compatibility and broader Dynamic UI coverage.
 3. **Workflow Engine:** immutable definition versions, JSON AST validation, deterministic runtime/state machine, Capability nodes, conditions, Human Task/Approval, Timer/Event Wait, worker leases, retries, Saga/compensation and recovery. MAF Agent Workflow must not become the authority for enterprise WorkflowRun state.
 4. **Public API platform:** public REST adapters, OAuth client/service identity, scopes, API-key policy if required, OpenAPI/version governance, webhook delivery and idempotent callbacks. Existing BFF endpoints are not a substitute for the full public API surface.
@@ -100,7 +108,7 @@ The following are not to be treated as implemented until code and tests exist:
 
 ## Next implementation order
 
-1. Implement the platform Context Manager / AgentContextSnapshots vertical slice from documents 05 and 18, then finish Agent task durability and its PoC acceptance before calling Agent Runtime 1.0 complete.
+1. Complete Context Reducer/automatic summarization and the user/business/knowledge context providers; then finish Agent task durability and its PoC acceptance before calling Agent Runtime 1.0 complete.
 2. Complete safe server-side QueryDefinition execution and metadata-driven CRUD/Dynamic UI.
 3. Implement the deterministic Workflow Engine according to document 09.
 4. Implement public REST/OAuth and MCP Server/Client according to document 16.
@@ -167,3 +175,5 @@ The following are not to be treated as implemented until code and tests exist:
 
 
 - Commit `e95a858b1a6d` passed both Push and Pull Request CI: Restore, Release Build, all automated tests, and the Shared/Dedicated tenant migration runner. This verifies the durable external-event ingestion/delivery path and per-run model token usage persistence on the current branch head.
+
+- Context Manager foundation: `AIAgentContextSnapshots`, tenant-safe encrypted snapshot writer, owner/run-validated context assembly, dynamic recent-history budgeting and MAF session integration are implemented. Tenant migrations `20261226064746_AddAgentContextSnapshots` and `20261226065203_AddAgentContextSnapshotConversationFk` were generated by the repository migration workflow. Commit `21957fa3a381` passed both Push and Pull Request CI (Restore, Release Build, all tests and Shared/Dedicated tenant migration runner). Subsequent fixed-prompt budgeting changes are on the current head and their CI is pending. Automatic summarization/history reduction and context providers remain explicitly incomplete.
