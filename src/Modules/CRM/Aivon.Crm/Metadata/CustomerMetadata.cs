@@ -72,7 +72,10 @@ public static class CustomerMetadata
                 Order: 2)
             {
                 ResultCollectionProperty = "Tags",
-                TargetSearchCapabilityId = "crm.customer-tag.search"
+                TargetSearchCapabilityId = "crm.customer-tag.search",
+                ParentIdArgumentName = "customerId",
+                TargetIdArgumentName = "tagId",
+                AssociationFlagArgumentName = "attach"
             }
         ]
     };
