@@ -92,7 +92,7 @@ The following are not to be treated as implemented until code and tests exist:
 ## Next implementation order
 
 1. Finish Agent task durability and its PoC acceptance before calling Agent Runtime 1.0 complete.
-2. Complete QueryDefinition and metadata-driven CRUD/Dynamic UI.
+2. Complete safe server-side QueryDefinition execution and metadata-driven CRUD/Dynamic UI.
 3. Implement the deterministic Workflow Engine according to document 09.
 4. Implement public REST/OAuth and MCP Server/Client according to document 16.
 5. Implement plugin lifecycle according to document 13 and its unload PoC.
