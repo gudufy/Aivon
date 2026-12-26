@@ -230,6 +230,7 @@ public sealed class AgentRunApplicationService(
         var timedOut = false;
         var cancelled = false;
         string? failureMessage = null;
+        string? failureCode = null;
 
         using var timeout = new CancellationTokenSource(
             TimeSpan.FromSeconds(Math.Clamp(definition.ExecutionPolicy.MaxDurationSeconds, 1, 3600)));
@@ -258,6 +259,12 @@ public sealed class AgentRunApplicationService(
                 {
                     cancelled = true;
                     failureMessage = "The Agent run was cancelled.";
+                    break;
+                }
+                catch (AgentExecutionBudgetExceededException exception)
+                {
+                    failureCode = exception.ErrorCode;
+                    failureMessage = "The Agent execution budget was exhausted.";
                     break;
                 }
                 catch (Exception)
@@ -367,7 +374,7 @@ public sealed class AgentRunApplicationService(
                 ? AIAgentRunStatus.Expired
                 : cancelled ? AIAgentRunStatus.Cancelled : AIAgentRunStatus.Failed;
             run.ErrorCode = timedOut ? "agent.run.timeout" :
-                cancelled ? "agent.run.cancelled" : "agent.run.failed";
+                cancelled ? "agent.run.cancelled" : failureCode ?? "agent.run.failed";
             run.ErrorMessage = failureMessage;
             AddRunEvent(db, run, timedOut ? "RunExpired" : cancelled ? "RunCancelled" : "RunFailed",
                 new { runId, errorCode = run.ErrorCode }, finishedAt);
