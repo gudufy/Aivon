@@ -15,6 +15,7 @@ public sealed class AgentRunStateMachine
                 AIAgentRunStatus.WaitingForApproval,
                 AIAgentRunStatus.WaitingForExternalEvent,
                 AIAgentRunStatus.Paused,
+                AIAgentRunStatus.Queued,
                 AIAgentRunStatus.Succeeded,
                 AIAgentRunStatus.Failed,
                 AIAgentRunStatus.CancelRequested,
