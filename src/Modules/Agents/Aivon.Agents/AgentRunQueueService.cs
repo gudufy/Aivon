@@ -105,6 +105,8 @@ public sealed class AgentRunQueueService(
         });
         conversation.LastMessageAt = now;
         conversation.UpdatedAt = now;
+        // Force a rowversion update even if two requests observe the same clock tick.
+        db.Entry(conversation).Property(x => x.UpdatedAt).IsModified = true;
         AppendEvent(db, run, "RunQueued", new { runId = run.Id, conversationId, turnId }, now);
         db.OutboxMessages.Add(new OutboxMessage
         {
