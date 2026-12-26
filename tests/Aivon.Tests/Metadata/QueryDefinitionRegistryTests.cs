@@ -72,9 +72,9 @@ public sealed class QueryDefinitionRegistryTests
         var filtered = new QueryDefinitionPermissionFilter().Filter(query, filteredEntity);
 
         Assert.NotNull(filtered);
-        Assert.Equal(["Name"], filtered.Columns.Select(x => x.FieldName));
-        Assert.Equal(["Name"], filtered.Filters.Select(x => x.FieldName));
-        Assert.Equal(["Name"], filtered.DefaultSorting.Select(x => x.FieldName));
+        Assert.Equal(new[] { "Name" }, filtered.Columns.Select(x => x.FieldName));
+        Assert.Equal(new[] { "Name" }, filtered.Filters.Select(x => x.FieldName));
+        Assert.Equal(new[] { "Name" }, filtered.DefaultSorting.Select(x => x.FieldName));
     }
 
     private static EntityDefinition Entity() =>
