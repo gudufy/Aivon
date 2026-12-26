@@ -1,0 +1,166 @@
+using Aivon.Agents.Runtime;
+using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Persistence;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Aivon.Tests.Agents;
+
+public sealed class AgentRunLeaseManagerTests
+{
+    [Fact]
+    public async Task Claim_assigns_worker_lease_and_advances_fencing_generation()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var run = NewRun(tenantId, AIAgentRunStatus.Queued);
+        await SeedAsync(factory, tenantId, run);
+        var manager = CreateManager(factory);
+        var now = DateTimeOffset.UtcNow;
+
+        var lease = await manager.ClaimNextAsync(
+            tenantId, "worker-a", now, TimeSpan.FromSeconds(30));
+
+        Assert.NotNull(lease);
+        Assert.Equal(run.Id, lease.RunId);
+        Assert.Equal("worker-a", lease.WorkerId);
+        Assert.Equal(1, lease.Generation);
+        Assert.Equal(now.AddSeconds(30), lease.ExpiresAt);
+
+        var persisted = await (await factory.CreateAsync(tenantId, CancellationToken.None))
+            .AIAgentRuns.SingleAsync(x => x.Id == run.Id);
+        Assert.Equal(AIAgentRunStatus.Running, persisted.Status);
+        Assert.Equal("worker-a", persisted.LeaseOwner);
+        Assert.Equal(1, persisted.LeaseGeneration);
+    }
+
+    [Fact]
+    public async Task Competing_worker_cannot_claim_a_run_already_leased()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        await SeedAsync(factory, tenantId, NewRun(tenantId, AIAgentRunStatus.Queued));
+        var manager = CreateManager(factory);
+        var now = DateTimeOffset.UtcNow;
+
+        var first = await manager.ClaimNextAsync(
+            tenantId, "worker-a", now, TimeSpan.FromSeconds(30));
+        var second = await manager.ClaimNextAsync(
+            tenantId, "worker-b", now, TimeSpan.FromSeconds(30));
+
+        Assert.NotNull(first);
+        Assert.Null(second);
+    }
+
+    [Fact]
+    public async Task Heartbeat_advances_fencing_token_and_invalidates_previous_lease()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        await SeedAsync(factory, tenantId, NewRun(tenantId, AIAgentRunStatus.Queued));
+        var manager = CreateManager(factory);
+        var now = DateTimeOffset.UtcNow;
+        var lease = await manager.ClaimNextAsync(
+            tenantId, "worker-a", now, TimeSpan.FromSeconds(30));
+
+        var renewed = await manager.RenewAsync(
+            lease!, now.AddSeconds(10), TimeSpan.FromSeconds(30));
+        var staleRenewal = await manager.RenewAsync(
+            lease!, now.AddSeconds(11), TimeSpan.FromSeconds(30));
+
+        Assert.NotNull(renewed);
+        Assert.Equal(lease!.Generation + 1, renewed.Generation);
+        Assert.Equal(now.AddSeconds(40), renewed.ExpiresAt);
+        Assert.Null(staleRenewal);
+    }
+
+    [Fact]
+    public async Task Expired_running_lease_requires_intervention_instead_of_blind_requeue()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var run = NewRun(tenantId, AIAgentRunStatus.Running);
+        run.LeaseOwner = "dead-worker";
+        run.LeaseGeneration = 7;
+        run.LeaseExpiresAt = now.AddSeconds(-1);
+        run.LastHeartbeatAt = now.AddMinutes(-1);
+        run.StartedAt = now.AddMinutes(-2);
+        await SeedAsync(factory, tenantId, run);
+        var manager = CreateManager(factory);
+
+        var recovered = await manager.RecoverExpiredLeasesAsync(tenantId, now);
+
+        Assert.Equal(1, recovered);
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var persisted = await db.AIAgentRuns.SingleAsync(x => x.Id == run.Id);
+        Assert.Equal(AIAgentRunStatus.RequiresIntervention, persisted.Status);
+        Assert.Equal("agent.run.lease-expired", persisted.ErrorCode);
+        Assert.Null(persisted.LeaseOwner);
+        Assert.Null(persisted.LeaseExpiresAt);
+
+        var eventRecord = await db.AIAgentRunEvents.SingleAsync(x => x.AgentRunId == run.Id);
+        Assert.Equal("RunRequiresIntervention", eventRecord.EventType);
+        Assert.Contains("lease-expired",
+            CreateProtector().Unprotect(tenantId, "run-event", eventRecord.Id, eventRecord.PayloadJson));
+    }
+
+    private static AgentRunLeaseManager CreateManager(ITenantDbContextFactory factory) =>
+        new(factory, new AgentRunStateMachine(), new AgentDataProtector(CreateProtector()));
+
+    private static IDataProtectionProvider CreateProtector() =>
+        new EphemeralDataProtectionProvider();
+
+    private static async Task SeedAsync(
+        ITenantDbContextFactory factory,
+        Guid tenantId,
+        AIAgentRun run)
+    {
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        db.AIAgentRuns.Add(run);
+        await db.SaveChangesAsync();
+    }
+
+    private static AIAgentRun NewRun(Guid tenantId, AIAgentRunStatus status) =>
+        new()
+        {
+            TenantId = tenantId,
+            ConversationId = Guid.CreateVersion7(),
+            TurnId = Guid.CreateVersion7(),
+            AgentId = "crm-assistant",
+            AgentVersion = "1.0",
+            ModelKey = "default",
+            InitiatorUserId = Guid.CreateVersion7(),
+            Status = status,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+    private sealed class InMemoryTenantDbContextFactory : ITenantDbContextFactory, IDisposable
+    {
+        private readonly string _databaseName = Guid.CreateVersion7().ToString("N");
+        private readonly List<TenantDbContext> _contexts = [];
+
+        public Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var options = new DbContextOptionsBuilder<TenantDbContext>()
+                .UseInMemoryDatabase(_databaseName)
+                .Options;
+            var db = new TenantDbContext(options, tenantId, Array.Empty<ITenantModelContributor>());
+            lock (_contexts)
+                _contexts.Add(db);
+            return Task.FromResult(db);
+        }
+
+        public void Dispose()
+        {
+            lock (_contexts)
+            {
+                foreach (var context in _contexts)
+                    context.Dispose();
+                _contexts.Clear();
+            }
+        }
+    }
+}
