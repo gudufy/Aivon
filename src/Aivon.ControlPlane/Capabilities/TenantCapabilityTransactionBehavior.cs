@@ -62,41 +62,78 @@ public sealed class TenantCapabilityTransactionBehavior(
             }
 
             var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            if (idempotencyRecord is not null)
+            var transactionDisposed = false;
+            try
             {
-                db.CapabilityIdempotencyRecords.Add(idempotencyRecord);
-                try
+                if (idempotencyRecord is not null)
                 {
-                    // Reserve the key inside the same transaction as the business operation.
-                    await db.SaveChangesAsync(cancellationToken);
+                    db.CapabilityIdempotencyRecords.Add(idempotencyRecord);
+                    try
+                    {
+                        // Reserve the key inside the same transaction as the business operation.
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
+                    catch (DbUpdateException)
+                    {
+                        try
+                        {
+                            await transaction.RollbackAsync(CancellationToken.None);
+                        }
+                        finally
+                        {
+                            transactionDisposed = true;
+                            await transaction.DisposeAsync();
+                        }
+
+                        db.Entry(idempotencyRecord).State = EntityState.Detached;
+                        var existing = await FindIdempotencyRecordAsync(
+                            db, context.TenantId, capability.Id, idempotencyKey!, CancellationToken.None);
+                        if (existing is not null)
+                            return CreateReplayOrThrow(existing, inputHash!);
+                        throw;
+                    }
                 }
-                catch (DbUpdateException)
+
+                var startedAt = timeProvider.GetUtcNow();
+                db.SetAuditContext(new TenantAuditContext(
+                    context.TenantId,
+                    context.Actor.UserId ?? context.ActorId,
+                    capability.Id,
+                    operationId,
+                    context.CorrelationId,
+                    context.CallerContext.Type.ToString(),
+                    startedAt));
+
+                return new TenantCapabilityTransactionScope(
+                    db, transaction, capability, input, context, operationId,
+                    startedAt, timeProvider, idempotencyRecord);
+            }
+            catch
+            {
+                if (!transactionDisposed)
                 {
-                    await transaction.RollbackAsync(CancellationToken.None);
-                    await transaction.DisposeAsync();
+                    try
+                    {
+                        await transaction.RollbackAsync(CancellationToken.None);
+                    }
+                    catch
+                    {
+                        // Preserve the original exception; disposal is still mandatory.
+                    }
+                    finally
+                    {
+                        transactionDisposed = true;
+                        await transaction.DisposeAsync();
+                    }
+                }
+
+                if (idempotencyRecord is not null &&
+                    db.Entry(idempotencyRecord).State != EntityState.Detached)
                     db.Entry(idempotencyRecord).State = EntityState.Detached;
 
-                    var existing = await FindIdempotencyRecordAsync(
-                        db, context.TenantId, capability.Id, idempotencyKey!, CancellationToken.None);
-                    if (existing is not null)
-                        return CreateReplayOrThrow(existing, inputHash!);
-                    throw;
-                }
+                db.ClearAuditContext();
+                throw;
             }
-
-            var startedAt = timeProvider.GetUtcNow();
-            db.SetAuditContext(new TenantAuditContext(
-                context.TenantId,
-                context.Actor.UserId ?? context.ActorId,
-                capability.Id,
-                operationId,
-                context.CorrelationId,
-                context.CallerContext.Type.ToString(),
-                startedAt));
-
-            return new TenantCapabilityTransactionScope(
-                db, transaction, capability, input, context, operationId,
-                startedAt, timeProvider, idempotencyRecord);
         }
         catch
         {
