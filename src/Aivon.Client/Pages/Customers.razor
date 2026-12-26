@@ -141,7 +141,7 @@
              _relationshipMetadata.TryGetValue(contactsRelationship.TargetEntityId, out var contactsMetadata))
         {
             <DynamicRelationshipGrid Relationship="@contactsRelationship" TargetEntity="@contactsMetadata"
-                                      Items="@JsonSerializer.SerializeToElement(_selected.Contacts)"
+                                      ParentRecord="@JsonSerializer.SerializeToElement(_selected)"
                                       CanCreate="@CanCapability(contactsRelationship.CreateCapabilityId)"
                                       CanUpdate="@CanCapability(contactsRelationship.UpdateCapabilityId)"
                                       CanDelete="@CanCapability(contactsRelationship.DeleteCapabilityId)"
@@ -288,7 +288,7 @@
              _relationshipMetadata.TryGetValue(tagsRelationship.TargetEntityId, out var tagsMetadata))
         {
             <DynamicRelationshipGrid Relationship="@tagsRelationship" TargetEntity="@tagsMetadata"
-                                      Items="@JsonSerializer.SerializeToElement(_selected.Tags ?? [])"
+                                      ParentRecord="@JsonSerializer.SerializeToElement(_selected)"
                                       CanCreate="@CanCapability(tagsRelationship.CreateCapabilityId)"
                                       CanDisassociate="@CanCapability(tagsRelationship.DisassociateCapabilityId)"
                                       OnCreate="@(() => _showTagEditor = true)"
@@ -299,7 +299,7 @@
              _relationshipMetadata.TryGetValue(followUpsRelationship.TargetEntityId, out var followUpsMetadata))
         {
             <DynamicRelationshipGrid Relationship="@followUpsRelationship" TargetEntity="@followUpsMetadata"
-                                      Items="@JsonSerializer.SerializeToElement(_selected.FollowUps ?? [])"
+                                      ParentRecord="@JsonSerializer.SerializeToElement(_selected)"
                                       CanCreate="@CanCapability(followUpsRelationship.CreateCapabilityId)"
                                       OnCreate="@(() => _showFollowUpEditor = true)" />
         }
