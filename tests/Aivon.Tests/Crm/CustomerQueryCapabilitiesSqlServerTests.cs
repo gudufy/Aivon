@@ -183,8 +183,9 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             new DisableCustomerContactInput(created.Id, contact.Id),
             contextA);
         Assert.True(contactDisabled);
-        Assert.Equal(CustomerContactStatus.Inactive,
-            (await ReadCustomerContactAsync(options, tenantA, contact.Id)).Status);
+        var inactiveContact = await ReadCustomerContactAsync(options, tenantA, contact.Id);
+        Assert.Equal(CustomerContactStatus.Inactive, inactiveContact.Status);
+        Assert.False(inactiveContact.IsPrimary);
 
         await Assert.ThrowsAsync<CapabilityConcurrencyException>(async () =>
             await executor.ExecuteAsync<UpdateCustomerInput, CustomerDetail?>(
