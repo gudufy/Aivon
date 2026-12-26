@@ -59,6 +59,12 @@ public sealed record EntityRelationshipDefinition(
     /// <summary>Search capability used to select target rows in a many-to-many editor.</summary>
     public string? TargetSearchCapabilityId { get; init; }
 
+    /// <summary>Capability argument that receives the parent entity ID for association operations.</summary>
+    public string? ParentIdArgumentName { get; init; }
+
+    /// <summary>Capability argument that receives the target entity ID for association operations.</summary>
+    public string? TargetIdArgumentName { get; init; }
+
     /// <summary>Argument name used to attach or detach a target in the join capability.</summary>
     public string AssociationFlagArgumentName { get; init; } = "attach";
 }
