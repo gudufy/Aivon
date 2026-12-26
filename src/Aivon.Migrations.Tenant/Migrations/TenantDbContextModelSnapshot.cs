@@ -16,7 +16,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226121000_AddAgentRunLeaseFencing";
+    public override string LastMigrationId => "20261226133000_AddAgentExternalEventDeduplication";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -182,6 +182,19 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)");
 
+                b.Property<string>("EventSource")
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("DeduplicationKey")
+                    .UseCollation("Latin1_General_100_BIN2")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("PayloadHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
                 b.Property<string>("PayloadJson")
                     .IsRequired()
                     .HasColumnType("nvarchar(max)");
@@ -198,6 +211,10 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TenantId", "AgentRunId", "Sequence")
                     .IsUnique();
+
+                b.HasIndex("TenantId", "AgentRunId", "EventSource", "DeduplicationKey")
+                    .IsUnique()
+                    .HasFilter("[EventSource] IS NOT NULL AND [DeduplicationKey] IS NOT NULL");
 
                 b.ToTable("AIAgentRunEvents");
             });
