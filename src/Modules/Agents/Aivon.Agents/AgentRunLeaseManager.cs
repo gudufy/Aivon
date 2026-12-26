@@ -39,6 +39,7 @@ public sealed class AgentRunLeaseManager(
 
             var run = await db.AIAgentRuns
                 .Where(x => x.Status == AIAgentRunStatus.Queued &&
+                            (x.NextAttemptAt == null || x.NextAttemptAt <= now) &&
                             !db.AIAgentRunLocks.Any(runLock =>
                                 runLock.AgentRunId == x.Id &&
                                 runLock.LeaseOwner != null &&
@@ -69,6 +70,7 @@ public sealed class AgentRunLeaseManager(
             }
 
             stateMachine.Transition(run, AIAgentRunStatus.Running, now);
+            run.NextAttemptAt = null;
             runLock.LeaseOwner = workerId;
             runLock.LeaseExpiresAt = now.Add(leaseDuration);
             runLock.LastHeartbeatAt = now;
