@@ -37,6 +37,8 @@ public static class CustomerMetadata
                 ParentKeyField: "Id",
                 ChildKeyField: "CustomerId",
                 CreateCapabilityId: "crm.customer-contact.create",
+                UpdateCapabilityId: "crm.customer-contact.update",
+                DeleteCapabilityId: "crm.customer-contact.disable",
                 Order: 0)
             {
                 ResultCollectionProperty = "Contacts"
