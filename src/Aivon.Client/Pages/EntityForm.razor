@@ -24,7 +24,7 @@ else if (_form is not null)
             <p>@(_isEdit ? "修改记录信息" : "创建新记录")</p>
         </div>
     </div>
-    @if (!_isEdit && _drafts.Count > 0)
+    @if (!_isEdit && CanDraft && _drafts.Count > 0)
     {
         <section class="grid-card">
             <div class="form-card-body">
