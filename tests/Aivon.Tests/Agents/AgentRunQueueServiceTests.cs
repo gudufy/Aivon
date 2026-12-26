@@ -70,6 +70,60 @@ public sealed class AgentRunQueueServiceTests
     }
 
     [Fact]
+    public async Task Resume_with_input_requeues_the_same_run_and_persists_input_and_outbox()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        await SeedConversationAsync(factory, tenantId, userId, conversationId);
+        var protector = CreateProtector();
+        var service = CreateService(factory, protector);
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+        var original = await service.EnqueueAsync(
+            tenantId, userId, conversationId, "Initial request", context);
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var run = await db.AIAgentRuns.SingleAsync(x => x.Id == original.Id);
+        var now = DateTimeOffset.UtcNow;
+        var stateMachine = new AgentRunStateMachine();
+        stateMachine.Transition(run, AIAgentRunStatus.Running, now);
+        stateMachine.Transition(run, AIAgentRunStatus.WaitingForInput, now);
+        await db.SaveChangesAsync();
+
+        var resumed = await service.ResumeWithInputAsync(
+            tenantId, userId, original.Id, "Here is the missing information", context);
+
+        var verify = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var persistedRun = await verify.AIAgentRuns.SingleAsync(x => x.Id == original.Id);
+        var messages = await verify.AIConversationMessages
+            .Where(x => x.ConversationId == conversationId)
+            .OrderBy(x => x.Sequence)
+            .ToListAsync();
+        var events = await verify.AIAgentRunEvents
+            .Where(x => x.AgentRunId == original.Id)
+            .OrderBy(x => x.Sequence)
+            .ToListAsync();
+        var outbox = await verify.OutboxMessages
+            .Where(x => x.EventType == "AgentRun.Queued")
+            .ToListAsync();
+
+        Assert.Equal(original.Id, resumed.Id);
+        Assert.Equal(original.TurnId, resumed.TurnId);
+        Assert.Equal(AIAgentRunStatus.Queued, persistedRun.Status);
+        Assert.Equal(2, messages.Count);
+        Assert.Equal("Here is the missing information", messages[1].Content);
+        Assert.Equal(original.TurnId, messages[1].TurnId);
+        Assert.Equal(["RunQueued", "RunInputReceived", "RunQueued"],
+            events.Select(x => x.EventType));
+        Assert.Equal(2, outbox.Count);
+    }
+
+    [Fact]
     public async Task Disconnecting_event_reader_does_not_cancel_or_change_queued_run()
     {
         using var factory = new InMemoryTenantDbContextFactory();
@@ -91,7 +145,7 @@ public sealed class AgentRunQueueServiceTests
             tenantId, userId, queued.Id, cancellationToken: cancellation.Token)
             .GetAsyncEnumerator();
         Assert.True(await events.MoveNextAsync());
-        Assert.Equal(AgentRuntimeEventType.RunStarted, events.Current.Type);
+        Assert.Equal(AgentRuntimeEventType.RunQueued, events.Current.Type);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             async () => await events.MoveNextAsync());
@@ -149,7 +203,7 @@ public sealed class AgentRunQueueServiceTests
             received.Add(item);
 
         Assert.Equal(2, received.Count);
-        Assert.Equal(AgentRuntimeEventType.RunStarted, received[0].Type);
+        Assert.Equal(AgentRuntimeEventType.RunQueued, received[0].Type);
         Assert.Equal(AgentRuntimeEventType.RunRequiresIntervention, received[1].Type);
         Assert.Equal("agent.run.lease-expired", received[1].ErrorCode);
     }
