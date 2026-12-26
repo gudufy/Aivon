@@ -10,7 +10,8 @@ public sealed record AgentExecutionPolicy(
     int MaxToolCalls = 12,
     int MaxSteps = 24,
     int MaxOutputTokens = 4096,
-    int MaxConcurrentTools = 1);
+    int MaxConcurrentTools = 1,
+    int? MaxContextWindowTokens = null);
 
 public sealed record AgentDefinition(
     string Id,
