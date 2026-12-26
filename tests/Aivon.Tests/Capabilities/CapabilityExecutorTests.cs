@@ -320,6 +320,9 @@ public sealed class CapabilityExecutorTests
         public ValueTask ApproveAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;
 
+        public ValueTask MarkExecutedAsync(Guid approvalId, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
+            ValueTask.CompletedTask;
+
         public ValueTask RejectAsync(Guid approvalId, string? comment, CapabilityExecutionContext context, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;
 
