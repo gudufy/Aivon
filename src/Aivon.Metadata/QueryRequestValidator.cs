@@ -135,7 +135,7 @@ public sealed class QueryRequestValidator(IEntityMetadataRegistry entityMetadata
         return field.Kind switch
         {
             MetadataFieldKind.String => value.ValueKind == JsonValueKind.String &&
-                (field.MaxLength is null || value.GetString()!.Length <= field.MaxLength),
+                (field.MaxLength is null || value.GetString()!.Length <= field.MaxLength.Value),
             MetadataFieldKind.Integer => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _),
             MetadataFieldKind.Decimal => value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out _),
             MetadataFieldKind.Boolean => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
@@ -144,7 +144,7 @@ public sealed class QueryRequestValidator(IEntityMetadataRegistry entityMetadata
             MetadataFieldKind.Date => value.ValueKind == JsonValueKind.String &&
                 DateOnly.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
             MetadataFieldKind.DateTime => value.ValueKind == JsonValueKind.String &&
-                DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _),
+                DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out _),
             MetadataFieldKind.Enum => value.ValueKind == JsonValueKind.String &&
                 field.Options?.Any(x => string.Equals(x.Value, value.GetString(), StringComparison.Ordinal)) == true,
             _ => false
