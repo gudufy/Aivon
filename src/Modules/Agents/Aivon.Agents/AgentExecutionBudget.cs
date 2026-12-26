@@ -17,12 +17,21 @@ public sealed class AgentExecutionBudget
     private int _toolCalls;
     private int _steps;
 
-    public AgentExecutionBudget(AgentExecutionPolicy policy)
+    public AgentExecutionBudget(
+        AgentExecutionPolicy policy,
+        int initialModelCalls = 0,
+        int initialSteps = 0)
     {
         ArgumentNullException.ThrowIfNull(policy);
         _maxModelCalls = Math.Clamp(policy.MaxModelCalls, 1, 1000);
         _maxToolCalls = Math.Clamp(policy.MaxToolCalls, 1, 1000);
         _maxSteps = Math.Clamp(policy.MaxSteps, 1, 2000);
+        if (initialModelCalls < 0 || initialSteps < 0 ||
+            initialModelCalls > _maxModelCalls || initialSteps > _maxSteps)
+            throw new ArgumentOutOfRangeException(nameof(initialModelCalls),
+                "Previously consumed Agent budget is outside the configured limits.");
+        _modelCalls = initialModelCalls;
+        _steps = initialSteps;
     }
 
     public int ModelCalls => Volatile.Read(ref _modelCalls);
