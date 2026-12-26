@@ -11,9 +11,13 @@ public sealed class QueryDefinitionPermissionFilter
             .Where(x => x.IsVisible)
             .Select(x => x.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var allowedListFields = permissionFilteredEntity.Fields
+            .Where(x => x.IsVisible && x.IsListVisible != false)
+            .Select(x => x.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var columns = query.Columns
-            .Where(x => x.IsVisible && allowedFields.Contains(x.FieldName))
+            .Where(x => x.IsVisible && allowedListFields.Contains(x.FieldName))
             .OrderBy(x => x.Order)
             .ToArray();
         if (columns.Length == 0)
@@ -23,7 +27,7 @@ public sealed class QueryDefinitionPermissionFilter
         {
             Columns = columns,
             Filters = query.Filters.Where(x => allowedFields.Contains(x.FieldName)).ToArray(),
-            DefaultSorting = query.DefaultSorting.Where(x => allowedFields.Contains(x.FieldName)).ToArray()
+            DefaultSorting = query.DefaultSorting.Where(x => allowedListFields.Contains(x.FieldName)).ToArray()
         };
     }
 }
