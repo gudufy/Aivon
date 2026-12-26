@@ -343,7 +343,8 @@ public sealed class AgentRunQueueService(
         });
 
         toolCall.Status = approved ? AIAgentToolCallStatus.Succeeded : AIAgentToolCallStatus.Failed;
-        toolCall.ResultJson = dataProtector.Protect(tenantId, "tool-result", toolCall.Id, toolResultJson);
+        toolCall.ResultJson = dataProtector.Protect(
+            tenantId, "tool-result", Guid.ParseExact(toolCall.ToolCallId, "N"), toolResultJson);
         toolCall.ErrorCode = approved ? null : "capability.approval.rejected";
         toolCall.ErrorMessage = approved ? null : "The requested capability operation was rejected.";
         toolCall.CompletedAt = now;
