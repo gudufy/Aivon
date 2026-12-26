@@ -292,7 +292,7 @@ partial class _20261226160000_AddAgentRunUsageAccounting
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uniqueidentifier");
 
-                b.Property<long>("AgentRunId")
+                b.Property<Guid>("AgentRunId")
                     .HasColumnType("uniqueidentifier");
 
                 b.Property<long>("Sequence")
