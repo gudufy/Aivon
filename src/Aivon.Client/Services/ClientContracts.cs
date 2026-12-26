@@ -29,6 +29,29 @@ public sealed record EntityDefinitionDto(
     bool IsEnabled,
     bool IsReadOnly);
 
+public sealed record QueryDefinitionDto(
+    string Id,
+    string EntityId,
+    string Name,
+    string DisplayName,
+    IReadOnlyList<QueryColumnDto> Columns,
+    IReadOnlyList<QueryFilterDto> Filters,
+    IReadOnlyList<QuerySortDto> DefaultSorting,
+    int PageSize,
+    int MaximumPageSize,
+    string? RequiredPermission,
+    bool IsEnabled);
+
+public sealed record QueryColumnDto(
+    string FieldName,
+    int Order,
+    int? Width,
+    string? Format,
+    bool IsVisible);
+
+public sealed record QueryFilterDto(string FieldName, IReadOnlyList<int> Operators);
+public sealed record QuerySortDto(string FieldName, int Direction);
+
 public sealed record EntityFieldDto(
     string Name,
     string DisplayName,
