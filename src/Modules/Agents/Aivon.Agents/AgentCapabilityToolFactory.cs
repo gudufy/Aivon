@@ -165,7 +165,7 @@ public sealed class AgentCapabilityToolFactory(
                         toolCall.CompletedAt.Value, cancellationToken);
                     return resultJson;
                 }
-                catch (Exception exception)
+                catch (Exception)
                 {
                     toolCall.Status = AIAgentToolCallStatus.Failed;
                     toolCall.ErrorCode = "agent.tool.failed";
