@@ -33,6 +33,8 @@ public sealed class DefaultQueryDefinitionGeneratorTests
                 new EntityFieldDefinition("Status", "状态", MetadataFieldKind.Enum,
                     IsFilterable: true, IsSortable: true,
                     Options: [new MetadataOption("active", "正常"), new MetadataOption("disabled", "停用")]),
+                new EntityFieldDefinition("OwnerUserId", "负责人", MetadataFieldKind.Reference,
+                    IsFilterable: true, ReferenceEntityId: "identity.user"),
                 new EntityFieldDefinition("Hidden", "隐藏字段", MetadataFieldKind.String,
                     IsVisible: false, IsFilterable: true),
                 new EntityFieldDefinition("Contacts.Name", "联系人", MetadataFieldKind.String,
@@ -52,7 +54,7 @@ public sealed class DefaultQueryDefinitionGeneratorTests
         Assert.Equal(150, query.Columns[0].Width);
         Assert.Equal("text", query.Columns[1].Format);
         Assert.Equal(new[] { "Code" }, query.DefaultSorting.Select(x => x.FieldName));
-        Assert.Equal(new[] { "Code", "Name", "Status" },
+        Assert.Equal(new[] { "Code", "Name", "Status", "OwnerUserId" },
             query.Filters.Select(x => x.FieldName));
         Assert.Equal(
             new[]
@@ -65,6 +67,9 @@ public sealed class DefaultQueryDefinitionGeneratorTests
         Assert.Equal(
             new[] { QueryFilterOperator.Equals, QueryFilterOperator.In },
             query.Filters.Single(x => x.FieldName == "Status").Operators);
+        Assert.Equal(
+            new[] { QueryFilterOperator.Equals, QueryFilterOperator.In },
+            query.Filters.Single(x => x.FieldName == "OwnerUserId").Operators);
     }
 
     [Fact]
