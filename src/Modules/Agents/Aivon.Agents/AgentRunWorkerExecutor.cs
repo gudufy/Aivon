@@ -145,10 +145,34 @@ public sealed class AgentRunWorkerExecutor(
             ? await db.AIAgentSessions.SingleOrDefaultAsync(x =>
                 x.Id == sessionId && x.ConversationId == run.ConversationId, cancellationToken)
             : null;
-        var sessionState = session is null
-            ? null
-            : dataProtector.Unprotect(
-                lease.TenantId, "session-state", session.Id, session.SessionStateJson);
+        var isResumedRun = await db.AIAgentRunEvents.AsNoTracking().AnyAsync(
+            x => x.AgentRunId == run.Id && x.EventType == "RunResumed",
+            cancellationToken);
+        if (isResumedRun && session is null)
+        {
+            await FinalizeInterventionAsync(
+                db, run, lease, "agent.run.session-snapshot-missing",
+                "The resumed AgentRun no longer has its persisted MAF session snapshot.",
+                cancellationToken);
+            return;
+        }
+
+        string? sessionState;
+        try
+        {
+            sessionState = session is null
+                ? null
+                : dataProtector.Unprotect(
+                    lease.TenantId, "session-state", session.Id, session.SessionStateJson);
+        }
+        catch (InvalidOperationException)
+        {
+            await FinalizeInterventionAsync(
+                db, run, lease, "agent.run.session-snapshot-invalid",
+                "The persisted MAF session snapshot could not be decrypted. Reconcile the session before retry.",
+                CancellationToken.None);
+            return;
+        }
 
         var executionContext = new CapabilityExecutionContext(
             lease.TenantId,
