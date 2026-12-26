@@ -212,7 +212,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "AgentRunId", "Sequence")
                     .IsUnique();
 
-                b.HasIndex("TenantId", "AgentRunId", "EventSource", "DeduplicationKey")
+                b.HasIndex("TenantId", "EventSource", "DeduplicationKey")
                     .IsUnique()
                     .HasFilter("[EventSource] IS NOT NULL AND [DeduplicationKey] IS NOT NULL");
 
