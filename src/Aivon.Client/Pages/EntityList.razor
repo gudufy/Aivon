@@ -142,9 +142,9 @@ else if (_entity is not null && _query is not null)
         _entity is null || _query is null
             ? []
             : _entity.Fields
-                .Where(item => item.IsVisible && field.IsFilterable && field.Kind == 7 &&
-                    _query.SearchArgumentMappings.ContainsKey(field.Name) &&
-                    _query.Filters.Any(filter => filter.FieldName == field.Name && filter.Operators.Contains(1)))
+                .Where(item => item.IsVisible && item.IsFilterable && item.Kind == 7 &&
+                    _query.SearchArgumentMappings.ContainsKey(item.Name) &&
+                    _query.Filters.Any(filter => filter.FieldName == item.Name && filter.Operators.Contains(1)))
                 .OrderBy(item => item.Name.Equals("Type", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                 .ThenBy(item => item.Name)
                 .ToArray();
