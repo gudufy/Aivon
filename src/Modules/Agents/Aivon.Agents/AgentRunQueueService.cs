@@ -401,7 +401,9 @@ public sealed class AgentRunQueueService(
 
     /// <summary>
     /// Persists an external event and resumes the exact waiting AgentRun in one tenant transaction.
-    /// Event source + caller-supplied key form a tenant/run-scoped inbox identity.
+    /// Event source + caller-supplied key form a tenant-scoped inbox identity.
+    /// Integration adapters must authenticate the provider before calling this method; it does not
+    /// validate webhook signatures or provider credentials itself.
     /// </summary>
     public async Task<AgentExternalEventReceipt> ResumeWithExternalEventAsync(
         Guid tenantId,
