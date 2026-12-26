@@ -184,6 +184,7 @@ public sealed class TenantDbContext(
             e.Property(x => x.AgentVersion).HasMaxLength(40).IsRequired();
             e.Property(x => x.ModelKey).HasMaxLength(120).IsRequired();
             e.Property(x => x.Status).HasConversion<int>().IsRequired();
+            e.Property(x => x.RetryCount).HasDefaultValue(0);
             e.Property(x => x.CurrentStep).HasMaxLength(160);
             e.Property(x => x.ErrorCode).HasMaxLength(100);
             e.Property(x => x.ErrorMessage).HasMaxLength(2000);
