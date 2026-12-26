@@ -75,7 +75,7 @@ public sealed class DefaultQueryDefinitionGenerator : IQueryDefinitionGenerator
     private static bool IsListField(EntityFieldDefinition field)
     {
         if (!field.IsVisible || IsFrameworkField(field.Name) ||
-            field.Name.Contains('.', StringComparison.Ordinal))
+            field.Name.Contains('.'))
             return false;
 
         if (field.IsListVisible == false)
