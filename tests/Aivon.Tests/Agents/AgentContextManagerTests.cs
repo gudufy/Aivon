@@ -166,7 +166,7 @@ public sealed class AgentContextManagerTests
         await writer.SaveAsync(new AgentContextSnapshotUpdate(
             tenantId, conversationId, ownerId, runId,
             "Customer asked for a renewal quote.",
-            "{\\"quoteId\\":\\"Q-100\\",\\"status\\":\\"Draft\\"}",
+            "{\"quoteId\":\"Q-100\",\"status\":\"Draft\"}",
             LastSummarizedSequence: 1));
 
         var persisted = await db.AIAgentContextSnapshots.SingleAsync(
@@ -175,7 +175,7 @@ public sealed class AgentContextManagerTests
         Assert.Equal("Customer asked for a renewal quote.",
             protector.Unprotect(tenantId, "context-summary", persisted.Id,
                 persisted.ConversationSummaryProtected!));
-        Assert.Equal("{\\"quoteId\\":\\"Q-100\\",\\"status\\":\\"Draft\\"}",
+        Assert.Equal("{\"quoteId\":\"Q-100\",\"status\":\"Draft\"}",
             protector.Unprotect(tenantId, "context-task", persisted.Id,
                 persisted.CurrentTaskContextProtected!));
         Assert.Equal(1, persisted.LastSummarizedSequence);
