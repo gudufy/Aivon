@@ -412,7 +412,7 @@ public sealed class AgentContextManagerTests
         await db.SaveChangesAsync();
 
         var reducer = new StubAgentContextReducer("Short compacted summary.");
-        var writer = new AgentContextSnapshotWriter(factory, protector, TimeProvider.System);
+        var writer = new StubAgentContextSnapshotWriter();
         var manager = new AgentContextManager(factory, protector, reducer, writer);
 
         var context = await manager.BuildAsync(new AgentContextRequest(
@@ -427,12 +427,8 @@ public sealed class AgentContextManagerTests
         Assert.Equal(1, reducer.CallCount);
         Assert.Equal("Short compacted summary.", context.ConversationSummary);
         Assert.Equal(1, context.ModelCallsConsumed);
-        var persisted = await db.AIAgentContextSnapshots.SingleAsync(
-            x => x.ConversationId == conversationId);
-        Assert.Equal(1, persisted.LastSummarizedSequence);
-        Assert.Equal("Short compacted summary.",
-            protector.Unprotect(tenantId, "context-summary", persisted.Id,
-                persisted.ConversationSummaryProtected!));
+        Assert.Equal("Short compacted summary.", writer.LastUpdate?.ConversationSummary);
+        Assert.Equal(1, writer.LastUpdate?.LastSummarizedSequence);
     }
 
     [Fact]
@@ -467,6 +463,20 @@ public sealed class AgentContextManagerTests
         Content = content,
         CreatedAt = now
     };
+
+    private sealed class StubAgentContextSnapshotWriter : IAgentContextSnapshotWriter
+    {
+        public AgentContextSnapshotUpdate? LastUpdate { get; private set; }
+
+        public Task SaveAsync(
+            AgentContextSnapshotUpdate update,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            LastUpdate = update;
+            return Task.CompletedTask;
+        }
+    }
 
     private sealed class StubAgentContextReducer(string summary) : IAgentContextReducer
     {
