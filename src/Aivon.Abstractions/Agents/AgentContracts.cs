@@ -109,7 +109,9 @@ public sealed record AgentContextRequest(
     Guid TurnId,
     int? MaxContextWindowTokens,
     int MaxOutputTokens,
-    IReadOnlyList<string>? AvailableCapabilities = null);
+    IReadOnlyList<string>? AvailableCapabilities = null,
+    string? AgentInstructions = null,
+    string? CurrentUserMessage = null);
 
 
 /// <summary>Complete, validated update to a conversation's encrypted context snapshot.</summary>
