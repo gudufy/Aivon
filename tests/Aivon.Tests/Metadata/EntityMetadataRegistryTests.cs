@@ -81,6 +81,37 @@ public sealed class EntityMetadataRegistryTests
     }
 
     [Fact]
+    public void Registry_rejects_many_to_many_association_without_explicit_capability_argument_mapping()
+    {
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Tags", "Tags", EntityRelationshipKind.ManyToMany,
+                    "crm.tag", "crm.customer.get",
+                    JoinEntityId: "crm.customer-tag",
+                    JoinParentKeyField: "CustomerId",
+                    JoinChildKeyField: "TagId",
+                    AssociateCapabilityId: "crm.customer-tag.change")
+                {
+                    ResultCollectionProperty = "Tags"
+                }
+            ]
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new EntityMetadataRegistry(
+            [
+                definition,
+                new EntityDefinition("crm.tag", "Tag", 1, []),
+                new EntityDefinition("crm.customer-tag", "Customer Tag", 1, [])
+            ]));
+
+        Assert.Contains("invalid association capability argument mapping", exception.Message);
+    }
+
+    [Fact]
     public void Registry_rejects_relationships_with_unregistered_target_entities()
     {
         var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
