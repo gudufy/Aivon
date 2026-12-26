@@ -142,11 +142,11 @@ else if (_entity is not null && _query is not null)
         _entity is null || _query is null
             ? []
             : _entity.Fields
-                .Where(field => field.IsVisible && field.IsFilterable && field.Kind == 7 &&
+                .Where(item => item.IsVisible && field.IsFilterable && field.Kind == 7 &&
                     _query.SearchArgumentMappings.ContainsKey(field.Name) &&
                     _query.Filters.Any(filter => filter.FieldName == field.Name && filter.Operators.Contains(1)))
-                .OrderBy(field => field.Name.Equals("Type", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                .ThenBy(field => field.Name)
+                .OrderBy(item => item.Name.Equals("Type", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(item => item.Name)
                 .ToArray();
 
     private string GetFilterValue(string fieldName) =>
@@ -179,12 +179,12 @@ else if (_entity is not null && _query is not null)
 
             _pageSize = _query.PageSize;
             _keywordField = _entity.Fields
-                .Where(field => field.IsSearchable &&
+                .Where(item => item.IsSearchable &&
                     _query.SearchArgumentMappings.ContainsKey(field.Name) &&
                     _query.Filters.Any(filter =>
                         filter.FieldName == field.Name && filter.Operators.Contains(2)))
-                .OrderBy(field => field.Name.Equals("Name", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                .Select(field => field.Name)
+                .OrderBy(item => item.Name.Equals("Name", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .Select(item => item.Name)
                 .FirstOrDefault();
             var defaultSort = _query.DefaultSorting.FirstOrDefault();
             _sortField = defaultSort?.FieldName;
