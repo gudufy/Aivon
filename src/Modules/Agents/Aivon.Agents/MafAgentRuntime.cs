@@ -129,7 +129,22 @@ public sealed class MafAgentRuntime(
             sections.AppendLine().AppendLine("Structured active task context (verify business facts against authoritative services):")
                 .AppendLine(context.CurrentTaskContextJson);
         }
+        AppendContextSection(sections, "Current user context", context.CurrentUserContext);
+        AppendContextSection(sections, "Tenant context", context.TenantContext);
+        AppendContextSection(sections, "Relevant business data (revalidate before acting)", context.RelevantBusinessData);
+        AppendContextSection(sections, "Relevant knowledge", context.RelevantKnowledge);
+        if (context.AvailableCapabilities is { Count: > 0 })
+        {
+            sections.AppendLine().AppendLine("Configured capabilities (availability does not grant permission; server-side authorization remains mandatory):")
+                .AppendLine(string.Join(", ", context.AvailableCapabilities));
+        }
         return sections.ToString();
+    }
+
+    private static void AppendContextSection(StringBuilder builder, string title, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            builder.AppendLine().Append(title).AppendLine(":").AppendLine(value);
     }
 
     private static IReadOnlyList<ChatMessage> BuildInputMessages(AgentRunRequest request)
