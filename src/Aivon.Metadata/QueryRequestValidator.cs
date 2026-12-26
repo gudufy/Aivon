@@ -72,8 +72,10 @@ public sealed class QueryRequestValidator(IEntityMetadataRegistry entityMetadata
             .Where(x => x.IsVisible)
             .Select(x => x.FieldName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var effectiveSorting = sorting.Count == 0
+        IReadOnlyList<QuerySort> effectiveSorting = sorting.Count == 0
             ? definition.DefaultSorting
+                .Select(x => new QuerySort(x.FieldName, x.Direction))
+                .ToArray()
             : sorting;
         var seenSorts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var sort in effectiveSorting.Take(MaximumSortCount))
