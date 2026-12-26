@@ -50,13 +50,20 @@ else if (_entity is not null && _query is not null)
                             @foreach (var column in _query.Columns.OrderBy(x => x.Order).Where(x => x.IsVisible))
                             {
                                 <th>
-                                    <button type="button" class="table-sort" @onclick="() => SortAsync(column.FieldName)">
+                                    @if (IsSortable(column.FieldName))
+                                    {
+                                        <button type="button" class="table-sort" @onclick="() => SortAsync(column.FieldName)">
+                                            @FieldLabel(column.FieldName)
+                                            @if (_sortField == column.FieldName)
+                                            {
+                                                <span>@(_descending ? "↓" : "↑")</span>
+                                            }
+                                        </button>
+                                    }
+                                    else
+                                    {
                                         @FieldLabel(column.FieldName)
-                                        @if (_sortField == column.FieldName)
-                                        {
-                                            <span>@(_descending ? "↓" : "↑")</span>
-                                        }
-                                    </button>
+                                    }
                                 </th>
                             }
                         </tr>
@@ -232,6 +239,9 @@ else if (_entity is not null && _query is not null)
 
     private string FieldLabel(string name) =>
         _entity?.Fields.FirstOrDefault(x => x.Name == name)?.DisplayName ?? name;
+
+    private bool IsSortable(string name) =>
+        _entity?.Fields.FirstOrDefault(x => x.Name == name)?.IsSortable == true;
 
     private static string RecordKey(JsonElement item) =>
         TryGet(item, "id", out var id) ? id.ToString() :
