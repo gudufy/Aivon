@@ -66,6 +66,24 @@ public sealed class AgentConversationService(
         return ToSummary(conversation);
     }
 
+    public async Task<AgentConversationSummary?> GetAsync(
+        Guid tenantId,
+        Guid ownerUserId,
+        Guid conversationId,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty || ownerUserId == Guid.Empty || conversationId == Guid.Empty)
+            return null;
+
+        var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
+        var conversation = await db.AIConversations.AsNoTracking().SingleOrDefaultAsync(
+            x => x.Id == conversationId &&
+                 x.OwnerUserId == ownerUserId &&
+                 x.Status != AIConversationStatus.Deleted,
+            cancellationToken);
+        return conversation is null ? null : ToSummary(conversation);
+    }
+
     public async Task<IReadOnlyList<AgentConversationSummary>> ListAsync(
         Guid tenantId,
         Guid ownerUserId,
