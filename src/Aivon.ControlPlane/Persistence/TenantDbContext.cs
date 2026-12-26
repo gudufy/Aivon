@@ -49,6 +49,7 @@ public sealed class TenantDbContext(
     public DbSet<AIConversation> AIConversations => Set<AIConversation>();
     public DbSet<AIConversationMessage> AIConversationMessages => Set<AIConversationMessage>();
     public DbSet<AIAgentSession> AIAgentSessions => Set<AIAgentSession>();
+    public DbSet<AIAgentContextSnapshot> AIAgentContextSnapshots => Set<AIAgentContextSnapshot>();
     public DbSet<AIAgentRun> AIAgentRuns => Set<AIAgentRun>();
     public DbSet<AIAgentRunLock> AIAgentRunLocks => Set<AIAgentRunLock>();
     public DbSet<AIAgentRunEvent> AIAgentRunEvents => Set<AIAgentRunEvent>();
@@ -175,6 +176,18 @@ public sealed class TenantDbContext(
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.AgentId, x.AgentVersion }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.LastAgentRunId });
+        });
+
+        modelBuilder.Entity<AIAgentContextSnapshot>(e =>
+        {
+            e.ToTable("AIAgentContextSnapshots");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ConversationSummaryProtected).HasColumnType("nvarchar(max)");
+            e.Property(x => x.CurrentTaskContextProtected).HasColumnType("nvarchar(max)");
+            e.Property(x => x.LastSummarizedSequence).HasDefaultValue(0L);
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.TenantId, x.ConversationId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.UpdatedAt });
         });
 
         modelBuilder.Entity<AIAgentRun>(e =>
