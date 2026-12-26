@@ -74,7 +74,7 @@ public sealed class AgentContextManager(
         var availableTokens = Math.Max(512, contextWindow - outputReserve - SafetyReserveTokens);
         var summaryTokens = EstimateTokens(summary);
         var taskTokens = EstimateTokens(taskContext);
-        var remainingTokens = Math.Max(256, availableTokens - summaryTokens - taskTokens);
+        var remainingTokens = Math.Max(0, availableTokens - summaryTokens - taskTokens);
 
         // Fetch a bounded candidate set, then trim oldest messages against the dynamic
         // token budget. The estimator is deliberately conservative, not a tokenizer.
@@ -122,8 +122,25 @@ public sealed class AgentContextManager(
         if (string.IsNullOrEmpty(value))
             return 0;
 
-        // A conservative multilingual heuristic used only for budgeting. Provider-
-        // reported token counts remain the source of truth for actual usage.
-        return Math.Max(1, (value.Length + 2) / 3);
+        // Count non-ASCII runes conservatively as one token each and ASCII word
+        // runs at four characters per token. This is a budget heuristic, not a
+        // provider tokenizer; provider-reported counts remain the source of truth.
+        var estimated = 0;
+        var asciiWordCharacters = 0;
+        foreach (var character in value)
+        {
+            if (character <= 0x7f && char.IsLetterOrDigit(character))
+            {
+                asciiWordCharacters++;
+                continue;
+            }
+
+            estimated += (asciiWordCharacters + 3) / 4;
+            asciiWordCharacters = 0;
+            estimated++;
+        }
+
+        estimated += (asciiWordCharacters + 3) / 4;
+        return Math.Max(1, estimated);
     }
 }
