@@ -450,6 +450,10 @@ public sealed class AgentRunApplicationService(
                     }
                     catch (DbUpdateConcurrencyException)
                     {
+                        foreach (var pendingEvent in db.ChangeTracker.Entries<AIAgentRunEvent>()
+                                     .Where(x => x.Entity.AgentRunId == runId && x.State == EntityState.Added)
+                                     .ToArray())
+                            pendingEvent.State = EntityState.Detached;
                         await db.Entry(run).ReloadAsync(CancellationToken.None);
                         if (!AgentRunStateMachine.IsTerminal(run.Status))
                         {
