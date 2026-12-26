@@ -122,7 +122,7 @@ public sealed class AgentRunApplicationServiceTests
         var conversation = await conversations.CreateAsync(tenantId, userId, "crm-assistant", "CRM");
         var service = new AgentRunApplicationService(
             factory, registry, runtime, protector,
-            new AgentRunCancellationRegistry(), TimeProvider.System);
+            new AgentRunCancellationRegistry(), new AgentRunStateMachine(), TimeProvider.System);
         var context = new CapabilityExecutionContext(
             tenantId,
             new ActorContext(userId, null, "Test User", true),
