@@ -122,6 +122,7 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             new UpdateCustomerContactInput(created.Id, contact.Id, "Primary Contact Updated", "Director", "654321", "updated-contact@example.test", true),
             contextA);
         Assert.NotNull(updatedContact);
+        Assert.Equal("Primary Contact Updated", updatedContact.Name);
         Assert.Equal("Director", updatedContact.Position);
         Assert.Equal("654321", updatedContact.Phone);
 
