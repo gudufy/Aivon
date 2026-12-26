@@ -141,12 +141,20 @@ public sealed class AgentRunQueueService(
                 .Where(x => x.Id == runId && x.InitiatorUserId == ownerUserId)
                 .Select(x => (AIAgentRunStatus?)x.Status)
                 .SingleOrDefaultAsync(cancellationToken);
-            if (status is null || (AgentRunStateMachine.IsTerminal(status.Value) && events.Count == 0))
+            if (status is null || (IsExecutionSettled(status.Value) && events.Count == 0))
                 yield break;
 
             await Task.Delay(TimeSpan.FromMilliseconds(300), timeProvider, cancellationToken);
         }
     }
+
+    private static bool IsExecutionSettled(AIAgentRunStatus status) =>
+        AgentRunStateMachine.IsTerminal(status) ||
+        status is AIAgentRunStatus.RequiresIntervention or
+            AIAgentRunStatus.WaitingForInput or
+            AIAgentRunStatus.WaitingForApproval or
+            AIAgentRunStatus.WaitingForExternalEvent or
+            AIAgentRunStatus.Paused;
 
     private void AppendEvent(
         TenantDbContext db,
