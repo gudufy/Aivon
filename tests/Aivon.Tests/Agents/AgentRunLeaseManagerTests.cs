@@ -37,6 +37,11 @@ public sealed class AgentRunLeaseManagerTests
         var persistedLock = await db.AIAgentRunLocks.SingleAsync(x => x.AgentRunId == run.Id);
         Assert.Equal("worker-a", persistedLock.LeaseOwner);
         Assert.Equal(1, persistedLock.Generation);
+        var startedEvent = await db.AIAgentRunEvents.SingleAsync(x => x.AgentRunId == run.Id);
+        Assert.Equal("RunStarted", startedEvent.EventType);
+        Assert.Equal(1, startedEvent.Sequence);
+        Assert.Contains("worker-a",
+            protector.Unprotect(tenantId, "run-event", startedEvent.Id, startedEvent.PayloadJson));
     }
 
     [Fact]
