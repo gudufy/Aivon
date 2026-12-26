@@ -26,6 +26,13 @@ public sealed class EntityMetadataRegistryTests
         Assert.NotNull(registry.Get("crm.customer-follow-up"));
         Assert.NotNull(registry.Get("crm.customer-tag"));
         Assert.NotNull(registry.Get("crm.customer-tag-mapping"));
+
+        var tags = Assert.Single(customer.Relationships, relationship => relationship.Name == "Tags");
+        Assert.Equal("crm.customer-tag.search", tags.TargetSearchCapabilityId);
+        Assert.Equal("crm.customer-tag.change", tags.AssociateCapabilityId);
+        Assert.Equal("customerId", tags.ParentIdArgumentName);
+        Assert.Equal("tagId", tags.TargetIdArgumentName);
+        Assert.Equal("attach", tags.AssociationFlagArgumentName);
     }
 
     [Fact]
