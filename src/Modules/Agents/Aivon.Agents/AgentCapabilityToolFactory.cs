@@ -103,7 +103,11 @@ public sealed class AgentCapabilityToolFactory(
                         x.AgentRunId == request.AgentRunId &&
                         x.LeaseOwner == request.LeaseOwner &&
                         x.Generation == request.LeaseGeneration &&
-                        x.LeaseExpiresAt > now, cancellationToken);
+                        x.LeaseExpiresAt > now &&
+                        db.AIAgentRuns.Any(run =>
+                            run.Id == request.AgentRunId &&
+                            run.Status == AIAgentRunStatus.Running &&
+                            run.CancellationRequestedAt == null), cancellationToken);
                     if (!leaseIsCurrent)
                         return JsonSerializer.Serialize(new
                         {
