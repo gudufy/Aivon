@@ -61,7 +61,8 @@ public enum AgentRuntimeEventType
     RunPaused = 13,
     RunQueued = 14,
     RunInputReceived = 15,
-    RunResumed = 16
+    RunResumed = 16,
+    ToolApprovalRequested = 17
 }
 
 public sealed record AgentRuntimeEvent(
