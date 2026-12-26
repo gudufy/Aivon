@@ -79,7 +79,8 @@ public sealed record EntityFieldDto(
     bool IsSortable,
     bool IsReadOnly,
     string? ReferenceEntityId,
-    int DataClassification);
+    int DataClassification,
+    IReadOnlyList<FormFieldOptionDto>? Options = null);
 
 public sealed record CustomerSearchResultDto(
     IReadOnlyList<CustomerListItemDto> Items,
