@@ -40,6 +40,8 @@ public sealed record EntityDefinitionDto(
     public string OwnerAssignmentIdArgumentName { get; init; } = "id";
     public string OwnerAssignmentUserArgumentName { get; init; } = "ownerUserId";
     public string OwnerAssignmentFieldName { get; init; } = "OwnerUserId";
+    public string? DisableCapabilityId { get; init; }
+    public string DisableIdArgumentName { get; init; } = "id";
 }
 
 public sealed record QueryDefinitionDto(
