@@ -188,5 +188,7 @@ The following are not to be treated as implemented until code and tests exist:
 ### Dynamic relationship grid renderer
 
 - 新增客户端 `DynamicRelationshipGrid`，通过 `FormDefinitionDto.Relationships` 与目标实体字段元数据生成一对多 / 多对多关系表格列。
-- CRM 客户详情已从手写联系人、跟进、标签展示改为复用该关系网格；网格操作按钮由服务端过滤后的 Capability 决定，事件回调仍通过 BFF Capability Executor 执行。
-- 当前版本仍复用详情 Capability 返回的关系集合，尚未实现关系子集合独立分页、排序和筛选；通用关联选择器、动态编辑表单以及统一实体路由仍是后续工作。不得将当前网格误认为完整的关系 CRUD 引擎。
+- CRM 客户详情已从手写联系人、跟进、标签展示改为复用该关系网格；网格操作按钮由服务端过滤后的 Capability 决定，所有写操作仍通过 BFF Capability Executor 执行。
+- 一对多联系人支持从关系网格新增、编辑、软停用；跟进记录支持从关系网格新增（append-only）；多对多标签支持通过目标搜索 Capability 查找、关联和解除关联。
+- 多对多关联的父 ID、目标 ID、关联标志参数名由关系元数据显式声明，不从数据库字段名或客户端猜测；BFF 对目标搜索、关联、解除关联 Capability 分别授权。
+- 当前版本仍复用详情 Capability 返回的关系集合，尚未实现关系子集合独立分页、排序和筛选；通用动态编辑表单以及统一实体路由仍是后续工作。不得将当前网格误认为完整的关系 CRUD 引擎。
