@@ -208,6 +208,11 @@ public sealed class AgentRunQueueService(
             runId,
             turnId = run.TurnId
         }, now);
+        AppendEvent(db, run, "RunResumed", new
+        {
+            runId,
+            reason = "UserInput"
+        }, now);
         AppendEvent(db, run, "RunQueued", new
         {
             runId,
@@ -349,6 +354,7 @@ public sealed class AgentRunQueueService(
             "RunQueued" => AgentRuntimeEventType.RunQueued,
             "RunStarted" => AgentRuntimeEventType.RunStarted,
             "RunInputReceived" => AgentRuntimeEventType.RunInputReceived,
+            "RunResumed" => AgentRuntimeEventType.RunResumed,
             "TextDelta" => AgentRuntimeEventType.TextDelta,
             "ToolStarted" => AgentRuntimeEventType.ToolStarted,
             "ToolCompleted" => AgentRuntimeEventType.ToolCompleted,
