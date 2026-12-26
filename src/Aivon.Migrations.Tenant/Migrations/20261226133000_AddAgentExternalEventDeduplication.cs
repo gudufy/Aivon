@@ -35,7 +35,7 @@ public sealed partial class _20261226133000_AddAgentExternalEventDeduplication :
             nullable: true);
 
         migrationBuilder.CreateIndex(
-            name: "IX_AIAgentRunEvents_TenantId_AgentRunId_EventSource_DeduplicationKey",
+            name: "IX_AIAgentRunEvents_TenantId_EventSource_DeduplicationKey",
             table: "AIAgentRunEvents",
             columns: new[] { "TenantId", "EventSource", "DeduplicationKey" },
             unique: true,
@@ -45,7 +45,7 @@ public sealed partial class _20261226133000_AddAgentExternalEventDeduplication :
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropIndex(
-            name: "IX_AIAgentRunEvents_TenantId_AgentRunId_EventSource_DeduplicationKey",
+            name: "IX_AIAgentRunEvents_TenantId_EventSource_DeduplicationKey",
             table: "AIAgentRunEvents");
 
         migrationBuilder.DropColumn(name: "EventSource", table: "AIAgentRunEvents");
