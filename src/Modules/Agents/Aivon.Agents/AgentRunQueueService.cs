@@ -447,6 +447,8 @@ public sealed class AgentRunQueueService(
                 throw new InvalidOperationException("The external event key was already used with a different payload.");
             var existingRun = await db.AIAgentRuns.AsNoTracking().SingleAsync(
                 x => x.Id == runId && x.InitiatorUserId == ownerUserId, cancellationToken);
+            if (existingRun.OrganizationId != executionContext.OrganizationId)
+                throw new UnauthorizedAccessException("Switch to the organization that owns this AgentRun.");
             return new AgentExternalEventReceipt(ToSummary(existingRun), true);
         }
 
