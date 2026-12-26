@@ -99,11 +99,10 @@ public sealed class AgentCapabilityToolFactory(
                 var now = timeProvider.GetUtcNow();
                 if (request.LeaseOwner is not null)
                 {
-                    var leaseIsCurrent = await db.AIAgentRuns.AsNoTracking().AnyAsync(x =>
-                        x.Id == request.AgentRunId &&
-                        x.Status == AIAgentRunStatus.Running &&
+                    var leaseIsCurrent = await db.AIAgentRunLocks.AsNoTracking().AnyAsync(x =>
+                        x.AgentRunId == request.AgentRunId &&
                         x.LeaseOwner == request.LeaseOwner &&
-                        x.LeaseGeneration == request.LeaseGeneration &&
+                        x.Generation == request.LeaseGeneration &&
                         x.LeaseExpiresAt > now, cancellationToken);
                     if (!leaseIsCurrent)
                         return JsonSerializer.Serialize(new
