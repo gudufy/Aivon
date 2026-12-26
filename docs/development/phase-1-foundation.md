@@ -43,6 +43,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 
 ### Metadata, forms and CRM vertical slice
 - Entity metadata registry and permission-filtered metadata endpoints.
+- QueryDefinition contracts and registry validate entity fields, allowed filter operators, sorting fields and bounded server page sizes; BFF exposes query definitions only after entity and field permission filtering.
 - Metadata-based create/edit/view form definition generation.
 - Blazor WASM dynamic form renderer using the client’s precompiled component set.
 - Tenant form draft persistence with encrypted form data and rowversion concurrency.
