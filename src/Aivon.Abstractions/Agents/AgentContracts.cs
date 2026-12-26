@@ -99,7 +99,9 @@ public sealed record AgentContext(
     string? TenantContext = null,
     string? RelevantBusinessData = null,
     string? RelevantKnowledge = null,
-    IReadOnlyList<string>? AvailableCapabilities = null);
+    IReadOnlyList<string>? AvailableCapabilities = null,
+    int ModelCallsConsumed = 0,
+    int StepsConsumed = 0);
 
 public sealed record AgentContextRequest(
     Guid TenantId,
@@ -111,8 +113,25 @@ public sealed record AgentContextRequest(
     int MaxOutputTokens,
     IReadOnlyList<string>? AvailableCapabilities = null,
     string? AgentInstructions = null,
-    string? CurrentUserMessage = null);
+    string? CurrentUserMessage = null,
+    string? ModelKey = null,
+    int MaxModelCalls = 8,
+    int MaxSteps = 24);
 
+
+
+public sealed record AgentContextReductionRequest(
+    string ModelKey,
+    string? ExistingSummary,
+    IReadOnlyList<AgentContextMessage> Messages,
+    int MaxOutputTokens = 512);
+
+public interface IAgentContextReducer
+{
+    Task<string?> ReduceAsync(
+        AgentContextReductionRequest request,
+        CancellationToken cancellationToken = default);
+}
 
 /// <summary>Complete, validated update to a conversation's encrypted context snapshot.</summary>
 public sealed record AgentContextSnapshotUpdate(
