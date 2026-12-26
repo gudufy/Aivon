@@ -47,6 +47,48 @@ public sealed class QueryDefinitionRegistryTests
     }
 
     [Fact]
+    public void Registry_rejects_search_argument_mapping_for_unconfigured_filter()
+    {
+        var invalid = Query() with
+        {
+            SearchArgumentMappings = new Dictionary<string, string>
+            {
+                ["Phone"] = "phone"
+            }
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            new QueryDefinitionRegistry([invalid], new SingleEntityRegistry(Entity())));
+
+        Assert.Contains("invalid search argument mapping", exception.Message);
+    }
+
+    [Fact]
+    public void Permission_filter_removes_search_mappings_for_hidden_fields()
+    {
+        var query = Query() with
+        {
+            SearchArgumentMappings = new Dictionary<string, string>
+            {
+                ["Name"] = "keyword"
+            }
+        };
+        var filteredEntity = Entity() with
+        {
+            Fields =
+            [
+                new EntityFieldDefinition("Name", "Name", MetadataFieldKind.String,
+                    IsFilterable: true, IsSortable: true)
+            ]
+        };
+
+        var filtered = new QueryDefinitionPermissionFilter().Filter(query, filteredEntity);
+
+        Assert.NotNull(filtered);
+        Assert.Equal("keyword", filtered.SearchArgumentMappings["Name"]);
+    }
+
+    [Fact]
     public void Registry_rejects_unbounded_or_invalid_page_sizes()
     {
         var invalid = Query() with { MaximumPageSize = 10000 };
