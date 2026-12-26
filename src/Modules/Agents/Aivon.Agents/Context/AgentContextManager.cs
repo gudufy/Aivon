@@ -77,6 +77,8 @@ public sealed class AgentContextManager(
             .MinAsync(cancellationToken);
         if (currentTurnStartSequence is null)
             throw new InvalidOperationException("The current AgentRun turn has no persisted conversation message.");
+        if (summaryWatermark >= currentTurnStartSequence.Value)
+            throw new InvalidOperationException("The context summary watermark overlaps the active turn.");
 
         var contextWindow = Math.Clamp(
             request.MaxContextWindowTokens ?? DefaultContextWindowTokens,
