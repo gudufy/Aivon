@@ -31,11 +31,12 @@ public sealed class AgentRunLeaseManagerTests
         Assert.Equal(1, lease.Generation);
         Assert.Equal(now.AddSeconds(30), lease.ExpiresAt);
 
-        var persisted = await (await factory.CreateAsync(tenantId, CancellationToken.None))
-            .AIAgentRuns.SingleAsync(x => x.Id == run.Id);
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var persisted = await db.AIAgentRuns.SingleAsync(x => x.Id == run.Id);
         Assert.Equal(AIAgentRunStatus.Running, persisted.Status);
-        Assert.Equal("worker-a", persisted.LeaseOwner);
-        Assert.Equal(1, persisted.LeaseGeneration);
+        var persistedLock = await db.AIAgentRunLocks.SingleAsync(x => x.AgentRunId == run.Id);
+        Assert.Equal("worker-a", persistedLock.LeaseOwner);
+        Assert.Equal(1, persistedLock.Generation);
     }
 
     [Fact]
@@ -92,6 +93,10 @@ public sealed class AgentRunLeaseManagerTests
 
         var db = await factory.CreateAsync(tenantId, CancellationToken.None);
         var persisted = await db.AIAgentRuns.SingleAsync(x => x.Id == run.Id);
+        var runLock = await db.AIAgentRunLocks.SingleAsync(x => x.AgentRunId == run.Id);
+        runLock.LeaseOwner = null;
+        runLock.LeaseExpiresAt = null;
+        runLock.Generation++;
         var stateMachine = new AgentRunStateMachine();
         stateMachine.Transition(persisted, AIAgentRunStatus.RequiresIntervention, now.AddSeconds(1));
         stateMachine.Transition(persisted, AIAgentRunStatus.Queued, now.AddSeconds(2));
@@ -103,7 +108,7 @@ public sealed class AgentRunLeaseManagerTests
             firstLease!, now.AddSeconds(4), TimeSpan.FromSeconds(30));
 
         Assert.NotNull(secondLease);
-        Assert.Equal(firstLease!.Generation + 1, secondLease.Generation);
+        Assert.Equal(firstLease!.Generation + 2, secondLease.Generation);
         Assert.Null(staleRenewal);
     }
 
@@ -149,7 +154,8 @@ public sealed class AgentRunLeaseManagerTests
             var claimed = await verify.AIAgentRuns.SingleAsync();
             Assert.Equal(AIAgentRunStatus.Running, claimed.Status);
             Assert.Contains(claimed.LeaseOwner, new[] { "worker-a", "worker-b" });
-            Assert.Equal(1, claimed.LeaseGeneration);
+            var claimedLock = await verify.AIAgentRunLocks.SingleAsync(x => x.AgentRunId == claimed.Id);
+            Assert.Equal(1, claimedLock.Generation);
         }
         finally
         {
@@ -166,12 +172,21 @@ public sealed class AgentRunLeaseManagerTests
         var tenantId = Guid.CreateVersion7();
         var now = DateTimeOffset.UtcNow;
         var run = NewRun(tenantId, AIAgentRunStatus.Running);
-        run.LeaseOwner = "dead-worker";
-        run.LeaseGeneration = 7;
-        run.LeaseExpiresAt = now.AddSeconds(-1);
         run.LastHeartbeatAt = now.AddMinutes(-1);
         run.StartedAt = now.AddMinutes(-2);
         await SeedAsync(factory, tenantId, run);
+        var seedDb = await factory.CreateAsync(tenantId, CancellationToken.None);
+        seedDb.AIAgentRunLocks.Add(new AIAgentRunLock
+        {
+            TenantId = tenantId,
+            AgentRunId = run.Id,
+            LeaseOwner = "dead-worker",
+            LeaseGeneration = 0,
+            LeaseExpiresAt = now.AddSeconds(-1),
+            LastHeartbeatAt = now.AddMinutes(-1),
+            Generation = 7
+        });
+        await seedDb.SaveChangesAsync();
         var protector = CreateProtector();
         var manager = CreateManager(factory, protector);
 
@@ -182,8 +197,10 @@ public sealed class AgentRunLeaseManagerTests
         var persisted = await db.AIAgentRuns.SingleAsync(x => x.Id == run.Id);
         Assert.Equal(AIAgentRunStatus.RequiresIntervention, persisted.Status);
         Assert.Equal("agent.run.lease-expired", persisted.ErrorCode);
-        Assert.Null(persisted.LeaseOwner);
-        Assert.Null(persisted.LeaseExpiresAt);
+        var recoveredLock = await db.AIAgentRunLocks.SingleAsync(x => x.AgentRunId == run.Id);
+        Assert.Null(recoveredLock.LeaseOwner);
+        Assert.Null(recoveredLock.LeaseExpiresAt);
+        Assert.Equal(8, recoveredLock.Generation);
 
         var eventRecord = await db.AIAgentRunEvents.SingleAsync(x => x.AgentRunId == run.Id);
         Assert.Equal("RunRequiresIntervention", eventRecord.EventType);
