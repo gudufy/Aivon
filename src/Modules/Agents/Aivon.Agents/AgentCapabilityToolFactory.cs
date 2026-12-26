@@ -13,7 +13,6 @@ namespace Aivon.Agents.Runtime;
 public sealed class AgentCapabilityToolFactory(
     CapabilityRegistry capabilityRegistry,
     ICapabilityExecutor capabilityExecutor,
-    ITenantDbContextFactory tenantDbContextFactory,
     IServiceScopeFactory scopeFactory,
     AgentDataProtector dataProtector,
     TimeProvider timeProvider)
@@ -45,7 +44,6 @@ public sealed class AgentCapabilityToolFactory(
                 descriptor,
                 request,
                 capabilityExecutor,
-                tenantDbContextFactory,
                 scopeFactory,
                 dataProtector,
                 timeProvider,
@@ -77,7 +75,6 @@ public sealed class AgentCapabilityToolFactory(
         CapabilityDescriptor descriptor,
         AgentRunRequest request,
         ICapabilityExecutor capabilityExecutor,
-        ITenantDbContextFactory tenantDbContextFactory,
         IServiceScopeFactory scopeFactory,
         AgentDataProtector dataProtector,
         TimeProvider timeProvider,
