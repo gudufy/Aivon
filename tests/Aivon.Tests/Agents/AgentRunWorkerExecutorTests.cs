@@ -1,0 +1,191 @@
+using System.Runtime.CompilerServices;
+using Aivon.Agents;
+using Aivon.Agents.Runtime;
+using Aivon.Capabilities;
+using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Persistence;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Aivon.Tests.Agents;
+
+public sealed class AgentRunWorkerExecutorTests
+{
+    [Fact]
+    public async Task Claimed_run_executes_and_persists_session_message_and_ordered_events()
+    {
+        using var tenantFactory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var turnId = Guid.CreateVersion7();
+        var workerId = "worker-test";
+        var now = DateTimeOffset.UtcNow;
+
+        await using var controlDb = new ControlDbContext(
+            new DbContextOptionsBuilder<ControlDbContext>()
+                .UseInMemoryDatabase($"control-{Guid.CreateVersion7():N}")
+                .Options);
+        var tenant = new TenantRecord
+        {
+            Id = tenantId,
+            Key = "tenant-test",
+            Name = "Tenant Test",
+            IsActive = true
+        };
+        var user = new UserRecord
+        {
+            Id = userId,
+            UserName = "agent-owner",
+            DisplayName = "Agent Owner",
+            IsActive = true
+        };
+        controlDb.Tenants.Add(tenant);
+        controlDb.Users.Add(user);
+        controlDb.TenantMemberships.Add(new TenantMembershipRecord
+        {
+            TenantId = tenantId,
+            UserId = userId,
+            Tenant = tenant,
+            User = user,
+            IsActive = true,
+            Status = TenantMembershipStatus.Active
+        });
+        await controlDb.SaveChangesAsync();
+
+        var tenantDb = await tenantFactory.CreateAsync(tenantId, CancellationToken.None);
+        var conversation = new AIConversation
+        {
+            Id = conversationId,
+            TenantId = tenantId,
+            OwnerUserId = userId,
+            AgentId = "crm-assistant",
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var run = new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            AgentId = "crm-assistant",
+            AgentVersion = "1.0",
+            ModelKey = "default",
+            InitiatorUserId = userId,
+            Status = AIAgentRunStatus.Running,
+            CreatedAt = now,
+            StartedAt = now
+        };
+        tenantDb.AIConversations.Add(conversation);
+        tenantDb.AIAgentRuns.Add(run);
+        tenantDb.AIConversationMessages.Add(new AIConversationMessage
+        {
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            Sequence = 1,
+            Role = AIConversationMessageRole.User,
+            Content = "Say hello",
+            CreatedAt = now
+        });
+        tenantDb.AIAgentRunLocks.Add(new AIAgentRunLock
+        {
+            TenantId = tenantId,
+            AgentRunId = runId,
+            AgentRun = run,
+            LeaseOwner = workerId,
+            LeaseExpiresAt = now.AddMinutes(1),
+            LastHeartbeatAt = now,
+            Generation = 3
+        });
+        await tenantDb.SaveChangesAsync();
+
+        var definition = new AgentDefinition(
+            "crm-assistant", "CRM Assistant", "Test agent", "1.0", "default",
+            "You are a test agent.", [], new AgentExecutionPolicy());
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var executor = new AgentRunWorkerExecutor(
+            controlDb,
+            tenantFactory,
+            new AgentDefinitionRegistry([definition]),
+            new SuccessfulAgentRuntime(),
+            protector,
+            new AgentRunStateMachine(),
+            TimeProvider.System);
+
+        await executor.ExecuteAsync(new AgentRunLease(
+            tenantId, runId, workerId, 3, now.AddMinutes(1)));
+
+        var verify = await tenantFactory.CreateAsync(tenantId, CancellationToken.None);
+        var persistedRun = await verify.AIAgentRuns.SingleAsync(x => x.Id == runId);
+        var assistantMessage = await verify.AIConversationMessages.SingleAsync(
+            x => x.ConversationId == conversationId &&
+                 x.Role == AIConversationMessageRole.Assistant);
+        var session = await verify.AIAgentSessions.SingleAsync(x => x.ConversationId == conversationId);
+        var events = await verify.AIAgentRunEvents
+            .Where(x => x.AgentRunId == runId)
+            .OrderBy(x => x.Sequence)
+            .ToListAsync();
+
+        Assert.Equal(AIAgentRunStatus.Succeeded, persistedRun.Status);
+        Assert.NotNull(persistedRun.CompletedAt);
+        Assert.Equal("Hello from the worker.", assistantMessage.Content);
+        Assert.Equal(runId, session.LastAgentRunId);
+        Assert.Equal("{\"worker\":true}",
+            protector.Unprotect(tenantId, "session-state", session.Id, session.SessionStateJson));
+        Assert.Equal(["MessageCompleted", "RunCompleted"], events.Select(x => x.EventType));
+        Assert.Equal([1L, 2L], events.Select(x => x.Sequence));
+    }
+
+    private sealed class SuccessfulAgentRuntime : IAgentRuntime
+    {
+        public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
+            AgentRunRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            Assert.Equal("worker-test", request.LeaseOwner);
+            Assert.Equal(3, request.LeaseGeneration);
+            Assert.Equal("Say hello", request.UserMessage);
+            yield return new AgentRuntimeEvent(
+                AgentRuntimeEventType.TextDelta, "Hello from the worker.");
+            yield return new AgentRuntimeEvent(
+                AgentRuntimeEventType.MessageCompleted, "Hello from the worker.");
+            yield return new AgentRuntimeEvent(
+                AgentRuntimeEventType.RunCompleted,
+                SessionStateJson: "{\"worker\":true}");
+        }
+    }
+
+    private sealed class InMemoryTenantDbContextFactory : ITenantDbContextFactory, IDisposable
+    {
+        private readonly string _databaseName = Guid.CreateVersion7().ToString("N");
+        private readonly List<TenantDbContext> _contexts = [];
+
+        public Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var options = new DbContextOptionsBuilder<TenantDbContext>()
+                .UseInMemoryDatabase(_databaseName)
+                .Options;
+            var db = new TenantDbContext(options, tenantId, Array.Empty<ITenantModelContributor>());
+            lock (_contexts)
+                _contexts.Add(db);
+            return Task.FromResult(db);
+        }
+
+        public void Dispose()
+        {
+            lock (_contexts)
+            {
+                foreach (var context in _contexts)
+                    context.Dispose();
+                _contexts.Clear();
+            }
+        }
+    }
+}
