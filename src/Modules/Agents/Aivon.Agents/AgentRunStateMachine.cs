@@ -54,8 +54,6 @@ public sealed class AgentRunStateMachine
         switch (target)
         {
             case AIAgentRunStatus.Queued:
-                run.LeaseOwner = null;
-                run.LeaseExpiresAt = null;
                 run.CompletedAt = null;
                 run.CancellationRequestedAt = null;
                 run.ErrorCode = null;
