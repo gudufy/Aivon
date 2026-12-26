@@ -63,7 +63,8 @@ public enum AgentRuntimeEventType
     RunInputReceived = 15,
     RunResumed = 16,
     ToolApprovalRequested = 17,
-    RunApprovalResolved = 18
+    RunApprovalResolved = 18,
+    ExternalEventReceived = 19
 }
 
 public sealed record AgentRuntimeEvent(
