@@ -427,6 +427,143 @@ internal static class BffEndpoints
             return Results.Ok(visibleQueries);
         });
 
+        group.MapPost("/metadata/entities/{entityId}/queries/{queryId}/execute", async (
+            string entityId,
+            string queryId,
+            QueryRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            IEntityMetadataRegistry metadataRegistry,
+            IQueryDefinitionRegistry queryRegistry,
+            QueryRequestValidator queryValidator,
+            CapabilityRegistry capabilityRegistry,
+            ICapabilityAuthorizer authorizer,
+            ICapabilityExecutor executor,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+
+            var entity = metadataRegistry.Get(entityId);
+            var query = queryRegistry.Get(queryId);
+            if (entity is null || !entity.IsEnabled || query is null ||
+                !query.IsEnabled ||
+                !string.Equals(query.EntityId, entity.Name, StringComparison.OrdinalIgnoreCase))
+                return Results.NotFound();
+
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
+            if (!await AuthorizeEntityMetadataAsync(entity, authorizer, context, cancellationToken))
+                return Results.Forbid();
+
+            var queryPermission = new CapabilityDescriptor(
+                $"{query.Id}.read", $"Read {query.DisplayName}",
+                $"Execute the {query.DisplayName} query.",
+                RequiredPermission: query.RequiredPermission)
+            {
+                Kind = CapabilityKind.Query,
+                IsEnabled = true,
+                Exposure = CapabilityExposure.UI
+            };
+            if (string.IsNullOrWhiteSpace(query.RequiredPermission) ||
+                !await authorizer.AuthorizeAsync(queryPermission, context, cancellationToken))
+                return Results.Forbid();
+
+            if (string.IsNullOrWhiteSpace(query.SearchCapabilityId) ||
+                !capabilityRegistry.TryGet(query.SearchCapabilityId, out var searchCapability) ||
+                !searchCapability.Descriptor.IsEnabled ||
+                searchCapability.Descriptor.Kind != CapabilityKind.Query ||
+                (searchCapability.Descriptor.Exposure & CapabilityExposure.UI) == 0 ||
+                !await authorizer.AuthorizeAsync(searchCapability.Descriptor, context, cancellationToken))
+                return Results.Forbid();
+
+            var validation = queryValidator.Validate(query, request);
+            if (!validation.IsValid)
+                return Results.BadRequest(new { errors = validation.Errors });
+
+            var validated = validation.Request!;
+            var arguments = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                [query.PageArgumentName] = validated.Page,
+                [query.PageSizeArgumentName] = validated.PageSize
+            };
+            var entityFields = entity.Fields.ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var filter in validated.Filters)
+            {
+                if (!query.SearchArgumentMappings.TryGetValue(filter.FieldName, out var argumentName) ||
+                    !entityFields.TryGetValue(filter.FieldName, out var field))
+                    return Results.BadRequest(new { error = "QUERY_FILTER_NOT_MAPPED", field = filter.FieldName });
+
+                if (arguments.ContainsKey(argumentName))
+                    return Results.BadRequest(new { error = "DUPLICATE_QUERY_ARGUMENT_MAPPING", field = filter.FieldName });
+
+                if (field.Kind == MetadataFieldKind.String &&
+                    filter.Operator != QueryFilterOperator.Contains)
+                    return Results.BadRequest(new { error = "QUERY_OPERATOR_NOT_SUPPORTED_BY_SEARCH_CAPABILITY", field = filter.FieldName });
+
+                if (field.Kind != MetadataFieldKind.String &&
+                    filter.Operator != QueryFilterOperator.Equals)
+                    return Results.BadRequest(new { error = "QUERY_OPERATOR_NOT_SUPPORTED_BY_SEARCH_CAPABILITY", field = filter.FieldName });
+
+                object? value;
+                if (field.Kind == MetadataFieldKind.Enum)
+                {
+                    if (!int.TryParse(filter.Value.GetString(), out var enumValue))
+                        return Results.BadRequest(new { error = "INVALID_ENUM_FILTER", field = filter.FieldName });
+                    value = enumValue;
+                }
+                else if (field.Kind is MetadataFieldKind.Guid or MetadataFieldKind.Reference)
+                {
+                    if (!Guid.TryParse(filter.Value.GetString(), out var guidValue))
+                        return Results.BadRequest(new { error = "INVALID_GUID_FILTER", field = filter.FieldName });
+                    value = guidValue;
+                }
+                else
+                {
+                    value = filter.Value.ValueKind switch
+                    {
+                        JsonValueKind.String => filter.Value.GetString(),
+                        JsonValueKind.Number when filter.Value.TryGetInt64(out var integer) => integer,
+                        JsonValueKind.Number when filter.Value.TryGetDecimal(out var number) => number,
+                        JsonValueKind.True => true,
+                        JsonValueKind.False => false,
+                        _ => null
+                    };
+                }
+
+                if (value is null)
+                    return Results.BadRequest(new { error = "INVALID_QUERY_FILTER_VALUE", field = filter.FieldName });
+                arguments[argumentName] = value;
+            }
+
+            var invocation = new CapabilityInvocation(
+                query.SearchCapabilityId,
+                1,
+                JsonSerializer.SerializeToElement(arguments),
+                httpContext.Request.Headers["Idempotency-Key"].FirstOrDefault());
+            var result = await executor.ExecuteAsync(invocation, new CapabilityExecutionContext(
+                resolution.Tenant.TenantId,
+                CreateActor(httpContext.User),
+                new CallerContext(CapabilityCallerType.UI),
+                Guid.CreateVersion7())
+            {
+                OrganizationId = GetOrganizationId(httpContext.User)
+            }, cancellationToken);
+
+            return result.Status switch
+            {
+                CapabilityResultStatus.PendingApproval => Results.Accepted(value: result),
+                CapabilityResultStatus.Rejected => Results.Json(result, statusCode: StatusCodes.Status403Forbidden),
+                CapabilityResultStatus.Conflict => Results.Json(result, statusCode: StatusCodes.Status409Conflict),
+                CapabilityResultStatus.Failed => Results.Json(result, statusCode: StatusCodes.Status500InternalServerError),
+                _ => Results.Ok(result)
+            };
+        });
+
         group.MapGet("/metadata/entities/{entityId}", async (
             string entityId,
             HttpContext httpContext,
