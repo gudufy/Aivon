@@ -204,7 +204,10 @@ public sealed class AgentRunApplicationService(
         await db.SaveChangesAsync(cancellationToken);
 
         using var cancellationRegistration = cancellationRegistry.Register(runId);
-        yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunStarted);
+        var finalized = false;
+        try
+        {
+            yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunStarted);
 
         var request = new AgentRunRequest(
             tenantId,
@@ -372,6 +375,7 @@ public sealed class AgentRunApplicationService(
 
         conversation.UpdatedAt = finishedAt;
         await db.SaveChangesAsync(CancellationToken.None);
+        finalized = true;
 
         if (completed)
             yield return new AgentRuntimeEvent(
@@ -383,6 +387,35 @@ public sealed class AgentRunApplicationService(
                 AgentRuntimeEventType.RunFailed,
                 ErrorCode: run.ErrorCode,
                 ErrorMessage: failureMessage ?? run.ErrorMessage);
+        }
+        finally
+        {
+            if (!finalized)
+            {
+                cancellationRegistry.Cancel(runId);
+                try
+                {
+                    await db.Entry(run).ReloadAsync(CancellationToken.None);
+                    if (!IsTerminal(run.Status))
+                    {
+                        var abandonedAt = timeProvider.GetUtcNow();
+                        run.Status = AIAgentRunStatus.Cancelled;
+                        run.CompletedAt = abandonedAt;
+                        run.LastHeartbeatAt = abandonedAt;
+                        run.LeaseOwner = null;
+                        run.LeaseExpiresAt = null;
+                        run.ErrorCode = "agent.run.abandoned";
+                        run.ErrorMessage = "The streaming client disconnected before the run completed.";
+                        AddRunEvent(db, run, "RunCancelled", new { runId, reason = "client-disconnected" }, abandonedAt);
+                        await db.SaveChangesAsync(CancellationToken.None);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Preserve iterator disposal; a later recovery worker will reconcile stale Running runs.
+                }
+            }
+        }
     }
 
     private static bool IsTerminal(AIAgentRunStatus status) =>
