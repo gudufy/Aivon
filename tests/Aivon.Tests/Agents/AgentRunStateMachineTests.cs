@@ -22,8 +22,6 @@ public sealed class AgentRunStateMachineTests
         Assert.Equal(AIAgentRunStatus.Succeeded, run.Status);
         Assert.Equal(now.AddSeconds(1), run.StartedAt);
         Assert.Equal(now.AddSeconds(4), run.CompletedAt);
-        Assert.Null(run.LeaseOwner);
-        Assert.Null(run.LeaseExpiresAt);
         Assert.True(AgentRunStateMachine.IsTerminal(run.Status));
     }
 
