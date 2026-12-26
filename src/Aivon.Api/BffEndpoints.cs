@@ -607,7 +607,7 @@ internal static class BffEndpoints
             var parentEntity = metadataRegistry.Get(entityId);
             var relationship = parentEntity?.Relationships.FirstOrDefault(item =>
                 string.Equals(item.Name, relationshipName, StringComparison.OrdinalIgnoreCase));
-            if (parentEntity is null || !parentEntity.IsEnabled || relationship is null ||
+            if (parentEntity is null || !parentEntity.IsEnabled || relationship is null || !relationship.IsVisible ||
                 relationship.QueryDefinitionId is null || relationship.ParentFilterFieldName is null ||
                 parentId == Guid.Empty)
                 return Results.NotFound();
