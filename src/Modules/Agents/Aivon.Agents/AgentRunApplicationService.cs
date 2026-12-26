@@ -37,6 +37,45 @@ public sealed class AgentRunApplicationService(
     AgentRunCancellationRegistry cancellationRegistry,
     TimeProvider timeProvider)
 {
+    public async Task<bool> CancelAsync(
+        Guid tenantId,
+        Guid ownerUserId,
+        Guid runId,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty || ownerUserId == Guid.Empty || runId == Guid.Empty)
+            return false;
+
+        var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
+        var run = await db.AIAgentRuns.SingleOrDefaultAsync(
+            x => x.Id == runId && x.InitiatorUserId == ownerUserId,
+            cancellationToken);
+        if (run is null || IsTerminal(run.Status))
+            return false;
+
+        var now = timeProvider.GetUtcNow();
+        run.CancellationRequestedAt ??= now;
+        run.Status = AIAgentRunStatus.CancelRequested;
+        await db.SaveChangesAsync(cancellationToken);
+
+        if (cancellationRegistry.Cancel(runId))
+            return true;
+
+        await db.Entry(run).ReloadAsync(cancellationToken);
+        if (IsTerminal(run.Status))
+            return true;
+
+        run.Status = AIAgentRunStatus.Cancelled;
+        run.CompletedAt = now;
+        run.LastHeartbeatAt = now;
+        run.LeaseOwner = null;
+        run.LeaseExpiresAt = null;
+        run.ErrorCode = "agent.run.cancelled";
+        AddRunEvent(db, run, "RunCancelled", new { runId }, now);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<AgentRunSummary?> GetRunAsync(
         Guid tenantId,
         Guid ownerUserId,
@@ -343,7 +382,15 @@ public sealed class AgentRunApplicationService(
                 ErrorMessage: failureMessage ?? run.ErrorMessage);
     }
 
+    private static bool IsTerminal(AIAgentRunStatus status) =>
+        status is AIAgentRunStatus.Succeeded or
+            AIAgentRunStatus.Failed or
+            AIAgentRunStatus.Cancelled or
+            AIAgentRunStatus.Expired or
+            AIAgentRunStatus.RequiresIntervention;
+
     private static AgentRunSummary ToSummary(AIAgentRun run) =>
+
         new(
             run.Id, run.ConversationId, run.TurnId, run.AgentId, run.AgentVersion,
             run.Status, run.CurrentStep, run.CreatedAt, run.StartedAt, run.CompletedAt,
