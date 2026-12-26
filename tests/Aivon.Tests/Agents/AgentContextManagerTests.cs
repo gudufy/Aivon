@@ -280,6 +280,98 @@ public sealed class AgentContextManagerTests
                 CurrentUserMessage: "Current request")));
     }
 
+    [Fact]
+    public async Task BuildAsync_reduces_older_history_and_persists_summary_before_active_turn()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var ownerId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var turnId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        db.AIConversations.Add(new AIConversation
+        {
+            Id = conversationId,
+            TenantId = tenantId,
+            OwnerUserId = ownerId,
+            AgentId = "test-agent",
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+        db.AIAgentRuns.Add(new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            AgentId = "test-agent",
+            AgentVersion = "1",
+            ModelKey = "default",
+            InitiatorUserId = ownerId,
+            CreatedAt = now,
+            Status = AIAgentRunStatus.Running
+        });
+        for (var sequence = 1; sequence <= 40; sequence++)
+        {
+            db.AIConversationMessages.Add(Message(
+                tenantId, conversationId, Guid.CreateVersion7(), sequence,
+                sequence % 2 == 0 ? AIConversationMessageRole.Assistant : AIConversationMessageRole.User,
+                new string((char)('a' + sequence % 20), 120),
+                now));
+        }
+        db.AIConversationMessages.Add(Message(
+            tenantId, conversationId, turnId, 41,
+            AIConversationMessageRole.User, "Current request", now));
+        await db.SaveChangesAsync();
+
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var reducer = new StubAgentContextReducer("Compressed summary retaining prior decisions.");
+        var writer = new AgentContextSnapshotWriter(factory, protector, TimeProvider.System);
+        var manager = new AgentContextManager(factory, protector, reducer, writer);
+
+        var context = await manager.BuildAsync(new AgentContextRequest(
+            tenantId, conversationId, ownerId, runId, turnId,
+            MaxContextWindowTokens: 2048,
+            MaxOutputTokens: 512,
+            AgentInstructions: "Follow the configured agent policy.",
+            CurrentUserMessage: "Current request",
+            ModelKey: "default",
+            MaxModelCalls: 4,
+            MaxSteps: 12));
+
+        Assert.Equal("Compressed summary retaining prior decisions.", context.ConversationSummary);
+        Assert.True(context.LastIncludedMessageSequence >= 1);
+        Assert.True(context.LastIncludedMessageSequence < 41);
+        Assert.Equal(1, context.ModelCallsConsumed);
+        Assert.Equal(1, context.StepsConsumed);
+        Assert.NotEmpty(context.RecentMessages);
+
+        var persisted = await db.AIAgentContextSnapshots.SingleAsync(
+            x => x.ConversationId == conversationId);
+        Assert.True(persisted.LastSummarizedSequence > 0);
+        Assert.True(persisted.LastSummarizedSequence < 41);
+        Assert.Equal(context.ConversationSummary,
+            protector.Unprotect(tenantId, "context-summary", persisted.Id,
+                persisted.ConversationSummaryProtected!));
+    }
+
+    [Fact]
+    public void ExecutionBudget_reserves_calls_and_steps_consumed_by_context_reduction()
+    {
+        var budget = new AgentExecutionBudget(
+            new AgentExecutionPolicy(MaxModelCalls: 2, MaxSteps: 2),
+            initialModelCalls: 1,
+            initialSteps: 1);
+
+        budget.ConsumeModelCall();
+
+        Assert.Equal(2, budget.ModelCalls);
+        Assert.Equal(2, budget.Steps);
+        Assert.Throws<AgentExecutionBudgetExceededException>(budget.ConsumeModelCall);
+    }
+
     private static AIConversationMessage Message(
         Guid tenantId,
         Guid conversationId,
@@ -297,6 +389,19 @@ public sealed class AgentContextManagerTests
         Content = content,
         CreatedAt = now
     };
+
+    private sealed class StubAgentContextReducer(string summary) : IAgentContextReducer
+    {
+        public Task<string?> ReduceAsync(
+            AgentContextReductionRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Assert.NotEmpty(request.Messages);
+            Assert.Equal("default", request.ModelKey);
+            return Task.FromResult<string?>(summary);
+        }
+    }
 
     private sealed class InMemoryTenantDbContextFactory : ITenantDbContextFactory, IDisposable
     {
