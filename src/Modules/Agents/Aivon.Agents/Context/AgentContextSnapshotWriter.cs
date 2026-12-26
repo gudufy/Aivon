@@ -26,7 +26,7 @@ public sealed class AgentContextSnapshotWriter(
             update.LastSummarizedSequence < 0)
             throw new ArgumentException("Context snapshot identifiers and sequence are invalid.", nameof(update));
 
-        if (update.ConversationSummary?.Length > 32_000)
+        if (update.ConversationSummary is { Length: > 32_000 })
             throw new ArgumentException("The conversation summary exceeds the supported size.", nameof(update));
         if (update.CurrentTaskContextJson is { Length: > 64_000 })
             throw new ArgumentException("The structured task context exceeds the supported size.", nameof(update));
