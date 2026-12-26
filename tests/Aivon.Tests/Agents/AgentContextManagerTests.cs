@@ -226,6 +226,55 @@ public sealed class AgentContextManagerTests
                 "A summary", null, LastSummarizedSequence: 1)));
     }
 
+    [Fact]
+    public async Task BuildAsync_rejects_fixed_prompt_that_exceeds_context_budget()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var ownerId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var turnId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        db.AIConversations.Add(new AIConversation
+        {
+            Id = conversationId,
+            TenantId = tenantId,
+            OwnerUserId = ownerId,
+            AgentId = "test-agent",
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+        db.AIAgentRuns.Add(new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            AgentId = "test-agent",
+            AgentVersion = "1",
+            ModelKey = "default",
+            InitiatorUserId = ownerId,
+            CreatedAt = now,
+            Status = AIAgentRunStatus.Running
+        });
+        db.AIConversationMessages.Add(Message(
+            tenantId, conversationId, turnId, 1,
+            AIConversationMessageRole.User, "Current request", now));
+        await db.SaveChangesAsync();
+
+        var manager = new AgentContextManager(
+            factory, new AgentDataProtector(new EphemeralDataProtectionProvider()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.BuildAsync(
+            new AgentContextRequest(
+                tenantId, conversationId, ownerId, runId, turnId,
+                MaxContextWindowTokens: 2048,
+                MaxOutputTokens: 1500,
+                AgentInstructions: new string('a', 3000),
+                CurrentUserMessage: "Current request")));
+    }
+
     private static AIConversationMessage Message(
         Guid tenantId,
         Guid conversationId,
