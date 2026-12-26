@@ -138,6 +138,21 @@ public sealed record AddCustomerFollowUpInput(
     DateTimeOffset FollowUpAt,
     DateTimeOffset? NextFollowUpAt = null);
 
+public sealed record UpdateCustomerContactInput(
+    Guid CustomerId,
+    Guid ContactId,
+    [property: System.ComponentModel.DataAnnotations.StringLength(100)]
+    string? Position,
+    [property: System.ComponentModel.DataAnnotations.Phone]
+    [property: System.ComponentModel.DataAnnotations.StringLength(50)]
+    string? Phone,
+    [property: System.ComponentModel.DataAnnotations.EmailAddress]
+    [property: System.ComponentModel.DataAnnotations.StringLength(254)]
+    string? Email,
+    bool IsPrimary = false);
+
+public sealed record DisableCustomerContactInput(Guid CustomerId, Guid ContactId);
+
 public sealed record CreateCustomerTagInput(
     [property: System.ComponentModel.DataAnnotations.Required]
     [property: System.ComponentModel.DataAnnotations.StringLength(50)]
