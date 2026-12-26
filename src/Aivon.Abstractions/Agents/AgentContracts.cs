@@ -59,7 +59,8 @@ public enum AgentRuntimeEventType
     RunWaitingForExternalEvent = 12,
     RunPaused = 13,
     RunQueued = 14,
-    RunInputReceived = 15
+    RunInputReceived = 15,
+    RunResumed = 16
 }
 
 public sealed record AgentRuntimeEvent(
