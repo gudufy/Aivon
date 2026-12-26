@@ -50,7 +50,7 @@ else if (_entity is not null && _form is not null)
     </section>
 
     <DynamicRelationshipRenderer Relationships="_form.Relationships" Record="_record"
-                                 ParentId="RecordId" OnChanged="ReloadAsync" />
+                                 ParentId="RecordId" OnChanged="OnRelationshipChanged" />
 }
 
 @code {
@@ -97,8 +97,9 @@ else if (_entity is not null && _form is not null)
                 {
                     _tenantMembers = await Auth.GetTenantMembersAsync();
                 }
-                catch (HttpRequestException)
+                catch (Exception exception) when (exception is HttpRequestException or AivonApiException)
                 {
+                    _ = exception;
                     _tenantMembers = [];
                 }
                 if (TryGet(_record, _entity.OwnerAssignmentFieldName, out var ownerId) &&
@@ -130,6 +131,8 @@ else if (_entity is not null && _form is not null)
     }
 
     private Task ReloadAsync() => OnParametersSetAsync();
+
+    private Task OnRelationshipChanged() => Task.CompletedTask;
 
     private async Task AssignOwnerAsync()
     {

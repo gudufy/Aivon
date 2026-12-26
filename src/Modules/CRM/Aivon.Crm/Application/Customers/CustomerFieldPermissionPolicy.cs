@@ -39,6 +39,19 @@ public sealed class CustomerFieldPermissionPolicy(IFieldPermissionResolver resol
         }
     }
 
+    public async ValueTask<bool> CanReadNestedFieldAsync(
+        CapabilityExecutionContext context,
+        string fieldName,
+        CancellationToken cancellationToken)
+    {
+        if (context.Actor.UserId is not Guid userId || userId == Guid.Empty)
+            throw new UnauthorizedAccessException("An authenticated user actor is required.");
+
+        var permissions = await resolver.ResolveAsync(
+            context.TenantId, userId, context.OrganizationId, EntityId, cancellationToken);
+        return permissions.CanRead(fieldName, sensitive: true);
+    }
+
     public async ValueTask<CustomerContactDetail> FilterReadableContactAsync(
         CapabilityExecutionContext context,
         CustomerContactDetail detail,

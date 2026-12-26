@@ -195,6 +195,8 @@ public sealed record EntityRelationshipDefinitionDto(
     public string? TargetIdArgumentName { get; init; }
     public string? ChildIdArgumentName { get; init; }
     public string AssociationFlagArgumentName { get; init; } = "attach";
+    public string? QueryDefinitionId { get; init; }
+    public string? ParentFilterFieldName { get; init; }
 }
 
 public sealed record FormLayoutDefinitionDto(int Columns);

@@ -514,7 +514,8 @@ internal static class BffEndpoints
                     return Results.BadRequest(new { error = "DUPLICATE_QUERY_ARGUMENT_MAPPING", field = filter.FieldName });
 
                 if (field.Kind == MetadataFieldKind.String &&
-                    filter.Operator != QueryFilterOperator.Contains)
+                    filter.Operator != QueryFilterOperator.Contains &&
+                    !(filter.Operator == QueryFilterOperator.Equals && field.Options is { Count: > 0 }))
                     return Results.BadRequest(new { error = "QUERY_OPERATOR_NOT_SUPPORTED_BY_SEARCH_CAPABILITY", field = filter.FieldName });
 
                 if (field.Kind != MetadataFieldKind.String &&
@@ -565,6 +566,225 @@ internal static class BffEndpoints
             {
                 OrganizationId = GetOrganizationId(httpContext.User)
             }, cancellationToken);
+
+            return result.Status switch
+            {
+                CapabilityResultStatus.PendingApproval => Results.Accepted(value: result),
+                CapabilityResultStatus.Rejected => Results.Json(result, statusCode: StatusCodes.Status403Forbidden),
+                CapabilityResultStatus.Conflict => Results.Json(result, statusCode: StatusCodes.Status409Conflict),
+                CapabilityResultStatus.Failed => Results.Json(result, statusCode: StatusCodes.Status500InternalServerError),
+                _ => Results.Ok(result)
+            };
+        });
+
+        group.MapPost("/metadata/entities/{entityId}/relationships/{relationshipName}/{parentId:guid}/execute", async (
+            string entityId,
+            string relationshipName,
+            Guid parentId,
+            QueryRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            IEntityMetadataRegistry metadataRegistry,
+            IQueryDefinitionRegistry queryRegistry,
+            MetadataFieldPermissionFilter fieldPermissionFilter,
+            QueryDefinitionPermissionFilter queryPermissionFilter,
+            QueryRequestValidator queryValidator,
+            CapabilityRegistry capabilityRegistry,
+            ICapabilityAuthorizer authorizer,
+            ICapabilityExecutor executor,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var parentEntity = metadataRegistry.Get(entityId);
+            var relationship = parentEntity?.Relationships.FirstOrDefault(item =>
+                string.Equals(item.Name, relationshipName, StringComparison.OrdinalIgnoreCase));
+            if (parentEntity is null || !parentEntity.IsEnabled || relationship is null ||
+                relationship.QueryDefinitionId is null || relationship.ParentFilterFieldName is null ||
+                parentId == Guid.Empty)
+                return Results.NotFound();
+
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
+            if (!capabilityRegistry.TryGet(relationship.ListCapabilityId, out var listCapability) ||
+                !listCapability.Descriptor.IsEnabled ||
+                listCapability.Descriptor.Kind != CapabilityKind.Query ||
+                (listCapability.Descriptor.Exposure & CapabilityExposure.UI) == 0 ||
+                !await authorizer.AuthorizeAsync(listCapability.Descriptor, context, cancellationToken))
+                return Results.Forbid();
+            if (!await AuthorizeEntityMetadataAsync(parentEntity, authorizer, context, cancellationToken))
+                return Results.Forbid();
+
+            // Re-run the parent's detail Capability on the server. This is the resource-level
+            // authorization boundary; a client-supplied parent ID is never trusted by itself.
+            var parentDetailId = parentEntity.DefaultDetailCapabilityId;
+            if (string.IsNullOrWhiteSpace(parentDetailId) ||
+                !capabilityRegistry.TryGet(parentDetailId, out var parentCapability) ||
+                !parentCapability.Descriptor.IsEnabled ||
+                parentCapability.Descriptor.Kind != CapabilityKind.Query ||
+                (parentCapability.Descriptor.Exposure & CapabilityExposure.UI) == 0 ||
+                !await authorizer.AuthorizeAsync(parentCapability.Descriptor, context, cancellationToken))
+                return Results.Forbid();
+
+            var parentArguments = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                [parentEntity.DetailIdArgumentName] = parentId
+            };
+            var parentResult = await executor.ExecuteAsync(
+                new CapabilityInvocation(
+                    parentDetailId,
+                    parentCapability.Descriptor.Version,
+                    JsonSerializer.SerializeToElement(parentArguments)),
+                context,
+                cancellationToken);
+            if (parentResult.Status != CapabilityResultStatus.Succeeded ||
+                parentResult.Data is not JsonElement parentData ||
+                parentData.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                return Results.NotFound();
+
+            var targetEntity = metadataRegistry.Get(relationship.TargetEntityId);
+            var query = queryRegistry.Get(relationship.QueryDefinitionId!);
+            if (targetEntity is null || !targetEntity.IsEnabled || query is null || !query.IsEnabled ||
+                !string.Equals(query.EntityId, targetEntity.Name, StringComparison.OrdinalIgnoreCase))
+                return Results.NotFound();
+            if (!await AuthorizeEntityMetadataAsync(targetEntity, authorizer, context, cancellationToken))
+                return Results.Forbid();
+
+            var permissionFilteredEntity = await fieldPermissionFilter.FilterAsync(
+                resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
+                targetEntity, cancellationToken);
+            var permissionFilteredQuery = queryPermissionFilter.Filter(query, permissionFilteredEntity);
+            if (permissionFilteredQuery is null)
+                return Results.Forbid();
+
+            var queryPermission = new CapabilityDescriptor(
+                $"{query.Id}.read", $"Read {query.DisplayName}",
+                $"Execute the {query.DisplayName} relationship query.",
+                RequiredPermission: query.RequiredPermission)
+            {
+                Kind = CapabilityKind.Query,
+                IsEnabled = true,
+                Exposure = CapabilityExposure.UI
+            };
+            if (string.IsNullOrWhiteSpace(query.RequiredPermission) ||
+                !await authorizer.AuthorizeAsync(queryPermission, context, cancellationToken))
+                return Results.Forbid();
+
+            var parentFilterField = relationship.ParentFilterFieldName!;
+            var parentFilterDefinition = query.Filters.FirstOrDefault(item =>
+                string.Equals(item.FieldName, parentFilterField, StringComparison.OrdinalIgnoreCase));
+            if (parentFilterDefinition is null ||
+                !query.SearchArgumentMappings.TryGetValue(parentFilterField, out var parentArgumentName))
+                return Results.BadRequest(new { error = "RELATIONSHIP_PARENT_FILTER_NOT_CONFIGURED" });
+
+            if (request.Filters?.Any(item =>
+                    string.Equals(item.FieldName, parentFilterField, StringComparison.OrdinalIgnoreCase)) == true)
+                return Results.BadRequest(new { error = "RELATIONSHIP_PARENT_FILTER_IS_SERVER_MANAGED" });
+
+            // The FK is an internal query constraint. Restore its validated metadata mapping
+            // after field-permission filtering so users do not need permission to read the FK.
+            IReadOnlyList<QueryFilterDefinition> relationshipFilters = permissionFilteredQuery.Filters.Any(item =>
+                string.Equals(item.FieldName, parentFilterField, StringComparison.OrdinalIgnoreCase))
+                ? permissionFilteredQuery.Filters
+                : permissionFilteredQuery.Filters.Append(parentFilterDefinition).ToArray();
+            var relationshipMappings = permissionFilteredQuery.SearchArgumentMappings.ToDictionary(
+                item => item.Key, item => item.Value, StringComparer.OrdinalIgnoreCase);
+            relationshipMappings[parentFilterField] = parentArgumentName;
+            permissionFilteredQuery = permissionFilteredQuery with
+            {
+                Filters = relationshipFilters,
+                SearchArgumentMappings = relationshipMappings
+            };
+
+            var filters = (request.Filters ?? [])
+                .Append(new QueryFilter(
+                    parentFilterField,
+                    QueryFilterOperator.Equals,
+                    JsonSerializer.SerializeToElement(parentId)))
+                .ToArray();
+            var relationshipRequest = request with { Filters = filters };
+            var validation = queryValidator.Validate(permissionFilteredQuery, relationshipRequest);
+            if (!validation.IsValid)
+                return Results.BadRequest(new { errors = validation.Errors });
+
+            var searchCapabilityId = permissionFilteredQuery.SearchCapabilityId;
+            if (string.IsNullOrWhiteSpace(searchCapabilityId) ||
+                !capabilityRegistry.TryGet(searchCapabilityId, out var searchCapability) ||
+                !searchCapability.Descriptor.IsEnabled ||
+                searchCapability.Descriptor.Kind != CapabilityKind.Query ||
+                (searchCapability.Descriptor.Exposure & CapabilityExposure.UI) == 0 ||
+                !await authorizer.AuthorizeAsync(searchCapability.Descriptor, context, cancellationToken))
+                return Results.Forbid();
+
+            var validated = validation.Request!;
+            var arguments = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                [permissionFilteredQuery.PageArgumentName] = validated.Page,
+                [permissionFilteredQuery.PageSizeArgumentName] = validated.PageSize
+            };
+            var entityFields = targetEntity.Fields.ToDictionary(item => item.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var filter in validated.Filters)
+            {
+                if (!permissionFilteredQuery.SearchArgumentMappings.TryGetValue(filter.FieldName, out var argumentName) ||
+                    !entityFields.TryGetValue(filter.FieldName, out var field))
+                    return Results.BadRequest(new { error = "QUERY_FILTER_NOT_MAPPED", field = filter.FieldName });
+
+                if (arguments.ContainsKey(argumentName))
+                    return Results.BadRequest(new { error = "DUPLICATE_QUERY_ARGUMENT_MAPPING", field = filter.FieldName });
+
+                if (field.Kind == MetadataFieldKind.String &&
+                    filter.Operator != QueryFilterOperator.Contains &&
+                    !(filter.Operator == QueryFilterOperator.Equals && field.Options is { Count: > 0 }) &&
+                    filter.FieldName != parentFilterField)
+                    return Results.BadRequest(new { error = "QUERY_OPERATOR_NOT_SUPPORTED_BY_SEARCH_CAPABILITY", field = filter.FieldName });
+                if (field.Kind != MetadataFieldKind.String &&
+                    filter.Operator != QueryFilterOperator.Equals)
+                    return Results.BadRequest(new { error = "QUERY_OPERATOR_NOT_SUPPORTED_BY_SEARCH_CAPABILITY", field = filter.FieldName });
+
+                object? value;
+                if (field.Kind == MetadataFieldKind.Enum)
+                {
+                    if (!int.TryParse(filter.Value.GetString(), out var enumValue))
+                        return Results.BadRequest(new { error = "INVALID_ENUM_FILTER", field = filter.FieldName });
+                    value = enumValue;
+                }
+                else if (field.Kind is MetadataFieldKind.Guid or MetadataFieldKind.Reference)
+                {
+                    if (!Guid.TryParse(filter.Value.GetString(), out var guidValue))
+                        return Results.BadRequest(new { error = "INVALID_GUID_FILTER", field = filter.FieldName });
+                    value = guidValue;
+                }
+                else
+                {
+                    value = filter.Value.ValueKind switch
+                    {
+                        JsonValueKind.String => filter.Value.GetString(),
+                        JsonValueKind.Number when filter.Value.TryGetInt64(out var integer) => integer,
+                        JsonValueKind.Number when filter.Value.TryGetDecimal(out var number) => number,
+                        JsonValueKind.True => true,
+                        JsonValueKind.False => false,
+                        _ => null
+                    };
+                }
+
+                if (value is null)
+                    return Results.BadRequest(new { error = "INVALID_QUERY_FILTER_VALUE", field = filter.FieldName });
+                arguments[argumentName] = value;
+            }
+
+            var invocation = new CapabilityInvocation(
+                searchCapabilityId!,
+                searchCapability.Descriptor.Version,
+                JsonSerializer.SerializeToElement(arguments),
+                httpContext.Request.Headers["Idempotency-Key"].FirstOrDefault());
+            var result = await executor.ExecuteAsync(invocation, context, cancellationToken);
 
             return result.Status switch
             {

@@ -73,3 +73,10 @@
 .icon-button{border:0;background:transparent;font-size:24px;cursor:pointer;color:inherit}
 .association-option{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #edf0f5}
 .button.danger{color:#b42318}
+
+
+/* Metadata-driven relationship query controls */
+.relationship-query-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}
+.relationship-query-toolbar .form-input{min-width:150px;max-width:260px;flex:1}
+.relationship-pager{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:12px;margin-top:8px;border-top:1px solid #edf0f5;font-size:12px;color:#68768a}
+@media(max-width:640px){.relationship-query-toolbar{align-items:stretch}.relationship-query-toolbar .form-input{max-width:none;width:100%}.relationship-pager{align-items:flex-start;flex-direction:column}}

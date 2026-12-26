@@ -28,6 +28,10 @@ internal sealed class SearchCustomerTagsHandler(
                 tag.Code.Contains(keyword) || tag.Name.Contains(keyword));
         }
 
+        if (input.CustomerId is Guid customerId)
+            query = query.Where(tag => db.Set<CustomerTagMapping>().Any(mapping =>
+                mapping.TagId == tag.Id && mapping.CustomerId == customerId));
+
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
             .OrderBy(tag => tag.Name)

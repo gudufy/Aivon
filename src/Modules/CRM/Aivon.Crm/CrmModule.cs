@@ -39,14 +39,16 @@ public sealed class CrmModule : IAivonModule
                 new("Code", Order: 0, Width: 150),
                 new("Name", Order: 1, Width: 240),
                 new("Type", Order: 2, Width: 120),
-                new("Status", Order: 3, Width: 100)
+                new("Status", Order: 3, Width: 100),
+                new("OwnerUserId", Order: 4, Width: 180)
             ],
             Filters:
             [
                 new("Code", [QueryFilterOperator.Contains]),
                 new("Name", [QueryFilterOperator.Contains]),
                 new("Type", [QueryFilterOperator.Equals]),
-                new("Status", [QueryFilterOperator.Equals])
+                new("Status", [QueryFilterOperator.Equals]),
+                new("OwnerUserId", [QueryFilterOperator.Equals])
             ],
             DefaultSorting: [new("Name"), new("Code")],
             PageSize: 20,
@@ -59,7 +61,8 @@ public sealed class CrmModule : IAivonModule
                 ["Code"] = "keyword",
                 ["Name"] = "keyword",
                 ["Type"] = "type",
-                ["Status"] = "status"
+                ["Status"] = "status",
+                ["OwnerUserId"] = "ownerUserId"
             }
         });
         var formGenerator = new DefaultFormDefinitionGenerator();
@@ -187,6 +190,28 @@ public sealed class CrmModule : IAivonModule
                 Kind = CapabilityKind.Command,
                 Exposure = CapabilityExposure.UI | CapabilityExposure.API | CapabilityExposure.Workflow,
                 RequiresIdempotencyKey = true
+            });
+        services.AddCapability<SearchCustomerContactsInput, CustomerContactSearchResult, SearchCustomerContactsHandler>(
+            new CapabilityDescriptor(
+                "crm.customer-contact.search",
+                "查询客户联系人",
+                "按客户、姓名、主要联系人和状态分页查询联系人。",
+                RequiredPermission: "crm.customer.view",
+                RiskLevel: CapabilityRiskLevel.Low)
+            {
+                Kind = CapabilityKind.Query,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API
+            });
+        services.AddCapability<SearchCustomerFollowUpsInput, CustomerFollowUpSearchResult, SearchCustomerFollowUpsHandler>(
+            new CapabilityDescriptor(
+                "crm.customer-follow-up.search",
+                "查询客户跟进记录",
+                "按客户、跟进方式和内容分页查询跟进历史。",
+                RequiredPermission: "crm.customer.view",
+                RiskLevel: CapabilityRiskLevel.Low)
+            {
+                Kind = CapabilityKind.Query,
+                Exposure = CapabilityExposure.UI | CapabilityExposure.API
             });
         services.AddCapability<SearchCustomerTagsInput, CustomerTagSearchResult, SearchCustomerTagsHandler>(
             new CapabilityDescriptor(

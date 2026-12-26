@@ -172,7 +172,35 @@ public sealed record SearchCustomerTagsInput(
     [property: System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)]
     int PageNumber = 1,
     [property: System.ComponentModel.DataAnnotations.Range(1, 100)]
-    int PageSize = 20);
+    int PageSize = 20,
+    Guid? CustomerId = null);
+
+public sealed record SearchCustomerContactsInput(
+    Guid CustomerId,
+    [property: System.ComponentModel.DataAnnotations.StringLength(160)] string? Keyword = null,
+    bool? IsPrimary = null,
+    CustomerContactStatus? Status = null,
+    [property: System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)] int PageNumber = 1,
+    [property: System.ComponentModel.DataAnnotations.Range(1, 100)] int PageSize = 20);
+
+public sealed record CustomerContactSearchResult(
+    IReadOnlyList<CustomerContactDetail> Items,
+    int TotalCount,
+    int PageNumber,
+    int PageSize);
+
+public sealed record SearchCustomerFollowUpsInput(
+    Guid CustomerId,
+    [property: System.ComponentModel.DataAnnotations.StringLength(40)] string? FollowUpType = null,
+    [property: System.ComponentModel.DataAnnotations.StringLength(4000)] string? Keyword = null,
+    [property: System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)] int PageNumber = 1,
+    [property: System.ComponentModel.DataAnnotations.Range(1, 100)] int PageSize = 20);
+
+public sealed record CustomerFollowUpSearchResult(
+    IReadOnlyList<CustomerFollowUpDetail> Items,
+    int TotalCount,
+    int PageNumber,
+    int PageSize);
 
 public sealed record CustomerTagSearchResult(
     IReadOnlyList<CustomerTagDetail> Items,

@@ -5,6 +5,7 @@
 @inject AivonApiClient Api
 @inject AuthApiClient Auth
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>@(_entity?.DisplayName ?? "数据列表") - Aivon</PageTitle>
 
@@ -218,8 +219,9 @@ else if (_entity is not null && _query is not null)
                 {
                     _tenantMembers = await Auth.GetTenantMembersAsync();
                 }
-                catch (HttpRequestException)
+                catch (Exception exception) when (exception is HttpRequestException or AivonApiException)
                 {
+                    _ = exception;
                     _tenantMembers = [];
                 }
             }
@@ -345,6 +347,19 @@ else if (_entity is not null && _query is not null)
         if (_entity is null || string.IsNullOrWhiteSpace(_entity.DisableCapabilityId) ||
             !TryGet(item, "id", out var id) || !Guid.TryParse(id.ToString(), out var recordId))
             return;
+        bool confirmed;
+        try
+        {
+            confirmed = await JS.InvokeAsync<bool>("confirm", "确定停用这条记录吗？");
+        }
+        catch (JSException)
+        {
+            _error = "无法打开确认窗口，请重试。";
+            return;
+        }
+        if (!confirmed)
+            return;
+
         _searching = true;
         _error = null;
         try

@@ -21,38 +21,52 @@
         </div>
     </div>
 
-    @if (_showAssociationPicker)
+    @if (_query is not null)
     {
-        <div class="relationship-picker">
-            <div class="picker-toolbar">
-                <input class="form-input" @bind="_searchKeyword" placeholder="搜索可关联记录" />
-                <button type="button" class="button subtle small" @onclick="SearchTargetsAsync" disabled="@_searching">
-                    @(_searching ? "搜索中…" : "搜索")
-                </button>
-                <button type="button" class="button subtle small" @onclick="CloseAssociationPicker">关闭</button>
-            </div>
-            @if (!string.IsNullOrWhiteSpace(_associationError))
+        <div class="relationship-query-toolbar">
+            @if (SearchField is { } searchField)
             {
-                <div class="form-error">@_associationError</div>
+                <input class="form-input" value="@_keyword" placeholder="搜索@searchField.DisplayName"
+                       @oninput="args => _keyword = args.Value?.ToString() ?? string.Empty"
+                       @onkeydown="HandleSearchKeyDown" />
             }
-            @if (_searchResults.Count > 0)
+            @foreach (var field in FilterFields)
             {
-                @foreach (var target in _searchResults)
-                {
-                    <div class="picker-row" @key="GetKey(target)">
-                        <span>@TargetLabel(target)</span>
-                        <button type="button" class="text-link"
-                                disabled="@IsAlreadyAssociated(target)"
-                                @onclick="() => AssociateTargetAsync(target)">
-                            @(IsAlreadyAssociated(target) ? "已关联" : "关联")
-                        </button>
-                    </div>
-                }
+                <select class="form-input" value="@GetFilterValue(field.Name)"
+                        @onchange="args => SetFilterValue(field.Name, args.Value?.ToString())">
+                    <option value="">全部@field.DisplayName</option>
+                    @if (field.Options is { Count: > 0 })
+                    {
+                        @foreach (var option in field.Options)
+                        {
+                            <option value="@option.Value">@option.Label</option>
+                        }
+                    }
+                    else if (field.Kind == 3)
+                    {
+                        <option value="true">是</option>
+                        <option value="false">否</option>
+                    }
+                </select>
             }
+            <button type="button" class="button subtle small" @onclick="SearchAsync" disabled="@_loading">
+                查询
+            </button>
+            <button type="button" class="button subtle small" @onclick="ResetAsync" disabled="@_loading">
+                重置
+            </button>
         </div>
     }
 
-    @if (ItemCount == 0)
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="form-error">@_error</div>
+    }
+    @if (_loading)
+    {
+        <div class="page-state compact-state">正在加载@Relationship.DisplayName…</div>
+    }
+    else if (ItemCount == 0)
     {
         <div class="page-state compact-state">暂无@Relationship.DisplayName</div>
     }
@@ -73,7 +87,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var item in Items.EnumerateArray())
+                    @foreach (var item in DisplayItems)
                     {
                         <tr @key="GetKey(item)">
                             @foreach (var field in VisibleFields)
@@ -105,55 +119,275 @@
             </table>
         </div>
     }
+
+    @if (_query is not null && PageCount > 1)
+    {
+        <div class="relationship-pager">
+            <span>共 @ItemCount 条 · 第 @_page / @PageCount 页</span>
+            <div class="row-actions">
+                <button type="button" class="button subtle small" @onclick="PreviousPageAsync" disabled="@(_loading || _page <= 1)">上一页</button>
+                <button type="button" class="button subtle small" @onclick="NextPageAsync" disabled="@(_loading || _page >= PageCount)">下一页</button>
+            </div>
+        </div>
+    }
+
+    @if (_showAssociationPicker)
+    {
+        <div class="relationship-picker">
+            <div class="picker-toolbar">
+                <input class="form-input" @bind="_associationKeyword" placeholder="搜索可关联记录" />
+                <button type="button" class="button subtle small" @onclick="SearchTargetsAsync" disabled="@_searching">
+                    @(_searching ? "搜索中…" : "搜索")
+                </button>
+                <button type="button" class="button subtle small" @onclick="CloseAssociationPicker">关闭</button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_associationError))
+            {
+                <div class="form-error">@_associationError</div>
+            }
+            @if (_searchResults.Count > 0)
+            {
+                @foreach (var target in _searchResults)
+                {
+                    <div class="picker-row" @key="GetKey(target)">
+                        <span>@TargetLabel(target)</span>
+                        <button type="button" class="text-link"
+                                disabled="@(_associating || IsAlreadyAssociated(target))"
+                                @onclick="() => AssociateTargetAsync(target)">
+                            @(IsAlreadyAssociated(target) ? "已关联" : "关联")
+                        </button>
+                    </div>
+                }
+            }
+            else if (!_searching && _hasSearchedTargets)
+            {
+                <div class="page-state compact-state">没有找到可关联记录。</div>
+            }
+        </div>
+    }
 </section>
 
 @code {
-    [Parameter, EditorRequired]
-    public EntityRelationshipDefinitionDto Relationship { get; set; } = default!;
-
-    [Parameter, EditorRequired]
-    public EntityDefinitionDto TargetEntity { get; set; } = default!;
-
-    [Parameter]
-    public JsonElement ParentRecord { get; set; }
-
-    [Parameter, EditorRequired]
-    public Guid ParentId { get; set; }
-
-    [Parameter]
-    public EventCallback OnChanged { get; set; }
-
-    private JsonElement Items =>
-        TryGetProperty(ParentRecord, Relationship.ResultCollectionProperty, out var collection) &&
-        collection.ValueKind == JsonValueKind.Array
-            ? collection
-            : default;
-
-    private int ItemCount =>
-        Items.ValueKind == JsonValueKind.Array ? Items.GetArrayLength() : 0;
-
+    [Parameter, EditorRequired] public EntityRelationshipDefinitionDto Relationship { get; set; } = default!;
+    [Parameter, EditorRequired] public EntityDefinitionDto TargetEntity { get; set; } = default!;
+    [Parameter] public string ParentEntityId { get; set; } = string.Empty;
+    [Parameter] public int RefreshVersion { get; set; }
+    [Parameter] public JsonElement ParentRecord { get; set; }
+    [Parameter, EditorRequired] public Guid ParentId { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
     [Parameter] public bool CanCreate { get; set; }
     [Parameter] public bool CanUpdate { get; set; }
     [Parameter] public bool CanDelete { get; set; }
     [Parameter] public bool CanAssociate { get; set; }
     [Parameter] public bool CanDisassociate { get; set; }
-
     [Parameter] public EventCallback OnCreate { get; set; }
-    private bool _showAssociationPicker;
-    private bool _searching;
-    private bool _associating;
-    private string _searchKeyword = string.Empty;
-    private string? _associationError;
-    private List<JsonElement> _searchResults = [];
     [Parameter] public EventCallback<JsonElement> OnEdit { get; set; }
     [Parameter] public EventCallback<JsonElement> OnDelete { get; set; }
     [Parameter] public EventCallback<JsonElement> OnDisassociate { get; set; }
 
+    private QueryDefinitionDto? _query;
+    private readonly List<JsonElement> _items = [];
+    private readonly Dictionary<string, string> _filterValues = new(StringComparer.OrdinalIgnoreCase);
+    private int _totalCount;
+    private int _page = 1;
+    private int _pageSize = 20;
+    private string _keyword = string.Empty;
+    private string _loadedKey = string.Empty;
+    private bool _loading;
+    private bool _showAssociationPicker;
+    private bool _searching;
+    private bool _associating;
+    private bool _hasSearchedTargets;
+    private string _associationKeyword = string.Empty;
+    private string? _error;
+    private string? _associationError;
+    private List<JsonElement> _searchResults = [];
+
+    private JsonElement LegacyItems =>
+        TryGetProperty(ParentRecord, Relationship.ResultCollectionProperty, out var collection) &&
+        collection.ValueKind == JsonValueKind.Array ? collection : default;
+
+    private IEnumerable<JsonElement> DisplayItems => _query is null
+        ? LegacyItems.ValueKind == JsonValueKind.Array ? LegacyItems.EnumerateArray().ToArray() : []
+        : _items;
+    private int ItemCount => _query is null
+        ? LegacyItems.ValueKind == JsonValueKind.Array ? LegacyItems.GetArrayLength() : 0
+        : _totalCount;
+    private int PageCount => Math.Max(1, (int)Math.Ceiling(_totalCount / (double)Math.Max(_pageSize, 1)));
+
+    private IReadOnlyList<EntityFieldDto> VisibleFields
+    {
+        get
+        {
+            if (_query is null)
+                return TargetEntity.Fields.Where(field => field.IsVisible &&
+                    field.Name is not "Id" and not "TenantId" and not "RowVersion")
+                    .OrderBy(field => field.Name == "Name" ? 0 : 1).ToArray();
+
+            return _query.Columns.Where(column => column.IsVisible)
+                .OrderBy(column => column.Order)
+                .Select(column => TargetEntity.Fields.FirstOrDefault(field =>
+                    string.Equals(field.Name, column.FieldName, StringComparison.OrdinalIgnoreCase)))
+                .Where(field => field is not null)
+                .Cast<EntityFieldDto>().ToArray();
+        }
+    }
+
+    private EntityFieldDto? SearchField => _query is null ? null :
+        TargetEntity.Fields.FirstOrDefault(field => field.IsVisible && field.IsSearchable &&
+            _query.Filters.Any(filter => filter.FieldName == field.Name && filter.Operators.Contains(2)));
+
+    private IReadOnlyList<EntityFieldDto> FilterFields => _query is null ? [] :
+        TargetEntity.Fields.Where(field => field.IsVisible && field.IsFilterable &&
+            field.Name != Relationship.ParentFilterFieldName &&
+            _query.Filters.Any(filter => filter.FieldName == field.Name && filter.Operators.Contains(1)) &&
+            (field.Kind == 7 || field.Kind == 3 || field.Kind == 8 || field.Options is { Count: > 0 }))
+            .ToArray();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{ParentEntityId}|{Relationship.Name}|{ParentId:D}|{RefreshVersion}";
+        if (key == _loadedKey)
+            return;
+        _loadedKey = key;
+        _query = null;
+        _items.Clear();
+        _page = 1;
+        _totalCount = 0;
+        _filterValues.Clear();
+        _keyword = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(Relationship.QueryDefinitionId) ||
+            string.IsNullOrWhiteSpace(Relationship.ParentFilterFieldName) ||
+            string.IsNullOrWhiteSpace(ParentEntityId) || ParentId == Guid.Empty)
+            return;
+
+        _loading = true;
+        try
+        {
+            var queries = await Api.GetAsync<List<QueryDefinitionDto>>(
+                $"/api/bff/metadata/entities/{Uri.EscapeDataString(Relationship.TargetEntityId)}/queries");
+            _query = queries.FirstOrDefault(query =>
+                string.Equals(query.Id, Relationship.QueryDefinitionId, StringComparison.OrdinalIgnoreCase));
+            if (_query is null)
+                throw new AivonApiException(404, $"关系“{Relationship.DisplayName}”没有可用的查询定义。");
+            _pageSize = _query.PageSize;
+            await LoadPageAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadPageAsync()
+    {
+        if (_query is null)
+            return;
+        _loading = true;
+        _error = null;
+        try
+        {
+            var filters = new List<QueryFilterRequestDto>();
+            if (SearchField is { } searchField && !string.IsNullOrWhiteSpace(_keyword))
+                filters.Add(new QueryFilterRequestDto(searchField.Name, 2,
+                    JsonSerializer.SerializeToElement(_keyword.Trim())));
+
+            foreach (var field in FilterFields)
+            {
+                if (!_filterValues.TryGetValue(field.Name, out var value) || string.IsNullOrWhiteSpace(value))
+                    continue;
+                object filterValue = field.Kind switch
+                {
+                    3 => bool.Parse(value),
+                    8 => Guid.Parse(value),
+                    _ => value
+                };
+                filters.Add(new QueryFilterRequestDto(field.Name, 1,
+                    JsonSerializer.SerializeToElement(filterValue)));
+            }
+
+            var response = await Api.PostAsync<JsonElement>(
+                $"/api/bff/metadata/entities/{Uri.EscapeDataString(ParentEntityId)}/relationships/{Uri.EscapeDataString(Relationship.Name)}/{ParentId:D}/execute",
+                new QueryRequestDto(_page, _pageSize, filters, []));
+            if (!TryGetProperty(response, "data", out var data) ||
+                data.ValueKind != JsonValueKind.Object ||
+                !TryGetProperty(data, "items", out var items) ||
+                items.ValueKind != JsonValueKind.Array)
+                throw new AivonApiException(500, "关系查询未返回标准分页结果。");
+
+            _items.Clear();
+            _items.AddRange(items.EnumerateArray().Select(item => item.Clone()));
+            _totalCount = TryGetProperty(data, "totalCount", out var total) && total.TryGetInt32(out var count)
+                ? count : _items.Count;
+            _page = TryGetProperty(data, "pageNumber", out var page) && page.TryGetInt32(out var pageNumber)
+                ? pageNumber : _page;
+            _pageSize = TryGetProperty(data, "pageSize", out var size) && size.TryGetInt32(out var actualSize)
+                ? actualSize : _pageSize;
+        }
+        catch (AivonApiException exception)
+        {
+            _items.Clear();
+            _totalCount = 0;
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SearchAsync()
+    {
+        _page = 1;
+        await LoadPageAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        _keyword = string.Empty;
+        _filterValues.Clear();
+        _page = 1;
+        await LoadPageAsync();
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+            await SearchAsync();
+    }
+
+    private Task PreviousPageAsync()
+    {
+        if (_page > 1) _page--;
+        return LoadPageAsync();
+    }
+
+    private Task NextPageAsync()
+    {
+        if (_page < PageCount) _page++;
+        return LoadPageAsync();
+    }
+
+    private string GetFilterValue(string fieldName) =>
+        _filterValues.TryGetValue(fieldName, out var value) ? value : string.Empty;
+
+    private void SetFilterValue(string fieldName, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) _filterValues.Remove(fieldName);
+        else _filterValues[fieldName] = value;
+    }
+
     private void OpenAssociationPicker()
     {
         _associationError = null;
-        _searchKeyword = string.Empty;
-        _searchResults = [];
+        _associationKeyword = string.Empty;
+        _searchResults.Clear();
+        _hasSearchedTargets = false;
         _showAssociationPicker = true;
     }
 
@@ -161,54 +395,33 @@
 
     private async Task SearchTargetsAsync()
     {
-        if (string.IsNullOrWhiteSpace(Relationship.TargetSearchCapabilityId))
+        if (string.IsNullOrWhiteSpace(Relationship.TargetSearchCapabilityId) || _searching)
             return;
-
         _searching = true;
         _associationError = null;
+        _hasSearchedTargets = true;
         try
         {
             var result = await Api.ExecuteCapabilityAsync<JsonElement>(
-                Relationship.TargetSearchCapabilityId,
-                new
-                {
-                    keyword = string.IsNullOrWhiteSpace(_searchKeyword) ? null : _searchKeyword.Trim(),
-                    pageNumber = 1,
-                    pageSize = 20
-                });
-            _searchResults = [];
+                Relationship.TargetSearchCapabilityId!,
+                new { keyword = string.IsNullOrWhiteSpace(_associationKeyword) ? null : _associationKeyword.Trim(), pageNumber = 1, pageSize = 50 });
+            _searchResults.Clear();
             if (result.ValueKind == JsonValueKind.Array)
-            {
                 _searchResults.AddRange(result.EnumerateArray().Select(item => item.Clone()));
-            }
             else if (TryGetProperty(result, "items", out var items) && items.ValueKind == JsonValueKind.Array)
-            {
                 _searchResults.AddRange(items.EnumerateArray().Select(item => item.Clone()));
-            }
         }
-        catch (AivonApiException exception)
-        {
-            _associationError = exception.Message;
-        }
-        finally
-        {
-            _searching = false;
-        }
+        catch (AivonApiException exception) { _associationError = exception.Message; }
+        finally { _searching = false; }
     }
 
     private async Task AssociateTargetAsync(JsonElement target)
     {
-        if (_associating ||
-            string.IsNullOrWhiteSpace(Relationship.AssociateCapabilityId) ||
+        if (_associating || string.IsNullOrWhiteSpace(Relationship.AssociateCapabilityId) ||
             string.IsNullOrWhiteSpace(Relationship.ParentIdArgumentName) ||
-            string.IsNullOrWhiteSpace(Relationship.TargetIdArgumentName))
+            string.IsNullOrWhiteSpace(Relationship.TargetIdArgumentName) ||
+            !Guid.TryParse(GetKey(target), out var targetId))
             return;
-
-        if (!Guid.TryParse(GetKey(target), out var targetId))
-        {
-            _associationError = "目标记录缺少有效 ID。";
-            return;
-        }
 
         _associating = true;
         _associationError = null;
@@ -221,27 +434,21 @@
                 [Relationship.AssociationFlagArgumentName] = true
             };
             await Api.ExecuteCapabilityAsync<JsonElement>(
-                Relationship.AssociateCapabilityId, arguments, requiresIdempotencyKey: true);
+                Relationship.AssociateCapabilityId!, arguments, requiresIdempotencyKey: true);
             await OnChanged.InvokeAsync();
-            _searchResults.RemoveAll(item => string.Equals(GetKey(item), targetId.ToString(), StringComparison.OrdinalIgnoreCase));
+            await LoadPageAsync();
         }
-        catch (AivonApiException exception)
-        {
-            _associationError = exception.Message;
-        }
-        finally
-        {
-            _associating = false;
-        }
+        catch (AivonApiException exception) { _associationError = exception.Message; }
+        finally { _associating = false; }
     }
 
     private bool IsAlreadyAssociated(JsonElement target)
     {
-        if (Items.ValueKind != JsonValueKind.Array)
-            return false;
         var key = GetKey(target);
-        return Items.EnumerateArray().Any(item =>
-            string.Equals(GetKey(item), key, StringComparison.OrdinalIgnoreCase));
+        if (_query is not null)
+            return _items.Any(item => string.Equals(GetKey(item), key, StringComparison.OrdinalIgnoreCase));
+        return LegacyItems.ValueKind == JsonValueKind.Array &&
+            LegacyItems.EnumerateArray().Any(item => string.Equals(GetKey(item), key, StringComparison.OrdinalIgnoreCase));
     }
 
     private string TargetLabel(JsonElement target)
@@ -251,33 +458,30 @@
             TargetEntity.Fields.FirstOrDefault(field =>
                 field.Name.Equals("Code", StringComparison.OrdinalIgnoreCase));
         return nameField is not null && TryGetProperty(target, nameField.Name, out var value)
-            ? value.ToString()
-            : GetKey(target);
+            ? value.ToString() : GetKey(target);
     }
 
-    private IReadOnlyList<EntityFieldDto> VisibleFields =>
-        TargetEntity.Fields.Where(metadataField => metadataField.IsVisible &&
-            metadataField.Name is not "Id" and not "TenantId" and not "RowVersion")
-            .OrderBy(metadataField => metadataField.Name == "Name" ? 0 : 1)
-            .ToArray();
-
-    private string GetKey(JsonElement item) =>
-        item.TryGetProperty("id", out var id) ? id.ToString() :
-        item.TryGetProperty("Id", out id) ? id.ToString() : item.GetRawText();
+    private static string GetKey(JsonElement item) =>
+        TryGetProperty(item, "id", out var id) || TryGetProperty(item, "Id", out id)
+            ? id.ToString() : item.GetRawText();
 
     private static string FormatValue(JsonElement item, EntityFieldDto field)
     {
         if (!TryGetProperty(item, field.Name, out var value) ||
             value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             return "—";
-
         if (value.ValueKind == JsonValueKind.True) return "是";
         if (value.ValueKind == JsonValueKind.False) return "否";
+        if (field.Options is { Count: > 0 })
+        {
+            var option = field.Options.FirstOrDefault(item =>
+                string.Equals(item.Value, value.ToString(), StringComparison.OrdinalIgnoreCase));
+            if (option is not null) return option.Label;
+        }
         if (value.ValueKind == JsonValueKind.String &&
             DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out var date))
             return date.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-
         return value.ToString();
     }
 
@@ -286,15 +490,12 @@
         if (!string.IsNullOrWhiteSpace(name) && element.ValueKind == JsonValueKind.Object)
         {
             foreach (var property in element.EnumerateObject())
-            {
                 if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
                 {
                     value = property.Value;
                     return true;
                 }
-            }
         }
-
         value = default;
         return false;
     }

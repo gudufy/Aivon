@@ -116,6 +116,12 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.Equal(contact.Id, replayedContact.Id);
         Assert.True(contact.IsPrimary);
         Assert.Equal("Primary Contact", contact.Name);
+        var contactSearch = await executor.ExecuteAsync<SearchCustomerContactsInput, CustomerContactSearchResult>(
+            "crm.customer-contact.search",
+            new SearchCustomerContactsInput(created.Id, "Primary", true),
+            contextA);
+        Assert.Equal(1, contactSearch.TotalCount);
+        Assert.Equal(contact.Id, Assert.Single(contactSearch.Items).Id);
 
         var updatedContact = await executor.ExecuteAsync<UpdateCustomerContactInput, CustomerContactDetail?>(
             "crm.customer-contact.update",
@@ -142,6 +148,11 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             new ChangeCustomerTagInput(created.Id, tag.Id, true),
             contextA);
         Assert.True(attachedTag);
+        var associatedTagSearch = await executor.ExecuteAsync<SearchCustomerTagsInput, CustomerTagSearchResult>(
+            "crm.customer-tag.search",
+            new SearchCustomerTagsInput("VIP", CustomerId: created.Id),
+            contextA);
+        Assert.Equal(tag.Id, Assert.Single(associatedTagSearch.Items).Id);
         var mappingCount = await ReadCustomerTagMappingCountAsync(options, tenantA, created.Id);
         Assert.Equal(1, mappingCount);
 
@@ -154,6 +165,11 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
             "crm.customer.follow-up.add", followUpInput, followUpContext);
         Assert.Equal(followUpId, replayedFollowUpId);
         Assert.NotEqual(Guid.Empty, followUpId);
+        var followUpSearch = await executor.ExecuteAsync<SearchCustomerFollowUpsInput, CustomerFollowUpSearchResult>(
+            "crm.customer-follow-up.search",
+            new SearchCustomerFollowUpsInput(created.Id, "Call", "requirements"),
+            contextA);
+        Assert.Equal(followUpId, Assert.Single(followUpSearch.Items).Id);
 
         var removedTag = await executor.ExecuteAsync<ChangeCustomerTagInput, bool>(
             "crm.customer-tag.change",
@@ -175,8 +191,7 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
         Assert.NotNull(updated);
         Assert.False(string.IsNullOrWhiteSpace(updated.RowVersion));
         Assert.Equal("Updated by capability", updated.Name);
-        Assert.Single(updated.Contacts);
-        Assert.Equal(contact.Id, updated.Contacts[0].Id);
+        Assert.Empty(updated.Contacts); // Relationship collections are queried independently.
 
         var contactDisabled = await executor.ExecuteAsync<DisableCustomerContactInput, bool>(
             "crm.customer-contact.disable",

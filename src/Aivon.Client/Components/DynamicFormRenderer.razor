@@ -1,5 +1,6 @@
 @using System.Globalization
 @using Aivon.Client.Services
+@inject AuthApiClient Auth
 
 <div class="editor-grid">
     @foreach (var field in Definition.Fields.OrderBy(x => x.Order))
@@ -66,9 +67,30 @@
                     </select>
                     break;
                 case 16:
-                    <select id="@FieldId(field.Name)" class="form-input" disabled>
-                        <option>选择器数据源：@field.DataSource（待配置）</option>
-                    </select>
+                    @if (field.DataSource == "identity.user")
+                    {
+                        @if (field.Disabled || field.ReadOnly)
+                        {
+                            <input id="@FieldId(field.Name)" class="form-input" value="@GetReferenceLabel(field.Name)" disabled />
+                        }
+                        else
+                        {
+                            <select id="@FieldId(field.Name)" class="form-input" value="@GetString(field.Name)"
+                                    @onchange="args => UpdateAsync(field, args.Value)">
+                                <option value="">未分配</option>
+                                @foreach (var member in _tenantMembers)
+                                {
+                                    <option value="@member.Id">@member.DisplayName</option>
+                                }
+                            </select>
+                        }
+                    }
+                    else if (!field.ReadOnly)
+                    {
+                        <select id="@FieldId(field.Name)" class="form-input" disabled>
+                            <option>选择器数据源：@field.DataSource（尚未配置数据提供器）</option>
+                        </select>
+                    }
                     break;
                 default:
                     <input id="@FieldId(field.Name)" class="form-input" value="@GetString(field.Name)"
@@ -89,6 +111,31 @@
 
     [Parameter]
     public EventCallback<FormFieldValueChanged> ValueChanged { get; set; }
+
+    private IReadOnlyList<TenantMemberOption> _tenantMembers = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Definition.Fields.Any(field => field.Type == 16 && field.DataSource == "identity.user"))
+            return;
+        try
+        {
+            _tenantMembers = await Auth.GetTenantMembersAsync();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or AivonApiException)
+        {
+            _ = exception;
+            _tenantMembers = [];
+        }
+    }
+
+    private string GetReferenceLabel(string name)
+    {
+        var value = GetString(name);
+        return Guid.TryParse(value, out var userId)
+            ? _tenantMembers.FirstOrDefault(member => member.Id == userId)?.DisplayName ?? "租户成员"
+            : "未分配";
+    }
 
     private string FieldId(string name) => $"form-{Definition.Id.Replace('.', '-')}-{name}";
 

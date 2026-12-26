@@ -24,7 +24,6 @@ internal sealed class UpdateCustomerHandler(
 
         var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var customer = await db.Set<Customer>()
-            .Include(x => x.Contacts)
             .SingleOrDefaultAsync(x => x.Id == input.CustomerId, cancellationToken);
         if (customer is null)
             return null;
@@ -77,17 +76,11 @@ internal sealed class UpdateCustomerHandler(
                 "This customer was changed by another user. Reload the latest record before saving again.");
         }
 
-        var contacts = customer.Contacts
-            .OrderByDescending(x => x.IsPrimary)
-            .ThenBy(x => x.Name)
-            .Select(x => new CustomerContactDetail(x.Id, x.Name, x.Position, x.Phone, x.Email, x.IsPrimary, x.Status))
-            .ToArray();
-
         var detail = new CustomerDetail(
             customer.Id, customer.Code, customer.Name, customer.ShortName, customer.Type,
             customer.Status, customer.ContactPhone, customer.Email, customer.Address,
-            customer.OwnerUserId, customer.OrganizationId, customer.CreatedAt, customer.UpdatedAt, contacts,
-            Convert.ToBase64String(customer.RowVersion));
+            customer.OwnerUserId, customer.OrganizationId, customer.CreatedAt, customer.UpdatedAt, [],
+            Convert.ToBase64String(customer.RowVersion), [], []);
         return await fieldPermissionPolicy.FilterReadableFieldsAsync(context, detail, cancellationToken);
     }
 }

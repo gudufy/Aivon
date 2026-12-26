@@ -67,7 +67,9 @@ public static class CustomerMetadata
                 Order: 0)
             {
                 ResultCollectionProperty = "Contacts",
-                ChildIdArgumentName = "contactId"
+                ChildIdArgumentName = "contactId",
+                QueryDefinitionId = "crm.customer-contact.default",
+                ParentFilterFieldName = "CustomerId"
             },
             new(
                 Name: "FollowUps",
@@ -81,7 +83,9 @@ public static class CustomerMetadata
                 IsVisible: true,
                 Order: 1)
             {
-                ResultCollectionProperty = "FollowUps"
+                ResultCollectionProperty = "FollowUps",
+                QueryDefinitionId = "crm.customer-follow-up.default",
+                ParentFilterFieldName = "CustomerId"
             },
             new(
                 Name: "Tags",
@@ -101,7 +105,9 @@ public static class CustomerMetadata
                 TargetSearchCapabilityId = "crm.customer-tag.search",
                 ParentIdArgumentName = "customerId",
                 TargetIdArgumentName = "tagId",
-                AssociationFlagArgumentName = "attach"
+                AssociationFlagArgumentName = "attach",
+                QueryDefinitionId = "crm.customer-tag.default",
+                ParentFilterFieldName = "CustomerId"
             }
         ]
     };

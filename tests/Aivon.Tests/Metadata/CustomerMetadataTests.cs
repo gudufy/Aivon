@@ -39,6 +39,12 @@ public sealed class CustomerMetadataTests
         Assert.Equal("OwnerUserId", definition.OwnerAssignmentFieldName);
         Assert.Equal("crm.customer.disable", definition.DisableCapabilityId);
         Assert.Equal("customerId", definition.DisableIdArgumentName);
+        Assert.Equal("crm.customer-contact.default", definition.Relationships.Single(x => x.Name == "Contacts").QueryDefinitionId);
+        Assert.Equal("CustomerId", definition.Relationships.Single(x => x.Name == "Contacts").ParentFilterFieldName);
+        Assert.Equal("crm.customer-follow-up.default", definition.Relationships.Single(x => x.Name == "FollowUps").QueryDefinitionId);
+        Assert.Equal("CustomerId", definition.Relationships.Single(x => x.Name == "FollowUps").ParentFilterFieldName);
+        Assert.Equal("crm.customer-tag.default", definition.Relationships.Single(x => x.Name == "Tags").QueryDefinitionId);
+        Assert.Equal("CustomerId", definition.Relationships.Single(x => x.Name == "Tags").ParentFilterFieldName);
         Assert.Equal("keyword", definition.SearchArgumentMappings["Name"]);
         Assert.Equal("keyword", definition.SearchArgumentMappings["Code"]);
         Assert.Equal("type", definition.SearchArgumentMappings["Type"]);
@@ -54,6 +60,8 @@ public sealed class CustomerMetadataTests
 
         Assert.DoesNotContain(definition.Fields, field => field.Name.Contains('.'));
         var contacts = Assert.Single(definition.Relationships, relationship => relationship.Name == "Contacts");
+        Assert.Equal("crm.customer-contact.default", contacts.QueryDefinitionId);
+        Assert.Equal("CustomerId", contacts.ParentFilterFieldName);
         Assert.Equal(EntityRelationshipKind.OneToMany, contacts.Kind);
         Assert.Equal("CustomerId", contacts.ChildKeyField);
         Assert.Equal("crm.customer-contact.create", contacts.CreateCapabilityId);
@@ -62,10 +70,14 @@ public sealed class CustomerMetadataTests
         Assert.Equal("contactId", contacts.ChildIdArgumentName);
 
         var followUps = Assert.Single(definition.Relationships, relationship => relationship.Name == "FollowUps");
+        Assert.Equal("crm.customer-follow-up.default", followUps.QueryDefinitionId);
+        Assert.Equal("CustomerId", followUps.ParentFilterFieldName);
         Assert.Null(followUps.UpdateCapabilityId);
         Assert.Null(followUps.DeleteCapabilityId);
 
         var tags = Assert.Single(definition.Relationships, relationship => relationship.Name == "Tags");
+        Assert.Equal("crm.customer-tag.default", tags.QueryDefinitionId);
+        Assert.Equal("CustomerId", tags.ParentFilterFieldName);
         Assert.Equal(EntityRelationshipKind.ManyToMany, tags.Kind);
         Assert.Equal("crm.customer-tag-mapping", tags.JoinEntityId);
         Assert.Equal("CustomerId", tags.JoinParentKeyField);
@@ -74,6 +86,16 @@ public sealed class CustomerMetadataTests
         Assert.Equal(tags.AssociateCapabilityId, tags.DisassociateCapabilityId);
 
         var related = CustomerRelatedMetadata.Create().ToDictionary(x => x.Name);
+        var queryGenerator = new DefaultQueryDefinitionGenerator();
+        var contactMetadata = related["crm.customer-contact"];
+        Assert.Equal("crm.customer-contact.search", contactMetadata.DefaultSearchCapabilityId);
+        Assert.Contains(queryGenerator.Generate(contactMetadata).Filters, filter => filter.FieldName == "CustomerId");
+        var followUpMetadata = related["crm.customer-follow-up"];
+        Assert.Equal("crm.customer-follow-up.search", followUpMetadata.DefaultSearchCapabilityId);
+        Assert.Contains(queryGenerator.Generate(followUpMetadata).Filters, filter => filter.FieldName == "CustomerId");
+        var tagMetadata = related["crm.customer-tag"];
+        Assert.Equal("crm.customer-tag.search", tagMetadata.DefaultSearchCapabilityId);
+        Assert.Contains(queryGenerator.Generate(tagMetadata).Filters, filter => filter.FieldName == "CustomerId");
         Assert.Equal("crm.customer-contact.create", related["crm.customer-contact"].CreateCapabilityId);
         Assert.Equal("crm.customer-contact.update", related["crm.customer-contact"].UpdateCapabilityId);
         Assert.Equal("crm.customer.follow-up.add", related["crm.customer-follow-up"].CreateCapabilityId);
