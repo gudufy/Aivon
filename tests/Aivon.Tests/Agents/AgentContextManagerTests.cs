@@ -352,6 +352,8 @@ public sealed class AgentContextManagerTests
             x => x.ConversationId == conversationId);
         Assert.True(persisted.LastSummarizedSequence > 0);
         Assert.True(persisted.LastSummarizedSequence < 41);
+        Assert.All(context.RecentMessages,
+            message => Assert.True(message.Sequence > persisted.LastSummarizedSequence));
         Assert.Equal(context.ConversationSummary,
             protector.Unprotect(tenantId, "context-summary", persisted.Id,
                 persisted.ConversationSummaryProtected!));
