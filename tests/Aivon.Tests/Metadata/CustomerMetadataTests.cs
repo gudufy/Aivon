@@ -44,6 +44,9 @@ public sealed class CustomerMetadataTests
         Assert.Equal("type", definition.SearchArgumentMappings["Type"]);
         Assert.Equal("status", definition.SearchArgumentMappings["Status"]);
         Assert.Equal("ownerUserId", definition.SearchArgumentMappings["OwnerUserId"]);
+        var customerQuery = new DefaultQueryDefinitionGenerator().Generate(definition);
+        Assert.Contains(customerQuery.Columns, column => column.FieldName == "OwnerUserId");
+        Assert.Contains(customerQuery.Filters, filter => filter.FieldName == "OwnerUserId");
 
         Assert.All(
             definition.Fields.Where(x => x.Name is "ContactPhone" or "Email" or "Address"),
