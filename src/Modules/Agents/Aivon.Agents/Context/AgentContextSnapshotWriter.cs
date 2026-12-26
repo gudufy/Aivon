@@ -58,20 +58,18 @@ public sealed class AgentContextSnapshotWriter(
         if (!conversationExists)
             throw new InvalidOperationException("The conversation is not available to the initiating user.");
 
-        var runExists = await db.AIAgentRuns.AnyAsync(
-            x => x.Id == update.AgentRunId &&
-                 x.ConversationId == update.ConversationId &&
-                 x.InitiatorUserId == update.OwnerUserId,
-            cancellationToken);
-        if (!runExists)
+        var runTurnId = await db.AIAgentRuns.AsNoTracking()
+            .Where(x => x.Id == update.AgentRunId &&
+                        x.ConversationId == update.ConversationId &&
+                        x.InitiatorUserId == update.OwnerUserId)
+            .Select(x => (Guid?)x.TurnId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (runTurnId is null)
             throw new InvalidOperationException("The AgentRun does not belong to the requested conversation and user.");
 
         var currentTurnStartSequence = await db.AIConversationMessages
             .Where(x => x.ConversationId == update.ConversationId &&
-                        x.TurnId == (await db.AIAgentRuns
-                            .Where(run => run.Id == update.AgentRunId)
-                            .Select(run => run.TurnId)
-                            .SingleAsync(cancellationToken)))
+                        x.TurnId == runTurnId.Value)
             .Select(x => (long?)x.Sequence)
             .MinAsync(cancellationToken);
         if (currentTurnStartSequence is null)
