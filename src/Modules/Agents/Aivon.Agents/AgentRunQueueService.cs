@@ -10,6 +10,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Aivon.Agents.Runtime;
 
+public sealed record AgentExternalEventReceipt(AgentRunSummary Run, bool Duplicate);
+
 /// <summary>
 /// Persists a user turn as a queued AgentRun. Streaming clients only read the durable
 /// event log; disconnecting a reader never owns or cancels the execution.
