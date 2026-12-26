@@ -189,7 +189,7 @@ public sealed class TenantDbContext(
             e.Property(x => x.ErrorMessage).HasMaxLength(2000);
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.CreatedAt });
-            e.HasIndex(x => new { x.TenantId, x.Status, x.LeaseExpiresAt, x.CreatedAt });
+            e.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt });
             e.HasIndex(x => new { x.TenantId, x.WorkflowRunId });
         });
 
