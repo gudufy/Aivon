@@ -15,7 +15,8 @@ public sealed class AgentCapabilityToolFactory(
     ICapabilityExecutor capabilityExecutor,
     IServiceScopeFactory scopeFactory,
     AgentDataProtector dataProtector,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    AgentRunExecutionSignals? executionSignals = null)
 {
     public IReadOnlyList<AITool> CreateTools(AgentDefinition definition, AgentRunRequest request, AgentExecutionBudget budget)
     {
@@ -36,8 +37,8 @@ public sealed class AgentCapabilityToolFactory(
                 (!isReadOnlyQuery && !isIdempotentCommand) ||
                 (descriptor.Exposure & CapabilityExposure.Agent) == 0 ||
                 descriptor.RiskLevel != CapabilityRiskLevel.Low ||
-                descriptor.RequiresApproval ||
-                descriptor.ApprovalPolicy != ApprovalPolicyType.None)
+                (descriptor.RequiresApproval || descriptor.ApprovalPolicy != ApprovalPolicyType.None) &&
+                !isIdempotentCommand)
                 continue;
 
             var session = new AgentCapabilityToolSession(
@@ -48,7 +49,8 @@ public sealed class AgentCapabilityToolFactory(
                 dataProtector,
                 timeProvider,
                 gate,
-                budget);
+                budget,
+                executionSignals);
             var functionName = ToToolName(descriptor.Id);
             var function = AIFunctionFactory.Create(
                 (Func<JsonElement, CancellationToken, Task<string>>)session.InvokeAsync,
@@ -79,7 +81,8 @@ public sealed class AgentCapabilityToolFactory(
         AgentDataProtector dataProtector,
         TimeProvider timeProvider,
         SemaphoreSlim gate,
-        AgentExecutionBudget budget)
+        AgentExecutionBudget budget,
+        AgentRunExecutionSignals? executionSignals)
     {
         [Description("Arguments for the capability, encoded as a JSON object.")]
         public async Task<string> InvokeAsync(
@@ -124,6 +127,21 @@ public sealed class AgentCapabilityToolFactory(
                             errorCode = "agent.run.lease_lost"
                         });
                 }
+                var isApprovalCapable =
+                    descriptor.RequiresApproval || descriptor.ApprovalPolicy != ApprovalPolicyType.None;
+                if (isApprovalCapable &&
+                    executionSignals is not null &&
+                    !executionSignals.TryBeginApprovalInvocation())
+                {
+                    return JsonSerializer.Serialize(new
+                    {
+                        status = "Rejected",
+                        errorCode = "agent.approval.already_pending",
+                        message = "Another approval request is already pending for this AgentRun."
+                    });
+                }
+
+                var approvalInvocationCompleted = false;
                 var toolCallId = Guid.CreateVersion7();
                 var inputJson = arguments.ValueKind == JsonValueKind.Undefined
                     ? "{}"
@@ -171,9 +189,12 @@ public sealed class AgentCapabilityToolFactory(
                         errors = result.Errors,
                         operationId = result.OperationId
                     });
-                    toolCall.Status = result.Status == CapabilityResultStatus.Succeeded
-                        ? AIAgentToolCallStatus.Succeeded
-                        : AIAgentToolCallStatus.Failed;
+                    toolCall.Status = result.Status switch
+                    {
+                        CapabilityResultStatus.Succeeded => AIAgentToolCallStatus.Succeeded,
+                        CapabilityResultStatus.PendingApproval => AIAgentToolCallStatus.PendingApproval,
+                        _ => AIAgentToolCallStatus.Failed
+                    };
                     toolCall.OperationId = result.OperationId;
                     toolCall.ResultJson = dataProtector.Protect(
                         request.TenantId, "tool-result", toolCallId, resultJson);
@@ -184,9 +205,29 @@ public sealed class AgentCapabilityToolFactory(
                         toolCall.ErrorMessage = result.Errors.FirstOrDefault()?.Message;
                     }
                     await AppendEventAsync(
-                        db, "ToolCompleted", toolCallId,
-                        new { toolCallId, capabilityId = descriptor.Id, status = result.Status.ToString() },
-                        toolCall.CompletedAt.Value, cancellationToken);
+                        db,
+                        result.Status == CapabilityResultStatus.PendingApproval
+                            ? "ToolApprovalRequested"
+                            : "ToolCompleted",
+                        toolCallId,
+                        new
+                        {
+                            toolCallId,
+                            capabilityId = descriptor.Id,
+                            status = result.Status.ToString(),
+                            approvalId = result.ApprovalId
+                        },
+                        toolCall.CompletedAt.Value,
+                        cancellationToken);
+                    if (result.Status == CapabilityResultStatus.PendingApproval)
+                    {
+                        if (result.ApprovalId is not Guid approvalId || approvalId == Guid.Empty)
+                            throw new InvalidOperationException(
+                                "The capability executor returned PendingApproval without an approval identifier.");
+                        executionSignals?.CompleteApprovalInvocation(
+                            approvalId, "This action requires approval before it can continue.");
+                        approvalInvocationCompleted = true;
+                    }
                     return resultJson;
                 }
                 catch (Exception)
@@ -221,6 +262,17 @@ public sealed class AgentCapabilityToolFactory(
             }
             finally
             {
+                if (isApprovalCapable && executionSignals is not null && !approvalInvocationCompleted)
+                {
+                    try
+                    {
+                        executionSignals.CompleteApprovalInvocation(null, null);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // The invocation may have failed before acquiring the approval slot.
+                    }
+                }
                 gate.Release();
             }
         }
