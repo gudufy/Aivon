@@ -58,7 +58,7 @@ public sealed class AgentRunApplicationService(
         run.CancellationRequestedAt ??= now;
         if (run.Status == AIAgentRunStatus.Running)
             stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, now);
-        else
+        else if (run.Status != AIAgentRunStatus.CancelRequested)
         {
             stateMachine.Transition(run, AIAgentRunStatus.Cancelled, now, "agent.run.cancelled");
             AddRunEvent(db, run, "RunCancelled", new { runId }, now);
