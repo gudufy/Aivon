@@ -71,7 +71,8 @@ public static class CustomerMetadata
                 DisassociateCapabilityId: "crm.customer-tag.change",
                 Order: 2)
             {
-                ResultCollectionProperty = "Tags"
+                ResultCollectionProperty = "Tags",
+                TargetSearchCapabilityId = "crm.customer-tag.search"
             }
         ]
     };
