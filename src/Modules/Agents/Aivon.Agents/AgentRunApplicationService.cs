@@ -51,7 +51,7 @@ public sealed class AgentRunApplicationService(
         var run = await db.AIAgentRuns.SingleOrDefaultAsync(
             x => x.Id == runId && x.InitiatorUserId == ownerUserId,
             cancellationToken);
-        if (run is null || IsTerminal(run.Status))
+        if (run is null || AgentRunStateMachine.IsTerminal(run.Status))
             return false;
 
         var now = timeProvider.GetUtcNow();
