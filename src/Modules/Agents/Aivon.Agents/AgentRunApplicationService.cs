@@ -64,17 +64,36 @@ public sealed class AgentRunApplicationService(
             AddRunEvent(db, run, "RunCancelled", new { runId }, now);
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await db.Entry(run).ReloadAsync(cancellationToken);
+            if (AgentRunStateMachine.IsTerminal(run.Status))
+                return run.Status == AIAgentRunStatus.Cancelled;
+            if (run.Status == AIAgentRunStatus.Running)
+                stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, now);
+            else if (run.Status != AIAgentRunStatus.CancelRequested)
+            {
+                stateMachine.Transition(run, AIAgentRunStatus.Cancelled, now, "agent.run.cancelled");
+                AddRunEvent(db, run, "RunCancelled", new { runId }, now);
+                await db.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+        }
+
         if (run.Status == AIAgentRunStatus.Cancelled)
             return true;
-
         if (cancellationRegistry.Cancel(runId))
             return true;
 
         await db.Entry(run).ReloadAsync(cancellationToken);
         if (AgentRunStateMachine.IsTerminal(run.Status))
-            return true;
-
+            return run.Status == AIAgentRunStatus.Cancelled;
+        if (run.Status == AIAgentRunStatus.Running)
+            stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, now);
         stateMachine.Transition(run, AIAgentRunStatus.Cancelled, now, "agent.run.cancelled");
         AddRunEvent(db, run, "RunCancelled", new { runId }, now);
         await db.SaveChangesAsync(cancellationToken);
