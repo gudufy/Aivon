@@ -150,8 +150,69 @@ public sealed class AgentRunQueueServiceTests
 
         Assert.Equal(2, received.Count);
         Assert.Equal(AgentRuntimeEventType.RunStarted, received[0].Type);
-        Assert.Equal(AgentRuntimeEventType.RunFailed, received[1].Type);
+        Assert.Equal(AgentRuntimeEventType.RunRequiresIntervention, received[1].Type);
         Assert.Equal("agent.run.lease-expired", received[1].ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(AIAgentRunStatus.WaitingForInput, "RunWaitingForInput", AgentRuntimeEventType.RunWaitingForInput)]
+    [InlineData(AIAgentRunStatus.WaitingForApproval, "RunWaitingForApproval", AgentRuntimeEventType.RunWaitingForApproval)]
+    [InlineData(AIAgentRunStatus.WaitingForExternalEvent, "RunWaitingForExternalEvent", AgentRuntimeEventType.RunWaitingForExternalEvent)]
+    [InlineData(AIAgentRunStatus.Paused, "RunPaused", AgentRuntimeEventType.RunPaused)]
+    [InlineData(AIAgentRunStatus.Cancelled, "RunCancelled", AgentRuntimeEventType.RunCancelled)]
+    [InlineData(AIAgentRunStatus.RequiresIntervention, "RunRequiresIntervention", AgentRuntimeEventType.RunRequiresIntervention)]
+    public async Task Event_reader_preserves_distinct_run_lifecycle_events(
+        AIAgentRunStatus targetStatus,
+        string eventType,
+        AgentRuntimeEventType expectedEventType)
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        await SeedConversationAsync(factory, tenantId, userId, conversationId);
+        var protector = CreateProtector();
+        var service = CreateService(factory, protector);
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+        var queued = await service.EnqueueAsync(
+            tenantId, userId, conversationId, "Read lifecycle", context);
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var run = await db.AIAgentRuns.SingleAsync(x => x.Id == queued.Id);
+        var now = DateTimeOffset.UtcNow;
+        var stateMachine = new AgentRunStateMachine();
+        stateMachine.Transition(run, AIAgentRunStatus.Running, now);
+        if (targetStatus == AIAgentRunStatus.Cancelled)
+            stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, now);
+        stateMachine.Transition(
+            run, targetStatus, now,
+            targetStatus == AIAgentRunStatus.RequiresIntervention ? "agent.run.review" : null,
+            targetStatus == AIAgentRunStatus.RequiresIntervention ? "Review required." : null);
+        var eventId = Guid.CreateVersion7();
+        run.LastEventSequence++;
+        db.AIAgentRunEvents.Add(new AIAgentRunEvent
+        {
+            Id = eventId,
+            TenantId = tenantId,
+            AgentRunId = run.Id,
+            Sequence = run.LastEventSequence,
+            EventType = eventType,
+            PayloadJson = protector.Protect(
+                tenantId, "run-event", eventId, "{\"errorCode\":\"agent.run.review\"}"),
+            CreatedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        var received = new List<AgentRuntimeEvent>();
+        await foreach (var item in service.StreamEventsAsync(tenantId, userId, queued.Id))
+            received.Add(item);
+
+        Assert.Equal(2, received.Count);
+        Assert.Equal(expectedEventType, received[1].Type);
     }
 
     private static AgentRunQueueService CreateService(
