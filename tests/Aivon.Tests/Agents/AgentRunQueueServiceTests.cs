@@ -78,6 +78,58 @@ public sealed class AgentRunQueueServiceTests
         Assert.Null(run.CancellationRequestedAt);
     }
 
+    [Fact]
+    public async Task Event_reader_finishes_when_run_requires_intervention()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        await SeedConversationAsync(factory, tenantId, userId, conversationId);
+        var protector = CreateProtector();
+        var service = CreateService(factory, protector);
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+        var queued = await service.EnqueueAsync(
+            tenantId, userId, conversationId, "Check recovery", context);
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var run = await db.AIAgentRuns.SingleAsync(x => x.Id == queued.Id);
+        var now = DateTimeOffset.UtcNow;
+        new AgentRunStateMachine().Transition(
+            run, AIAgentRunStatus.Running, now);
+        new AgentRunStateMachine().Transition(
+            run, AIAgentRunStatus.RequiresIntervention, now,
+            "agent.run.lease-expired", "Manual reconciliation is required.");
+        var eventId = Guid.CreateVersion7();
+        run.LastEventSequence++;
+        db.AIAgentRunEvents.Add(new AIAgentRunEvent
+        {
+            Id = eventId,
+            TenantId = tenantId,
+            AgentRunId = run.Id,
+            Sequence = run.LastEventSequence,
+            EventType = "RunRequiresIntervention",
+            PayloadJson = protector.Protect(
+                tenantId, "run-event", eventId, "{\"errorCode\":\"agent.run.lease-expired\"}"),
+            CreatedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        var received = new List<AgentRuntimeEvent>();
+        await foreach (var item in service.StreamEventsAsync(
+                           tenantId, userId, queued.Id))
+            received.Add(item);
+
+        Assert.Equal(2, received.Count);
+        Assert.Equal(AgentRuntimeEventType.RunStarted, received[0].Type);
+        Assert.Equal(AgentRuntimeEventType.RunFailed, received[1].Type);
+        Assert.Equal("agent.run.lease-expired", received[1].ErrorCode);
+    }
+
     private static AgentRunQueueService CreateService(
         ITenantDbContextFactory factory,
         AgentDataProtector protector)
