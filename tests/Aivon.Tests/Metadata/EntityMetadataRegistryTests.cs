@@ -25,6 +25,34 @@ public sealed class EntityMetadataRegistryTests
     }
 
     [Fact]
+    public void Registry_infers_read_only_strategy_and_preserves_standard_crud_strategy()
+    {
+        var readOnly = new EntityDefinition("system.audit", "Audit", 1, [], IsReadOnly: true);
+        var standard = new EntityDefinition("settings.category", "Category", 1, [])
+        {
+            CrudStrategy = EntityCrudStrategy.StandardCrud
+        };
+        var registry = new EntityMetadataRegistry([readOnly, standard]);
+
+        Assert.Equal(EntityCrudStrategy.ReadOnly, registry.Get("system.audit")!.CrudStrategy);
+        Assert.Equal(EntityCrudStrategy.StandardCrud, registry.Get("settings.category")!.CrudStrategy);
+    }
+
+    [Fact]
+    public void Read_only_entity_cannot_enable_standard_crud()
+    {
+        var definition = new EntityDefinition("system.audit", "Audit", 1, [], IsReadOnly: true)
+        {
+            CrudStrategy = EntityCrudStrategy.StandardCrud
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new EntityMetadataRegistry([definition]));
+
+        Assert.Contains("cannot use", exception.Message);
+    }
+
+    [Fact]
     public void Duplicate_entity_metadata_ids_fail_fast()
     {
         var definition = new EntityDefinition("test.entity", "Test", 1, []);
