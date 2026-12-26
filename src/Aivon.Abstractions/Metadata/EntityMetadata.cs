@@ -31,6 +31,26 @@ public sealed record EntityFieldDefinition(
     public string? ListFormat { get; init; }
 }
 
+
+public enum EntityRelationshipKind { OneToMany = 1, ManyToMany = 2 }
+
+public sealed record EntityRelationshipDefinition(
+    string Name,
+    string DisplayName,
+    EntityRelationshipKind Kind,
+    string TargetEntityId,
+    string ListQueryId,
+    string? ParentKeyField = null,
+    string? ChildKeyField = null,
+    string? JoinEntityId = null,
+    string? CreateCapabilityId = null,
+    string? UpdateCapabilityId = null,
+    string? DeleteCapabilityId = null,
+    string? AssociateCapabilityId = null,
+    string? DisassociateCapabilityId = null,
+    bool IsVisible = true,
+    int Order = 0);
+
 public sealed record EntityDefinition(
     string Name,
     string DisplayName,
@@ -41,6 +61,6 @@ public sealed record EntityDefinition(
     bool IsReadOnly = false,
     string? RequiredPermission = null)
 {
-    public EntityCrudStrategy CrudStrategy { get; init; }
+    public EntityCrudStrategy CrudStrategy { get; init; }\n\n    public IReadOnlyList<EntityRelationshipDefinition> Relationships { get; init; } = [];
 }
 
