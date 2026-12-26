@@ -869,6 +869,124 @@ internal static class BffEndpoints
             return events is null ? Results.NotFound() : Results.Ok(events);
         });
 
+        group.MapGet("/approvals", async (
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            AgentApprovalApplicationService approvals,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
+            try
+            {
+                return Results.Ok(await approvals.ListPendingAsync(
+                    resolution.Tenant.TenantId, context, cancellationToken));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Forbid();
+            }
+        });
+
+        group.MapGet("/approvals/{approvalId:guid}", async (
+            Guid approvalId,
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            AgentApprovalApplicationService approvals,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
+            try
+            {
+                var detail = await approvals.GetAsync(
+                    resolution.Tenant.TenantId, approvalId, context, cancellationToken);
+                return detail is null ? Results.NotFound() : Results.Ok(detail);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Forbid();
+            }
+        });
+
+        group.MapPost("/approvals/{approvalId:guid}/approve", async (
+            Guid approvalId,
+            AgentApprovalDecisionRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            AgentApprovalApplicationService approvals,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            if (request.Comment?.Length > 2000)
+                return Results.BadRequest(new { error = "APPROVAL_COMMENT_TOO_LONG" });
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
+            try
+            {
+                var run = await approvals.ApproveAndResumeAsync(
+                    resolution.Tenant.TenantId, approvalId, context, request.Comment, cancellationToken);
+                return Results.Accepted($"/api/bff/agent-runs/{run.Id}", run);
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Forbid();
+            }
+            catch (InvalidOperationException)
+            {
+                return Results.Conflict(new { error = "APPROVAL_NOT_COMPLETED" });
+            }
+        });
+
+        group.MapPost("/approvals/{approvalId:guid}/reject", async (
+            Guid approvalId,
+            AgentApprovalDecisionRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            AgentApprovalApplicationService approvals,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            if (request.Comment?.Length > 2000)
+                return Results.BadRequest(new { error = "APPROVAL_COMMENT_TOO_LONG" });
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
+            try
+            {
+                var run = await approvals.RejectAndResumeAsync(
+                    resolution.Tenant.TenantId, approvalId, context, request.Comment, cancellationToken);
+                return Results.Accepted($"/api/bff/agent-runs/{run.Id}", run);
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Forbid();
+            }
+            catch (InvalidOperationException)
+            {
+                return Results.Conflict(new { error = "APPROVAL_NOT_COMPLETED" });
+            }
+        });
+
         return endpoints;
     }
 
@@ -996,6 +1114,7 @@ internal static class BffEndpoints
     private sealed record CreateAgentConversationRequest(string? Title);
     private sealed record AgentRunMessageRequest(string Content);
     private sealed record AgentRunInputRequest(string Content);
+    private sealed record AgentApprovalDecisionRequest(string? Comment);
     private sealed record SwitchTenantRequest(Guid TenantId);
     private sealed record SwitchOrganizationRequest(Guid? OrganizationId);
     private sealed record CapabilityExecuteRequest(int ContractVersion, JsonElement Arguments);
