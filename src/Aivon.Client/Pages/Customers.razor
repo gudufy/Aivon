@@ -142,8 +142,8 @@
         {
             <DynamicRelationshipGrid Relationship="@contactsRelationship" TargetEntity="@contactsMetadata"
                                       Items="@JsonSerializer.SerializeToElement(_selected.Contacts)"
-                                      CanCreate="@Can(contactsRelationship.CreateCapabilityId)"
-                                      CanDelete="@Can(contactsRelationship.DeleteCapabilityId)"
+                                      CanCreate="@CanCapability(contactsRelationship.CreateCapabilityId)"
+                                      CanDelete="@CanCapability(contactsRelationship.DeleteCapabilityId)"
                                       OnCreate="@(() => _showContactEditor = true)"
                                       OnDelete="@DisableContactFromGridAsync" />
         }
@@ -302,8 +302,8 @@
         {
             <DynamicRelationshipGrid Relationship="@tagsRelationship" TargetEntity="@tagsMetadata"
                                       Items="@JsonSerializer.SerializeToElement(_selected.Tags ?? [])"
-                                      CanCreate="@Can(tagsRelationship.CreateCapabilityId)"
-                                      CanDisassociate="@Can(tagsRelationship.DisassociateCapabilityId)"
+                                      CanCreate="@CanCapability(tagsRelationship.CreateCapabilityId)"
+                                      CanDisassociate="@CanCapability(tagsRelationship.DisassociateCapabilityId)"
                                       OnCreate="@(() => _showTagEditor = true)"
                                       OnDisassociate="@RemoveTagFromGridAsync" />
         }
@@ -313,7 +313,7 @@
         {
             <DynamicRelationshipGrid Relationship="@followUpsRelationship" TargetEntity="@followUpsMetadata"
                                       Items="@JsonSerializer.SerializeToElement(_selected.FollowUps ?? [])"
-                                      CanCreate="@Can(followUpsRelationship.CreateCapabilityId)"
+                                      CanCreate="@CanCapability(followUpsRelationship.CreateCapabilityId)"
                                       OnCreate="@(() => _showFollowUpEditor = true)" />
         }
     </section>
@@ -486,6 +486,9 @@
     }
 
     private bool Can(string capabilityId) => _capabilities.Contains(capabilityId);
+
+    private bool CanCapability(string? capabilityId) =>
+        !string.IsNullOrWhiteSpace(capabilityId) && Can(capabilityId);
 
     private IReadOnlyList<FormFieldDefinitionDto> ActiveFormFields =>
         (_isEditing ? _editForm : _createForm)?.Fields ?? [];
