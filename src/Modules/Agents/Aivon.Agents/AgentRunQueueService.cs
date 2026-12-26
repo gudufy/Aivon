@@ -106,7 +106,18 @@ public sealed class AgentRunQueueService(
         conversation.LastMessageAt = now;
         conversation.UpdatedAt = now;
         AppendEvent(db, run, "RunQueued", new { runId = run.Id, conversationId, turnId }, now);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            // AIConversation uses SQL Server rowversion. Updating it in the same
+            // SaveChanges transaction serializes concurrent turn admission.
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new InvalidOperationException(
+                "The conversation changed while the AgentRun was being queued. Retry the request.",
+                exception);
+        }
 
         return new AgentRunSummary(
             run.Id, run.ConversationId, run.TurnId, run.AgentId, run.AgentVersion,
