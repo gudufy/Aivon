@@ -15,6 +15,10 @@ public partial class _20261226121000_AddAgentRunLeaseFencing : Migration
             type: "uniqueidentifier",
             nullable: true);
 
+        migrationBuilder.DropIndex(
+            name: "IX_AIAgentRuns_TenantId_Status_LeaseExpiresAt_CreatedAt",
+            table: "AIAgentRuns");
+
         migrationBuilder.DropColumn(
             name: "LeaseOwner",
             table: "AIAgentRuns");
@@ -22,6 +26,11 @@ public partial class _20261226121000_AddAgentRunLeaseFencing : Migration
         migrationBuilder.DropColumn(
             name: "LeaseExpiresAt",
             table: "AIAgentRuns");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_AIAgentRuns_TenantId_Status_CreatedAt",
+            table: "AIAgentRuns",
+            columns: new[] { "TenantId", "Status", "CreatedAt" });
 
         migrationBuilder.CreateTable(
             name: "AIAgentRunLocks",
@@ -58,6 +67,10 @@ public partial class _20261226121000_AddAgentRunLeaseFencing : Migration
     {
         migrationBuilder.DropTable(name: "AIAgentRunLocks");
 
+        migrationBuilder.DropIndex(
+            name: "IX_AIAgentRuns_TenantId_Status_CreatedAt",
+            table: "AIAgentRuns");
+
         migrationBuilder.AddColumn<string>(
             name: "LeaseOwner",
             table: "AIAgentRuns",
@@ -70,6 +83,11 @@ public partial class _20261226121000_AddAgentRunLeaseFencing : Migration
             table: "AIAgentRuns",
             type: "datetimeoffset",
             nullable: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_AIAgentRuns_TenantId_Status_LeaseExpiresAt_CreatedAt",
+            table: "AIAgentRuns",
+            columns: new[] { "TenantId", "Status", "LeaseExpiresAt", "CreatedAt" });
 
         migrationBuilder.DropColumn(
             name: "OrganizationId",
