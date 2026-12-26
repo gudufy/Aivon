@@ -16,7 +16,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226160000_AddAgentRunUsageAccounting";
+    public override string LastMigrationId => "20261226064746_AddAgentContextSnapshots";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,50 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentContextSnapshot", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ConversationSummaryProtected")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("CurrentTaskContextProtected")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<long>("LastSummarizedSequence")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasDefaultValue(0L);
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "ConversationId")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "UpdatedAt");
+
+                b.ToTable("AIAgentContextSnapshots");
+            });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRun", b =>
             {
@@ -73,16 +117,6 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("InitiatorUserId")
                     .HasColumnType("uniqueidentifier");
 
-                b.Property<Guid?>("OrganizationId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<DateTimeOffset?>("NextAttemptAt")
-                    .HasColumnType("datetimeoffset");
-
-                b.Property<int>("RetryCount")
-                    .HasDefaultValue(0)
-                    .HasColumnType("int");
-
                 b.Property<long>("LastEventSequence")
                     .HasColumnType("bigint");
 
@@ -90,6 +124,17 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(120)
                     .HasColumnType("nvarchar(120)");
+
+                b.Property<DateTimeOffset?>("NextAttemptAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("OrganizationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<int>("RetryCount")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasDefaultValue(0);
 
                 b.Property<byte[]>("RowVersion")
                     .IsConcurrencyToken()
@@ -117,8 +162,6 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasAlternateKey("TenantId", "Id");
-
                 b.HasIndex("TenantId", "WorkflowRunId");
 
                 b.HasIndex("TenantId", "ConversationId", "CreatedAt");
@@ -126,6 +169,60 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "Status", "NextAttemptAt", "CreatedAt");
 
                 b.ToTable("AIAgentRuns");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("AgentRunId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("DeduplicationKey")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)")
+                    .UseCollation("Latin1_General_100_BIN2");
+
+                b.Property<string>("EventSource")
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("EventType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("PayloadHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("PayloadJson")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<long>("Sequence")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "AgentRunId", "Sequence")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "EventSource", "DeduplicationKey")
+                    .IsUnique()
+                    .HasFilter("[EventSource] IS NOT NULL AND [DeduplicationKey] IS NOT NULL");
+
+                b.ToTable("AIAgentRunEvents");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunLock", b =>
@@ -172,45 +269,50 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AIAgentRunLocks");
             });
 
-        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunEvent", b =>
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunUsage", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<string>("AdditionalCountsJson")
+                    .HasColumnType("nvarchar(max)");
+
                 b.Property<Guid>("AgentRunId")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<long?>("CachedInputTokenCount")
+                    .HasColumnType("bigint");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("datetimeoffset");
 
-                b.Property<string>("EventType")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("nvarchar(100)");
+                b.Property<long?>("InputTokenCount")
+                    .HasColumnType("bigint");
 
-                b.Property<string>("EventSource")
+                b.Property<string>("ModelKey")
+                    .IsRequired()
                     .HasMaxLength(120)
                     .HasColumnType("nvarchar(120)");
 
-                b.Property<string>("DeduplicationKey")
-                    .UseCollation("Latin1_General_100_BIN2")
+                b.Property<long?>("OutputTokenCount")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("ProviderModelId")
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
 
-                b.Property<string>("PayloadHash")
-                    .HasMaxLength(64)
-                    .HasColumnType("nvarchar(64)");
-
-                b.Property<string>("PayloadJson")
-                    .IsRequired()
-                    .HasColumnType("nvarchar(max)");
+                b.Property<long?>("ReasoningTokenCount")
+                    .HasColumnType("bigint");
 
                 b.Property<long>("Sequence")
                     .HasColumnType("bigint");
 
                 b.Property<Guid>("TenantId")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<long?>("TotalTokenCount")
+                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -219,11 +321,9 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "AgentRunId", "Sequence")
                     .IsUnique();
 
-                b.HasIndex("TenantId", "EventSource", "DeduplicationKey")
-                    .IsUnique()
-                    .HasFilter("[EventSource] IS NOT NULL AND [DeduplicationKey] IS NOT NULL");
+                b.HasIndex("TenantId", "ModelKey", "CreatedAt");
 
-                b.ToTable("AIAgentRunEvents");
+                b.ToTable("AIAgentRunUsages");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentSession", b =>
@@ -286,63 +386,6 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("AIAgentSessions");
-            });
-
-        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunUsage", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid>("AgentRunId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<long>("Sequence")
-                    .HasColumnType("bigint");
-
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("datetimeoffset");
-
-                b.Property<string>("AdditionalCountsJson")
-                    .HasColumnType("nvarchar(max)");
-
-                b.Property<long?>("CachedInputTokenCount")
-                    .HasColumnType("bigint");
-
-                b.Property<Guid>("TenantId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<string>("ModelKey")
-                    .IsRequired()
-                    .HasMaxLength(120)
-                    .HasColumnType("nvarchar(120)");
-
-                b.Property<string>("ProviderModelId")
-                    .HasMaxLength(200)
-                    .HasColumnType("nvarchar(200)");
-
-                b.Property<long?>("InputTokenCount")
-                    .HasColumnType("bigint");
-
-                b.Property<long?>("OutputTokenCount")
-                    .HasColumnType("bigint");
-
-                b.Property<long?>("ReasoningTokenCount")
-                    .HasColumnType("bigint");
-
-                b.Property<long?>("TotalTokenCount")
-                    .HasColumnType("bigint");
-
-                b.HasKey("Id");
-
-                b.HasAlternateKey("TenantId", "Id");
-
-                b.HasIndex("TenantId", "AgentRunId", "Sequence")
-                    .IsUnique();
-
-                b.HasIndex("TenantId", "ModelKey", "CreatedAt");
-
-                b.ToTable("AIAgentRunUsages");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentToolCall", b =>
@@ -647,18 +690,6 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "CapabilityId", "CompletedAt");
 
                 b.ToTable("AuditRecords");
-            });
-
-        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunLock", b =>
-            {
-                b.HasOne("Aivon.ControlPlane.Entities.AIAgentRun", "AgentRun")
-                    .WithOne()
-                    .HasForeignKey("Aivon.ControlPlane.Entities.AIAgentRunLock", "TenantId", "AgentRunId")
-                    .HasPrincipalKey("Aivon.ControlPlane.Entities.AIAgentRun", "TenantId", "Id")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
-                b.Navigation("AgentRun");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityApprovalAction", b =>
@@ -1202,6 +1233,18 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("CRM_CustomerTagMappings");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunLock", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.AIAgentRun", "AgentRun")
+                    .WithOne()
+                    .HasForeignKey("Aivon.ControlPlane.Entities.AIAgentRunLock", "TenantId", "AgentRunId")
+                    .HasPrincipalKey("Aivon.ControlPlane.Entities.AIAgentRun", "TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("AgentRun");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.CapabilityApprovalAction", b =>
