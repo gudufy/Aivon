@@ -143,6 +143,7 @@ public sealed class AgentRunLeaseManager(
     /// </summary>
     public async Task<bool> ReleaseAsync(
         AgentRunLease lease,
+        DateTimeOffset releasedAt,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(lease);
@@ -161,7 +162,7 @@ public sealed class AgentRunLeaseManager(
 
         runLock.LeaseOwner = null;
         runLock.LeaseExpiresAt = null;
-        runLock.LastHeartbeatAt = DateTimeOffset.UtcNow;
+        runLock.LastHeartbeatAt = releasedAt;
         runLock.Generation++;
         try
         {
