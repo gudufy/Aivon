@@ -484,8 +484,9 @@ internal static class BffEndpoints
                 !await authorizer.AuthorizeAsync(queryPermission, context, cancellationToken))
                 return Results.Forbid();
 
-            if (string.IsNullOrWhiteSpace(query.SearchCapabilityId) ||
-                !capabilityRegistry.TryGet(query.SearchCapabilityId, out var searchCapability) ||
+            var searchCapabilityId = query.SearchCapabilityId;
+            if (string.IsNullOrWhiteSpace(searchCapabilityId) ||
+                !capabilityRegistry.TryGet(searchCapabilityId, out var searchCapability) ||
                 !searchCapability.Descriptor.IsEnabled ||
                 searchCapability.Descriptor.Kind != CapabilityKind.Query ||
                 (searchCapability.Descriptor.Exposure & CapabilityExposure.UI) == 0 ||
@@ -552,7 +553,7 @@ internal static class BffEndpoints
             }
 
             var invocation = new CapabilityInvocation(
-                query.SearchCapabilityId,
+                searchCapabilityId!,
                 1,
                 JsonSerializer.SerializeToElement(arguments),
                 httpContext.Request.Headers["Idempotency-Key"].FirstOrDefault());
