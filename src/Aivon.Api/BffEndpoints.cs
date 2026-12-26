@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Aivon.Capabilities;
+using Aivon.Agents.Runtime;
 using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Organizations;
 using Aivon.ControlPlane.Persistence;
@@ -530,6 +531,96 @@ internal static class BffEndpoints
             };
         });
 
+        group.MapGet("/agents/{agentId}/conversations", async (
+            string agentId,
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            AgentConversationService conversations,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var items = await conversations.ListAsync(
+                resolution.Tenant.TenantId, userId, cancellationToken: cancellationToken);
+            return Results.Ok(items.Where(x =>
+                string.Equals(x.AgentId, agentId, StringComparison.OrdinalIgnoreCase)));
+        });
+
+        group.MapPost("/agents/{agentId}/conversations", async (
+            string agentId,
+            CreateAgentConversationRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            AgentConversationService conversations,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            try
+            {
+                var created = await conversations.CreateAsync(
+                    resolution.Tenant.TenantId, userId, agentId, request.Title, cancellationToken);
+                return Results.Created($"/api/bff/conversations/{created.Id}", created);
+            }
+            catch (InvalidOperationException)
+            {
+                return Results.NotFound();
+            }
+        });
+
+        group.MapGet("/conversations/{conversationId:guid}/messages", async (
+            Guid conversationId,
+            long afterSequence,
+            int pageSize,
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            AgentConversationService conversations,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var messages = await conversations.GetMessagesAsync(
+                resolution.Tenant.TenantId, userId, conversationId,
+                afterSequence, pageSize, cancellationToken);
+            return messages is null ? Results.NotFound() : Results.Ok(messages);
+        });
+
+        group.MapPost("/conversations/{conversationId:guid}/archive", async (
+            Guid conversationId,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            AgentConversationService conversations,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var archived = await conversations.ArchiveAsync(
+                resolution.Tenant.TenantId, userId, conversationId, cancellationToken);
+            return archived ? Results.NoContent() : Results.NotFound();
+        });
+
         return endpoints;
     }
 
@@ -654,6 +745,7 @@ internal static class BffEndpoints
             ? organizationId
             : null;
 
+    private sealed record CreateAgentConversationRequest(string? Title);
     private sealed record SwitchTenantRequest(Guid TenantId);
     private sealed record SwitchOrganizationRequest(Guid? OrganizationId);
     private sealed record CapabilityExecuteRequest(int ContractVersion, JsonElement Arguments);
