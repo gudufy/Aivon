@@ -210,6 +210,7 @@ else if (_form is not null)
             if (draft is null || !string.Equals(draft.FormDefinitionId, _form?.Id, StringComparison.Ordinal))
                 throw new AivonApiException(404, "草稿不存在或不属于当前表单。");
             _activeDraft = draft;
+            _values.Clear();
             using var document = JsonDocument.Parse(draft.FormDataJson);
             if (document.RootElement.ValueKind == JsonValueKind.Object)
             {
