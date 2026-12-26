@@ -45,7 +45,8 @@ public sealed record QueryDefinition(
     int PageSize = 20,
     int MaximumPageSize = 100,
     string? RequiredPermission = null,
-    bool IsEnabled = true);
+    bool IsEnabled = true,
+    string? SearchCapabilityId = null);
 
 public interface IQueryDefinitionGenerator
 {
