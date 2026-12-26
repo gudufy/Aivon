@@ -125,11 +125,37 @@ public sealed class AgentRunApplicationService(
             TimeSpan.FromSeconds(Math.Clamp(definition.ExecutionPolicy.MaxDurationSeconds, 1, 3600)));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
 
-        try
+        await using (var enumerator = agentRuntime.RunStreamingAsync(request, linked.Token)
+                         .GetAsyncEnumerator(linked.Token))
         {
-            await foreach (var runtimeEvent in agentRuntime.RunStreamingAsync(request, linked.Token)
-                               .WithCancellation(linked.Token))
+            while (true)
             {
+                bool hasNext;
+                try
+                {
+                    hasNext = await enumerator.MoveNextAsync();
+                }
+                catch (OperationCanceledException) when (
+                    timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                {
+                    timedOut = true;
+                    break;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    cancelled = true;
+                    break;
+                }
+                catch (Exception)
+                {
+                    failureMessage = "The Agent run failed. Check the run events for diagnostic details.";
+                    break;
+                }
+
+                if (!hasNext)
+                    break;
+
+                var runtimeEvent = enumerator.Current;
                 if (runtimeEvent.Type == AgentRuntimeEventType.TextDelta &&
                     !string.IsNullOrEmpty(runtimeEvent.Text))
                     responseText.Append(runtimeEvent.Text);
@@ -157,22 +183,10 @@ public sealed class AgentRunApplicationService(
                 if (runtimeEvent.Type != AgentRuntimeEventType.RunStarted)
                     yield return runtimeEvent;
             }
+        }
 
-            if (!completed && failureMessage is null)
-                failureMessage = "Agent runtime ended without a persisted session state.";
-        }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-        {
-            timedOut = true;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            cancelled = true;
-        }
-        catch (Exception)
-        {
-            failureMessage = "The Agent run failed. Check the run events for diagnostic details.";
-        }
+        if (!completed && failureMessage is null && !timedOut && !cancelled)
+            failureMessage = "Agent runtime ended without a persisted session state.";
 
         var finishedAt = timeProvider.GetUtcNow();
         run.CompletedAt = finishedAt;
