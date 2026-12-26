@@ -1,0 +1,196 @@
+@page "/entities/{EntityId}/new"
+@page "/entities/{EntityId}/{RecordId:guid}/edit"
+@attribute [Authorize]
+@using System.Text.Json
+@using Aivon.Client.Services
+@inject AivonApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>@(_form?.Title ?? "编辑") - Aivon</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-state">正在加载…</div>
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+else if (_form is not null)
+{
+    <div class="page-header">
+        <div>
+            <h1>@_form.Title</h1>
+            <p>@(_isEdit ? "修改记录信息" : "创建新记录")</p>
+        </div>
+    </div>
+    <section class="grid-card">
+        <div class="form-card-body">
+            <DynamicFormRenderer Definition="_form" Values="_values" ValueChanged="OnValueChanged" />
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <div class="alert alert-error">@_error</div>
+            }
+            <div class="form-actions">
+                <button class="button subtle" type="button" @onclick="Cancel" disabled="@_saving">取消</button>
+                <button class="button primary" type="button" @onclick="SaveAsync" disabled="@_saving">
+                    @(_saving ? "保存中…" : "保存")
+                </button>
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public string EntityId { get; set; } = string.Empty;
+    [Parameter] public Guid? RecordId { get; set; }
+
+    private EntityDefinitionDto? _entity;
+    private FormDefinitionDto? _form;
+    private JsonElement _record;
+    private Dictionary<string, object?> _values = new(StringComparer.OrdinalIgnoreCase);
+    private bool _loading = true;
+    private bool _saving;
+    private bool _isEdit => RecordId.HasValue;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _entity = await Api.GetAsync<EntityDefinitionDto>(
+                $"/api/bff/metadata/entities/{Uri.EscapeDataString(EntityId)}");
+            if (_isEdit && string.IsNullOrWhiteSpace(_entity.DefaultDetailCapabilityId))
+                throw new AivonApiException(400, "该实体尚未配置详情读取 Capability。");
+
+            var formId = EntityId + (_isEdit ? ".edit" : ".create");
+            _form = await Api.GetAsync<FormDefinitionDto>($"/api/bff/forms/{Uri.EscapeDataString(formId)}");
+            if (string.IsNullOrWhiteSpace(_form.SubmissionCapability))
+                throw new AivonApiException(400, "该表单尚未配置可执行的提交 Capability。");
+
+            if (_isEdit)
+            {
+                var result = await Api.ExecuteCapabilityAsync<JsonElement>(
+                    _entity.DefaultDetailCapabilityId!,
+                    new Dictionary<string, object?> { [_entity.DetailIdArgumentName] = RecordId!.Value });
+                if (result is not JsonElement record || record.ValueKind != JsonValueKind.Object)
+                    throw new AivonApiException(404, "记录不存在或当前账号无权查看。");
+                _record = record;
+                foreach (var field in _form.Fields)
+                    if (TryGet(_record, field.Name, out var value))
+                        _values[field.Name] = ConvertValue(value);
+            }
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task OnValueChanged(FormFieldValueChanged change)
+    {
+        _values[change.FieldName] = change.Value;
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_form is null || _entity is null || _saving)
+            return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            var arguments = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var field in _form.Fields.Where(x => x.Visible && !x.Disabled && !x.ReadOnly))
+            {
+                _values.TryGetValue(field.Name, out var value);
+                if (field.Required && (value is null || string.IsNullOrWhiteSpace(value.ToString())))
+                    throw new AivonApiException(400, $"{field.Label}不能为空。");
+                if (value is not null)
+                    arguments[field.Name] = NormalizeValue(field, value);
+            }
+
+            if (_isEdit)
+            {
+                arguments[_entity.UpdateIdArgumentName] = RecordId!.Value;
+                if (!string.IsNullOrWhiteSpace(_entity.ConcurrencyFieldName) &&
+                    TryGet(_record, _entity.ConcurrencyFieldName, out var version))
+                    arguments[_entity.ConcurrencyFieldName] = version.GetString();
+            }
+
+            var result = await Api.ExecuteCapabilityAsync<JsonElement>(
+                _form.SubmissionCapability!,
+                arguments,
+                requiresIdempotencyKey: !_isEdit);
+            var targetId = RecordId;
+            if (!_isEdit && result is JsonElement created &&
+                TryGet(created, "id", out var id) && Guid.TryParse(id.ToString(), out var createdId))
+                targetId = createdId;
+
+            if (targetId.HasValue)
+                Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}/{targetId.Value:D}");
+            else
+                Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}");
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        if (RecordId.HasValue)
+            Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}/{RecordId.Value:D}");
+        else
+            Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}");
+    }
+
+    private static object? NormalizeValue(FormFieldDefinitionDto field, object value)
+    {
+        var text = value.ToString();
+        return field.Type switch
+        {
+            3 when int.TryParse(text, out var integer) => integer,
+            4 or 5 when decimal.TryParse(text, System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out var number) => number,
+            12 when int.TryParse(text, out var option) => option,
+            6 when bool.TryParse(text, out var boolean) => boolean,
+            _ => value
+        };
+    }
+
+    private static object? ConvertValue(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Number when value.TryGetInt64(out var integer) => integer,
+        JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => value.ToString()
+    };
+
+    private static bool TryGet(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+            foreach (var property in element.EnumerateObject())
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+        value = default;
+        return false;
+    }
+}
