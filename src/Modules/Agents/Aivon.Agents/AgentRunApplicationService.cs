@@ -1,0 +1,276 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using Aivon.Agents;
+using Aivon.Capabilities;
+using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Aivon.Agents.Runtime;
+
+public sealed class AgentRunApplicationService(
+    ITenantDbContextFactory tenantDbContextFactory,
+    IAgentRegistry agentRegistry,
+    IAgentRuntime agentRuntime,
+    AgentDataProtector dataProtector,
+    TimeProvider timeProvider)
+{
+    public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
+        Guid tenantId,
+        Guid ownerUserId,
+        Guid conversationId,
+        string userMessage,
+        CapabilityExecutionContext executionContext,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty || ownerUserId == Guid.Empty || conversationId == Guid.Empty)
+            throw new ArgumentException("Tenant, owner and conversation identifiers are required.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(userMessage);
+        if (userMessage.Length > 16000)
+            throw new ArgumentOutOfRangeException(nameof(userMessage), "Agent messages cannot exceed 16000 characters.");
+        if (executionContext.TenantId != tenantId ||
+            executionContext.Actor.UserId != ownerUserId ||
+            !executionContext.Actor.IsAuthenticated)
+            throw new InvalidOperationException("The Agent execution context does not match the authenticated owner.");
+
+        var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
+        var conversation = await db.AIConversations.SingleOrDefaultAsync(
+            x => x.Id == conversationId && x.OwnerUserId == ownerUserId,
+            cancellationToken);
+        if (conversation is null || conversation.Status != AIConversationStatus.Active)
+            throw new KeyNotFoundException("The active Agent conversation was not found.");
+
+        var definition = agentRegistry.Get(conversation.AgentId)
+            ?? throw new InvalidOperationException($"Agent '{conversation.AgentId}' is not registered.");
+        if (!definition.IsEnabled)
+            throw new InvalidOperationException($"Agent '{definition.Id}' is disabled.");
+
+        var session = await db.AIAgentSessions.SingleOrDefaultAsync(
+            x => x.ConversationId == conversationId &&
+                 x.AgentId == definition.Id &&
+                 x.AgentVersion == definition.Version,
+            cancellationToken);
+        var sessionId = session?.Id ?? Guid.CreateVersion7();
+        var sessionState = session is null
+            ? null
+            : dataProtector.Unprotect(
+                tenantId, "session-state", session.Id, session.SessionStateJson);
+
+        var turnId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var now = timeProvider.GetUtcNow();
+        var nextMessageSequence = await db.AIConversationMessages
+            .Where(x => x.ConversationId == conversationId)
+            .Select(x => (long?)x.Sequence)
+            .MaxAsync(cancellationToken) ?? 0;
+
+        var run = new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            AgentSessionId = sessionId,
+            AgentId = definition.Id,
+            AgentVersion = definition.Version,
+            ModelKey = definition.ModelKey,
+            InitiatorUserId = ownerUserId,
+            Status = AIAgentRunStatus.Running,
+            CreatedAt = now,
+            StartedAt = now,
+            LastHeartbeatAt = now
+        };
+        db.AIAgentRuns.Add(run);
+        db.AIConversationMessages.Add(new AIConversationMessage
+        {
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            Sequence = nextMessageSequence + 1,
+            Role = AIConversationMessageRole.User,
+            Content = userMessage,
+            CreatedAt = now
+        });
+        conversation.LastMessageAt = now;
+        conversation.UpdatedAt = now;
+        AddRunEvent(db, run, "RunStarted", new { runId, conversationId, turnId }, now);
+        await db.SaveChangesAsync(cancellationToken);
+
+        yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunStarted);
+
+        var request = new AgentRunRequest(
+            tenantId,
+            conversationId,
+            runId,
+            turnId,
+            definition.Id,
+            definition.Version,
+            userMessage,
+            sessionState,
+            executionContext with
+            {
+                ConversationId = conversationId,
+                AgentRunId = runId
+            });
+
+        var responseText = new StringBuilder();
+        string? newSessionState = null;
+        var completed = false;
+        var timedOut = false;
+        var cancelled = false;
+        string? failureMessage = null;
+
+        using var timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(Math.Clamp(definition.ExecutionPolicy.MaxDurationSeconds, 1, 3600)));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+
+        try
+        {
+            await foreach (var runtimeEvent in agentRuntime.RunStreamingAsync(request, linked.Token)
+                               .WithCancellation(linked.Token))
+            {
+                if (runtimeEvent.Type == AgentRuntimeEventType.TextDelta &&
+                    !string.IsNullOrEmpty(runtimeEvent.Text))
+                    responseText.Append(runtimeEvent.Text);
+
+                if (runtimeEvent.Type == AgentRuntimeEventType.MessageCompleted &&
+                    runtimeEvent.Text is not null)
+                {
+                    responseText.Clear();
+                    responseText.Append(runtimeEvent.Text);
+                }
+
+                if (runtimeEvent.Type == AgentRuntimeEventType.RunCompleted)
+                {
+                    newSessionState = runtimeEvent.SessionStateJson;
+                    completed = !string.IsNullOrWhiteSpace(newSessionState);
+                    continue;
+                }
+
+                if (runtimeEvent.Type == AgentRuntimeEventType.RunFailed)
+                {
+                    failureMessage = runtimeEvent.ErrorMessage;
+                    continue;
+                }
+
+                if (runtimeEvent.Type != AgentRuntimeEventType.RunStarted)
+                    yield return runtimeEvent;
+            }
+
+            if (!completed && failureMessage is null)
+                failureMessage = "Agent runtime ended without a persisted session state.";
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            timedOut = true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            cancelled = true;
+        }
+        catch (Exception)
+        {
+            failureMessage = "The Agent run failed. Check the run events for diagnostic details.";
+        }
+
+        var finishedAt = timeProvider.GetUtcNow();
+        run.CompletedAt = finishedAt;
+        run.LastHeartbeatAt = finishedAt;
+        run.LeaseOwner = null;
+        run.LeaseExpiresAt = null;
+
+        if (completed && newSessionState is not null)
+        {
+            if (session is null)
+            {
+                session = new AIAgentSession
+                {
+                    Id = sessionId,
+                    TenantId = tenantId,
+                    ConversationId = conversationId,
+                    AgentId = definition.Id,
+                    AgentVersion = definition.Version,
+                    ModelKey = definition.ModelKey,
+                    SessionStateJson = dataProtector.Protect(
+                        tenantId, "session-state", sessionId, newSessionState),
+                    LastAgentRunId = runId,
+                    CreatedAt = now,
+                    UpdatedAt = finishedAt
+                };
+                db.AIAgentSessions.Add(session);
+            }
+            else
+            {
+                session.SessionStateJson = dataProtector.Protect(
+                    tenantId, "session-state", sessionId, newSessionState);
+                session.LastAgentRunId = runId;
+                session.UpdatedAt = finishedAt;
+            }
+
+            run.Status = AIAgentRunStatus.Succeeded;
+            if (responseText.Length > 0)
+            {
+                db.AIConversationMessages.Add(new AIConversationMessage
+                {
+                    TenantId = tenantId,
+                    ConversationId = conversationId,
+                    TurnId = turnId,
+                    Sequence = nextMessageSequence + 2,
+                    Role = AIConversationMessageRole.Assistant,
+                    Content = responseText.ToString(),
+                    CreatedAt = finishedAt
+                });
+                conversation.LastMessageAt = finishedAt;
+            }
+            AddRunEvent(db, run, "RunCompleted", new { runId }, finishedAt);
+        }
+        else
+        {
+            run.Status = timedOut
+                ? AIAgentRunStatus.Expired
+                : cancelled ? AIAgentRunStatus.Cancelled : AIAgentRunStatus.Failed;
+            run.ErrorCode = timedOut ? "agent.run.timeout" :
+                cancelled ? "agent.run.cancelled" : "agent.run.failed";
+            run.ErrorMessage = failureMessage;
+            AddRunEvent(db, run, timedOut ? "RunExpired" : cancelled ? "RunCancelled" : "RunFailed",
+                new { runId, errorCode = run.ErrorCode }, finishedAt);
+        }
+
+        conversation.UpdatedAt = finishedAt;
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        if (completed)
+            yield return new AgentRuntimeEvent(
+                AgentRuntimeEventType.RunCompleted,
+                Text: responseText.ToString(),
+                SessionStateJson: null);
+        else
+            yield return new AgentRuntimeEvent(
+                AgentRuntimeEventType.RunFailed,
+                ErrorCode: run.ErrorCode,
+                ErrorMessage: failureMessage ?? run.ErrorMessage);
+    }
+
+    private void AddRunEvent(
+        TenantDbContext db,
+        AIAgentRun run,
+        string eventType,
+        object payload,
+        DateTimeOffset occurredAt)
+    {
+        run.LastEventSequence++;
+        var eventId = Guid.CreateVersion7();
+        db.AIAgentRunEvents.Add(new AIAgentRunEvent
+        {
+            Id = eventId,
+            TenantId = run.TenantId,
+            AgentRunId = run.Id,
+            Sequence = run.LastEventSequence,
+            EventType = eventType,
+            PayloadJson = dataProtector.Protect(
+                run.TenantId, "run-event", eventId, JsonSerializer.Serialize(payload)),
+            CreatedAt = occurredAt
+        });
+    }
+}
