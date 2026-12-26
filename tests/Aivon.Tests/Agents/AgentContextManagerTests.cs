@@ -474,7 +474,7 @@ public sealed class AgentContextManagerTests
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Assert.NotEmpty(request.Messages);
+            Assert.True(request.Messages.Count > 0 || !string.IsNullOrWhiteSpace(request.ExistingSummary));
             Assert.Equal("default", request.ModelKey);
             return Task.FromResult<string?>(summary);
         }
