@@ -161,6 +161,8 @@ public sealed record EntityRelationshipDefinitionDto(
     string? ResultCollectionProperty,
     string? TargetSearchCapabilityId)
 {
+    public string? ParentIdArgumentName { get; init; }
+    public string? TargetIdArgumentName { get; init; }
     public string AssociationFlagArgumentName { get; init; } = "attach";
 }
 
