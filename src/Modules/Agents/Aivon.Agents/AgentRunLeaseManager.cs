@@ -38,7 +38,11 @@ public sealed class AgentRunLeaseManager(
                 : null;
 
             var run = await db.AIAgentRuns
-                .Where(x => x.Status == AIAgentRunStatus.Queued)
+                .Where(x => x.Status == AIAgentRunStatus.Queued &&
+                            !db.AIAgentRunLocks.Any(runLock =>
+                                runLock.AgentRunId == x.Id &&
+                                runLock.LeaseOwner != null &&
+                                runLock.LeaseExpiresAt > now))
                 .OrderBy(x => x.CreatedAt)
                 .ThenBy(x => x.Id)
                 .FirstOrDefaultAsync(cancellationToken);
