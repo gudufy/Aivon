@@ -1,0 +1,337 @@
+using System.Text;
+using System.Text.Json;
+using Aivon.Agents;
+using Aivon.Capabilities;
+using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Aivon.Agents.Runtime;
+
+/// <summary>Executes one claimed AgentRun without depending on an HTTP request lifetime.</summary>
+public sealed class AgentRunWorkerExecutor(
+    ControlDbContext controlDb,
+    ITenantDbContextFactory tenantDbContextFactory,
+    IAgentRegistry agentRegistry,
+    IAgentRuntime agentRuntime,
+    AgentDataProtector dataProtector,
+    AgentRunStateMachine stateMachine,
+    TimeProvider timeProvider)
+{
+    public async Task ExecuteAsync(
+        AgentRunLease lease,
+        CancellationToken cancellationToken = default)
+    {
+        var db = await tenantDbContextFactory.CreateAsync(lease.TenantId, cancellationToken);
+        var run = await db.AIAgentRuns.SingleOrDefaultAsync(
+            x => x.Id == lease.RunId, cancellationToken);
+        if (run is null || run.Status != AIAgentRunStatus.Running ||
+            !await IsLeaseCurrentAsync(db, lease, cancellationToken))
+            return;
+
+        var actor = await controlDb.TenantMemberships.AsNoTracking()
+            .Where(x => x.TenantId == lease.TenantId &&
+                        x.UserId == run.InitiatorUserId &&
+                        x.IsActive &&
+                        x.Status == TenantMembershipStatus.Active &&
+                        x.Tenant.IsActive &&
+                        x.User.IsActive)
+            .Select(x => new { x.User.DisplayName })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var organizationIsValid = run.OrganizationId is null ||
+            await controlDb.OrganizationMembers.AsNoTracking().AnyAsync(x =>
+                x.TenantId == lease.TenantId &&
+                x.OrganizationId == run.OrganizationId &&
+                x.UserId == run.InitiatorUserId &&
+                x.Status == 1 &&
+                x.Organization.Status == 1 &&
+                x.Membership.IsActive &&
+                x.Membership.Status == TenantMembershipStatus.Active &&
+                x.Membership.Tenant.IsActive &&
+                x.Membership.User.IsActive,
+                cancellationToken);
+
+        if (actor is null || !organizationIsValid)
+        {
+            await FinalizeInterventionAsync(
+                db, run, lease, "agent.run.actor-revoked",
+                "The initiating user or organization membership is no longer active.",
+                cancellationToken);
+            return;
+        }
+
+        var conversation = await db.AIConversations.SingleOrDefaultAsync(
+            x => x.Id == run.ConversationId && x.OwnerUserId == run.InitiatorUserId,
+            cancellationToken);
+        var userMessage = await db.AIConversationMessages.AsNoTracking()
+            .Where(x => x.ConversationId == run.ConversationId &&
+                        x.TurnId == run.TurnId &&
+                        x.Role == AIConversationMessageRole.User)
+            .OrderByDescending(x => x.Sequence)
+            .Select(x => x.Content)
+            .FirstOrDefaultAsync(cancellationToken);
+        var definition = agentRegistry.GetVersion(run.AgentId, run.AgentVersion);
+        if (conversation is null || userMessage is null || definition is null || !definition.IsEnabled)
+        {
+            await FinalizeInterventionAsync(
+                db, run, lease, "agent.run.context-unavailable",
+                "The persisted AgentRun execution context could not be reconstructed.",
+                cancellationToken);
+            return;
+        }
+
+        var session = run.AgentSessionId is Guid sessionId
+            ? await db.AIAgentSessions.SingleOrDefaultAsync(x =>
+                x.Id == sessionId && x.ConversationId == run.ConversationId, cancellationToken)
+            : null;
+        var sessionState = session is null
+            ? null
+            : dataProtector.Unprotect(
+                lease.TenantId, "session-state", session.Id, session.SessionStateJson);
+
+        var executionContext = new CapabilityExecutionContext(
+            lease.TenantId,
+            new ActorContext(run.InitiatorUserId, null, actor.DisplayName, true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7())
+        {
+            OrganizationId = run.OrganizationId,
+            ConversationId = run.ConversationId,
+            AgentRunId = run.Id
+        };
+        var request = new AgentRunRequest(
+            lease.TenantId,
+            run.ConversationId,
+            run.Id,
+            run.TurnId,
+            run.AgentId,
+            run.AgentVersion,
+            userMessage,
+            sessionState,
+            executionContext,
+            lease.WorkerId,
+            lease.Generation);
+
+        using var timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(Math.Clamp(definition.ExecutionPolicy.MaxDurationSeconds, 1, 3600)));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken, timeout.Token);
+        var responseText = new StringBuilder();
+        string? newSessionState = null;
+        string? failureCode = null;
+        string? failureMessage = null;
+        var completed = false;
+        var flushAt = 0;
+
+        try
+        {
+            await foreach (var runtimeEvent in agentRuntime.RunStreamingAsync(request, linked.Token)
+                               .WithCancellation(linked.Token))
+            {
+                switch (runtimeEvent.Type)
+                {
+                    case AgentRuntimeEventType.TextDelta when !string.IsNullOrEmpty(runtimeEvent.Text):
+                        responseText.Append(runtimeEvent.Text);
+                        if (responseText.Length - flushAt >= 256)
+                        {
+                            await AppendEventAsync(
+                                db, run, "TextDelta",
+                                new { text = responseText.ToString(flushAt, responseText.Length - flushAt) },
+                                timeProvider.GetUtcNow(), linked.Token);
+                            flushAt = responseText.Length;
+                        }
+                        break;
+
+                    case AgentRuntimeEventType.MessageCompleted when runtimeEvent.Text is not null:
+                        responseText.Clear();
+                        responseText.Append(runtimeEvent.Text);
+                        break;
+
+                    case AgentRuntimeEventType.RunCompleted:
+                        newSessionState = runtimeEvent.SessionStateJson;
+                        completed = !string.IsNullOrWhiteSpace(newSessionState);
+                        break;
+
+                    case AgentRuntimeEventType.RunFailed:
+                        failureCode = runtimeEvent.ErrorCode ?? "agent.run.failed";
+                        failureMessage = runtimeEvent.ErrorMessage ?? "The Agent runtime reported a failure.";
+                        break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested &&
+                                                   !cancellationToken.IsCancellationRequested)
+        {
+            failureCode = "agent.run.timeout";
+            failureMessage = "The Agent execution exceeded its configured time limit.";
+        }
+        catch (AgentExecutionBudgetExceededException exception)
+        {
+            failureCode = exception.ErrorCode;
+            failureMessage = "The Agent execution budget was exhausted.";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Cancellation can mean host shutdown, user cancellation, or lease loss.
+            // The persisted run and fencing token decide whether this worker may finalize.
+        }
+        catch (Exception)
+        {
+            failureCode = "agent.run.failed";
+            failureMessage = "The Agent run failed. Check persisted tool events for diagnostics.";
+        }
+
+        await db.Entry(run).ReloadAsync(CancellationToken.None);
+        if (!await IsLeaseCurrentAsync(db, lease, CancellationToken.None))
+            return;
+
+        var finishedAt = timeProvider.GetUtcNow();
+        if (run.Status == AIAgentRunStatus.CancelRequested ||
+            run.CancellationRequestedAt is not null)
+        {
+            stateMachine.Transition(run, AIAgentRunStatus.Cancelled, finishedAt,
+                "agent.run.cancelled", "The Agent run was cancelled.");
+            AppendEvent(db, run, "RunCancelled", new { runId = run.Id }, finishedAt);
+        }
+        else if (cancellationToken.IsCancellationRequested && failureCode is null &&
+                 !timeout.IsCancellationRequested)
+        {
+            // Do not finalize a run during graceful host shutdown. Its lease will expire
+            // and recovery will require reconciliation rather than replaying side effects.
+            return;
+        }
+        else if (completed && newSessionState is not null)
+        {
+            if (session is null)
+            {
+                var newSessionId = run.AgentSessionId ?? Guid.CreateVersion7();
+                session = new AIAgentSession
+                {
+                    Id = newSessionId,
+                    TenantId = lease.TenantId,
+                    ConversationId = run.ConversationId,
+                    AgentId = run.AgentId,
+                    AgentVersion = run.AgentVersion,
+                    ModelKey = run.ModelKey,
+                    SessionStateJson = dataProtector.Protect(
+                        lease.TenantId, "session-state", newSessionId, newSessionState),
+                    LastAgentRunId = run.Id,
+                    CreatedAt = run.CreatedAt,
+                    UpdatedAt = finishedAt
+                };
+                run.AgentSessionId = newSessionId;
+                db.AIAgentSessions.Add(session);
+            }
+            else
+            {
+                session.SessionStateJson = dataProtector.Protect(
+                    lease.TenantId, "session-state", session.Id, newSessionState);
+                session.LastAgentRunId = run.Id;
+                session.UpdatedAt = finishedAt;
+            }
+
+            stateMachine.Transition(run, AIAgentRunStatus.Succeeded, finishedAt);
+            if (responseText.Length > 0)
+            {
+                var nextSequence = await db.AIConversationMessages
+                    .Where(x => x.ConversationId == run.ConversationId)
+                    .Select(x => (long?)x.Sequence)
+                    .MaxAsync(CancellationToken.None) ?? 0;
+                db.AIConversationMessages.Add(new AIConversationMessage
+                {
+                    TenantId = lease.TenantId,
+                    ConversationId = run.ConversationId,
+                    TurnId = run.TurnId,
+                    Sequence = nextSequence + 1,
+                    Role = AIConversationMessageRole.Assistant,
+                    Content = responseText.ToString(),
+                    CreatedAt = finishedAt
+                });
+                conversation.LastMessageAt = finishedAt;
+                AppendEvent(db, run, "MessageCompleted", new { text = responseText.ToString() }, finishedAt);
+            }
+            AppendEvent(db, run, "RunCompleted", new { runId = run.Id }, finishedAt);
+        }
+        else
+        {
+            failureCode ??= "agent.run.incomplete";
+            failureMessage ??= "The Agent runtime ended without a durable session state.";
+            stateMachine.Transition(run, AIAgentRunStatus.Failed, finishedAt, failureCode, failureMessage);
+            AppendEvent(db, run, "RunFailed",
+                new { runId = run.Id, errorCode = failureCode, errorMessage = failureMessage }, finishedAt);
+        }
+
+        if (responseText.Length > flushAt && run.Status == AIAgentRunStatus.Succeeded)
+        {
+            await AppendEventAsync(
+                db, run, "TextDelta",
+                new { text = responseText.ToString(flushAt, responseText.Length - flushAt) },
+                finishedAt, CancellationToken.None);
+        }
+        conversation.UpdatedAt = finishedAt;
+        await db.SaveChangesAsync(CancellationToken.None);
+    }
+
+    private async Task FinalizeInterventionAsync(
+        TenantDbContext db,
+        AIAgentRun run,
+        AgentRunLease lease,
+        string errorCode,
+        string errorMessage,
+        CancellationToken cancellationToken)
+    {
+        if (!await IsLeaseCurrentAsync(db, lease, cancellationToken))
+            return;
+        var now = timeProvider.GetUtcNow();
+        stateMachine.Transition(run, AIAgentRunStatus.RequiresIntervention, now, errorCode, errorMessage);
+        AppendEvent(db, run, "RunRequiresIntervention",
+            new { runId = run.Id, errorCode, errorMessage }, now);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task AppendEventAsync(
+        TenantDbContext db,
+        AIAgentRun run,
+        string eventType,
+        object payload,
+        DateTimeOffset occurredAt,
+        CancellationToken cancellationToken)
+    {
+        AppendEvent(db, run, eventType, payload, occurredAt);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private void AppendEvent(
+        TenantDbContext db,
+        AIAgentRun run,
+        string eventType,
+        object payload,
+        DateTimeOffset occurredAt)
+    {
+        run.LastEventSequence++;
+        var eventId = Guid.CreateVersion7();
+        db.AIAgentRunEvents.Add(new AIAgentRunEvent
+        {
+            Id = eventId,
+            TenantId = run.TenantId,
+            AgentRunId = run.Id,
+            Sequence = run.LastEventSequence,
+            EventType = eventType,
+            PayloadJson = dataProtector.Protect(
+                run.TenantId, "run-event", eventId, JsonSerializer.Serialize(payload)),
+            CreatedAt = occurredAt
+        });
+    }
+
+    private async Task<bool> IsLeaseCurrentAsync(
+        TenantDbContext db,
+        AgentRunLease lease,
+        CancellationToken cancellationToken) =>
+        await db.AIAgentRunLocks.AsNoTracking().AnyAsync(x =>
+            x.AgentRunId == lease.RunId &&
+            x.LeaseOwner == lease.WorkerId &&
+            x.Generation == lease.Generation &&
+            x.LeaseExpiresAt > timeProvider.GetUtcNow(),
+            cancellationToken);
+}
