@@ -558,7 +558,7 @@ public sealed class AgentRunWorkerExecutorTests
         }
     }
 
-    private sealed class SuccessfulAgentRuntime(string expectedMessage) : IAgentRuntime
+    private sealed class SuccessfulAgentRuntime(string expectedMessage = "Say hello") : IAgentRuntime
     {
         public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
             AgentRunRequest request,
