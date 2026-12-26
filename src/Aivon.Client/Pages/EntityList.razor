@@ -168,7 +168,7 @@ else if (_entity is not null && _query is not null)
         _entity is null || _query is null
             ? []
             : _entity.Fields
-                .Where(item => item.IsVisible && item.IsFilterable && item.Kind is 7 or 8 &&
+                .Where(item => item.IsVisible && item.IsFilterable && (item.Kind is 7 or 8) &&
                     _query.SearchArgumentMappings.ContainsKey(item.Name) &&
                     _query.Filters.Any(filter => filter.FieldName == item.Name && filter.Operators.Contains(1)))
                 .OrderBy(item => item.Name.Equals("Type", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
@@ -213,7 +213,16 @@ else if (_entity is not null && _query is not null)
                 .Select(item => item.Name)
                 .FirstOrDefault();
             if (FilterFields.Any(item => item.Kind == 8 && item.ReferenceEntityId == "identity.user"))
-                _tenantMembers = await Auth.GetTenantMembersAsync();
+            {
+                try
+                {
+                    _tenantMembers = await Auth.GetTenantMembersAsync();
+                }
+                catch (HttpRequestException)
+                {
+                    _tenantMembers = [];
+                }
+            }
 
             var defaultSort = _query.DefaultSorting.FirstOrDefault();
             _sortField = defaultSort?.FieldName;
