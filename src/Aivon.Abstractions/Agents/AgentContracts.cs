@@ -94,7 +94,12 @@ public sealed record AgentContext(
     string? CurrentTaskContextJson,
     IReadOnlyList<AgentContextMessage> RecentMessages,
     long LastIncludedMessageSequence,
-    int EstimatedTokenCount);
+    int EstimatedTokenCount,
+    string? CurrentUserContext = null,
+    string? TenantContext = null,
+    string? RelevantBusinessData = null,
+    string? RelevantKnowledge = null,
+    IReadOnlyList<string>? AvailableCapabilities = null);
 
 public sealed record AgentContextRequest(
     Guid TenantId,
@@ -103,7 +108,26 @@ public sealed record AgentContextRequest(
     Guid AgentRunId,
     Guid TurnId,
     int? MaxContextWindowTokens,
-    int MaxOutputTokens);
+    int MaxOutputTokens,
+    IReadOnlyList<string>? AvailableCapabilities = null);
+
+
+/// <summary>Complete, validated update to a conversation's encrypted context snapshot.</summary>
+public sealed record AgentContextSnapshotUpdate(
+    Guid TenantId,
+    Guid ConversationId,
+    Guid OwnerUserId,
+    Guid AgentRunId,
+    string? ConversationSummary,
+    string? CurrentTaskContextJson,
+    long LastSummarizedSequence);
+
+public interface IAgentContextSnapshotWriter
+{
+    Task SaveAsync(
+        AgentContextSnapshotUpdate update,
+        CancellationToken cancellationToken = default);
+}
 
 public interface IAgentContextManager
 {
