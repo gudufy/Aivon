@@ -40,7 +40,8 @@ public sealed record QueryDefinitionDto(
     int PageSize,
     int MaximumPageSize,
     string? RequiredPermission,
-    bool IsEnabled);
+    bool IsEnabled,
+    string? SearchCapabilityId = null);
 
 public sealed record QueryColumnDto(
     string FieldName,
