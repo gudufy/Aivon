@@ -118,11 +118,14 @@ else if (_entity is not null && _query is not null)
             }
 
             _pageSize = _query.PageSize;
-            _keywordField = _entity.Fields.FirstOrDefault(field =>
-                field.IsSearchable &&
-                _query.SearchArgumentMappings.ContainsKey(field.Name) &&
-                _query.Filters.Any(filter =>
-                    filter.FieldName == field.Name && filter.Operators.Contains(2)))?.Name;
+            _keywordField = _entity.Fields
+                .Where(field => field.IsSearchable &&
+                    _query.SearchArgumentMappings.ContainsKey(field.Name) &&
+                    _query.Filters.Any(filter =>
+                        filter.FieldName == field.Name && filter.Operators.Contains(2)))
+                .OrderBy(field => field.Name.Equals("Name", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .Select(field => field.Name)
+                .FirstOrDefault();
             var defaultSort = _query.DefaultSorting.FirstOrDefault();
             _sortField = defaultSort?.FieldName;
             _descending = defaultSort?.Direction == 2;
