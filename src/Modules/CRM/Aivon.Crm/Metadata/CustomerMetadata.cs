@@ -38,6 +38,8 @@ public static class CustomerMetadata
         OwnerAssignmentIdArgumentName = "customerId",
         OwnerAssignmentUserArgumentName = "ownerUserId",
         OwnerAssignmentFieldName = "OwnerUserId",
+        DisableCapabilityId = "crm.customer.disable",
+        DisableIdArgumentName = "customerId",
         SearchArgumentMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["Name"] = "keyword",
