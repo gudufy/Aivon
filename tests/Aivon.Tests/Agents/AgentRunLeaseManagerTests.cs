@@ -172,7 +172,6 @@ public sealed class AgentRunLeaseManagerTests
         var tenantId = Guid.CreateVersion7();
         var now = DateTimeOffset.UtcNow;
         var run = NewRun(tenantId, AIAgentRunStatus.Running);
-        run.LastHeartbeatAt = now.AddMinutes(-1);
         run.StartedAt = now.AddMinutes(-2);
         await SeedAsync(factory, tenantId, run);
         var seedDb = await factory.CreateAsync(tenantId, CancellationToken.None);
