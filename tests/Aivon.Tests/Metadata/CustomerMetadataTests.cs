@@ -33,6 +33,8 @@ public sealed class CustomerMetadataTests
         Assert.Equal(EntityRelationshipKind.OneToMany, contacts.Kind);
         Assert.Equal("CustomerId", contacts.ChildKeyField);
         Assert.Equal("crm.customer-contact.create", contacts.CreateCapabilityId);
+        Assert.Equal("crm.customer-contact.update", contacts.UpdateCapabilityId);
+        Assert.Equal("crm.customer-contact.disable", contacts.DeleteCapabilityId);
 
         var followUps = Assert.Single(definition.Relationships, relationship => relationship.Name == "FollowUps");
         Assert.Null(followUps.UpdateCapabilityId);
