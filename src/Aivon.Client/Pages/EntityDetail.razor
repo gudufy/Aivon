@@ -1,0 +1,160 @@
+@page "/entities/{EntityId}/{RecordId:guid}"
+@attribute [Authorize]
+@using System.Text.Json
+@using Aivon.Client.Services
+@inject AivonApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>@(_entity?.DisplayName ?? "详情") - Aivon</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-state">正在加载…</div>
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+else if (_entity is not null && _form is not null)
+{
+    <div class="page-header">
+        <div>
+            <h1>@_entity.DisplayName 详情</h1>
+            <p>@_entity.Description</p>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_entity.UpdateCapabilityId))
+        {
+            <button class="button primary" type="button" @onclick="Edit">编辑</button>
+        }
+    </div>
+
+    <section class="grid-card">
+        <div class="section-heading"><h2>基本信息</h2></div>
+        <DynamicFormRenderer Definition="_form" Values="_values" />
+    </section>
+
+    @foreach (var relationship in _form.Relationships.OrderBy(x => x.Order))
+    {
+        <section class="grid-card relationship-card">
+            <div class="section-heading"><h2>@relationship.DisplayName</h2></div>
+            @if (TryGet(_record, relationship.ResultCollectionProperty ?? relationship.Name, out var collection) &&
+                 collection.ValueKind == JsonValueKind.Array)
+            {
+                @if (collection.GetArrayLength() == 0)
+                {
+                    <div class="page-state compact-state">暂无数据</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead><tr>
+                                @foreach (var property in collection[0].EnumerateObject())
+                                {
+                                    <th>@property.Name</th>
+                                }
+                            </tr></thead>
+                            <tbody>
+                                @foreach (var item in collection.EnumerateArray())
+                                {
+                                    <tr>
+                                        @foreach (var property in item.EnumerateObject())
+                                        {
+                                            <td>@Display(property.Value)</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="page-state compact-state">该关系暂未返回集合数据。</div>
+            }
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public string EntityId { get; set; } = string.Empty;
+    [Parameter] public Guid RecordId { get; set; }
+
+    private EntityDefinitionDto? _entity;
+    private FormDefinitionDto? _form;
+    private JsonElement _record;
+    private IReadOnlyDictionary<string, object?> _values = new Dictionary<string, object?>();
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _entity = await Api.GetAsync<EntityDefinitionDto>(
+                $"/api/bff/metadata/entities/{Uri.EscapeDataString(EntityId)}");
+            if (string.IsNullOrWhiteSpace(_entity.DefaultDetailCapabilityId))
+                throw new AivonApiException(400, "该实体尚未配置详情读取 Capability。");
+
+            _form = await Api.GetAsync<FormDefinitionDto>(
+                $"/api/bff/forms/{Uri.EscapeDataString(EntityId + ".view")}");
+            var arguments = new Dictionary<string, object?>
+            {
+                [_entity.DetailIdArgumentName] = RecordId
+            };
+            var result = await Api.ExecuteCapabilityAsync<JsonElement>(
+                _entity.DefaultDetailCapabilityId, arguments);
+            if (result is not JsonElement record || record.ValueKind != JsonValueKind.Object)
+                throw new AivonApiException(404, "记录不存在或当前账号无权查看。");
+
+            _record = record;
+            var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var field in _form.Fields)
+                if (TryGet(_record, field.Name, out var value))
+                    values[field.Name] = value.ValueKind switch
+                    {
+                        JsonValueKind.String => value.GetString(),
+                        JsonValueKind.Number when value.TryGetInt64(out var integer) => integer,
+                        JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
+                        JsonValueKind.True => true,
+                        JsonValueKind.False => false,
+                        _ => value.ToString()
+                    };
+            _values = values;
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Edit() => Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}/{RecordId:D}/edit");
+
+    private static string Display(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Null or JsonValueKind.Undefined => "—",
+        JsonValueKind.True => "是",
+        JsonValueKind.False => "否",
+        _ => value.ToString()
+    };
+
+    private static bool TryGet(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+            foreach (var property in element.EnumerateObject())
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+        value = default;
+        return false;
+    }
+}
