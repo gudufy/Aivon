@@ -400,7 +400,7 @@ public sealed class AgentContextManagerTests
             TenantId = tenantId,
             ConversationId = conversationId,
             ConversationSummaryProtected = protector.Protect(
-                tenantId, "context-summary", snapshotId, new string('x', 3000)),
+                tenantId, "context-summary", snapshotId, new string('中', 10_000)),
             LastSummarizedSequence = 1,
             UpdatedAt = now
         });
@@ -424,6 +424,7 @@ public sealed class AgentContextManagerTests
             MaxModelCalls: 3,
             MaxSteps: 8));
 
+        Assert.Equal(1, reducer.CallCount);
         Assert.Equal("Short compacted summary.", context.ConversationSummary);
         Assert.Equal(1, context.ModelCallsConsumed);
         var persisted = await db.AIAgentContextSnapshots.SingleAsync(
@@ -469,11 +470,14 @@ public sealed class AgentContextManagerTests
 
     private sealed class StubAgentContextReducer(string summary) : IAgentContextReducer
     {
+        public int CallCount { get; private set; }
+
         public Task<string?> ReduceAsync(
             AgentContextReductionRequest request,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            CallCount++;
             Assert.True(request.Messages.Count > 0 || !string.IsNullOrWhiteSpace(request.ExistingSummary));
             Assert.Equal("default", request.ModelKey);
             return Task.FromResult<string?>(summary);
