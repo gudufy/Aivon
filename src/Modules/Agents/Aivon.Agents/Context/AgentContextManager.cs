@@ -110,7 +110,8 @@ public sealed class AgentContextManager(
                          x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.Assistant))
             .OrderByDescending(x => x.Sequence)
             .Take(MaximumRecentMessages + 1)
-            .Select(x => new { x.Role, x.Content, x.Sequence })
+            .Select(x => new AgentContextMessage(
+                x.Role.ToString().ToLowerInvariant(), x.Content, x.Sequence))
             .ToListAsync(cancellationToken);
         var hasMoreHistory = candidatesWithLookahead.Count > MaximumRecentMessages;
         var candidates = candidatesWithLookahead
@@ -139,7 +140,8 @@ public sealed class AgentContextManager(
                             x.Sequence < summaryCutoff)
                 .OrderBy(x => x.Sequence)
                 .Take(MaximumMessagesPerReduction)
-                .Select(x => new { x.Role, x.Content, x.Sequence })
+                .Select(x => new AgentContextMessage(
+                    x.Role.ToString().ToLowerInvariant(), x.Content, x.Sequence))
                 .ToListAsync(cancellationToken);
 
             if (reductionMessages.Count > 0)
@@ -155,10 +157,7 @@ public sealed class AgentContextManager(
                             new AgentContextReductionRequest(
                                 request.ModelKey,
                                 summary,
-                                reductionMessages.Select(x => new AgentContextMessage(
-                                    x.Role.ToString().ToLowerInvariant(),
-                                    x.Content,
-                                    x.Sequence)).ToArray(),
+                                reductionMessages,
                                 maximumSummaryTokens),
                             cancellationToken);
 
@@ -211,7 +210,7 @@ public sealed class AgentContextManager(
 
         var selected = selectedDescending
             .Select(message => new AgentContextMessage(
-                message.Role.ToString().ToLowerInvariant(),
+                message.Role,
                 message.Content,
                 message.Sequence))
             .Reverse()
@@ -231,19 +230,15 @@ public sealed class AgentContextManager(
             StepsConsumed: stepsConsumed);
     }
 
-    private static List<TMessage> SelectRecentMessages<TMessage>(
-        IReadOnlyList<TMessage> candidates,
+    private static List<AgentContextMessage> SelectRecentMessages(
+        IReadOnlyList<AgentContextMessage> candidates,
         int tokenBudget)
-        where TMessage : class
     {
-        var selected = new List<TMessage>();
+        var selected = new List<AgentContextMessage>();
         var usedTokens = 0;
         foreach (var message in candidates)
         {
-            var content = (string?)message.GetType().GetProperty("Content")?.GetValue(message);
-            if (content is null)
-                continue;
-            var cost = EstimateTokens(content) + 8;
+            var cost = EstimateTokens(message.Content) + 8;
             if (cost > tokenBudget - usedTokens)
                 break;
             selected.Add(message);
