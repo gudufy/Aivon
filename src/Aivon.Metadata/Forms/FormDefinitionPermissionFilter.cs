@@ -33,6 +33,20 @@ public sealed class FormDefinitionPermissionFilter
             })
             .ToArray();
 
-        return form with { Fields = fields, Sections = sections };
+        var relationships = filteredEntity.Relationships
+            .Where(relationship => relationship.IsVisible)
+            .ToDictionary(relationship => relationship.Name, StringComparer.OrdinalIgnoreCase);
+        var visibleRelationships = form.Relationships
+            .Where(relationship => relationships.ContainsKey(relationship.Name))
+            .Select(relationship => relationships[relationship.Name])
+            .OrderBy(relationship => relationship.Order)
+            .ToArray();
+
+        return form with
+        {
+            Fields = fields,
+            Sections = sections,
+            Relationships = visibleRelationships
+        };
     }
 }
