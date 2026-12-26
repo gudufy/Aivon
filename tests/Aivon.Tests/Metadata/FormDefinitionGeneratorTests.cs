@@ -116,6 +116,33 @@ public sealed class FormDefinitionGeneratorTests
     }
 
     [Fact]
+    public void Form_registry_generates_submission_actions_from_entity_capabilities()
+    {
+        var entity = new EntityDefinition(
+            "inventory.product",
+            "商品",
+            1,
+            [new EntityFieldDefinition("Name", "商品名称", MetadataFieldKind.String, IsRequired: true)])
+        {
+            CrudStrategy = EntityCrudStrategy.CustomCapabilities,
+            CreateCapabilityId = "inventory.product.create",
+            UpdateCapabilityId = "inventory.product.update"
+        };
+        var services = new ServiceCollection();
+        services.AddEntityMetadata(entity);
+        using var provider = services.BuildServiceProvider();
+
+        var registry = provider.GetRequiredService<IFormDefinitionRegistry>();
+        var create = registry.Get("inventory.product.create");
+        var edit = registry.Get("inventory.product.edit");
+
+        Assert.Equal("inventory.product.create", create!.SubmissionCapability);
+        Assert.Contains(create.Actions, action => action.CapabilityId == "inventory.product.create");
+        Assert.Equal("inventory.product.update", edit!.SubmissionCapability);
+        Assert.Contains(edit.Actions, action => action.CapabilityId == "inventory.product.update");
+    }
+
+    [Fact]
     public void Explicit_form_definition_takes_precedence_over_generated_form()
     {
         var entity = new EntityDefinition(
