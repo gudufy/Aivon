@@ -504,7 +504,10 @@ internal static class BffEndpoints
             var visibleRelationships = new List<EntityRelationshipDefinition>();
             foreach (var relationship in filteredForm.Relationships)
             {
-                if (!await CanUseRelationshipCapabilityAsync(relationship.ListCapabilityId))
+                var targetEntity = metadataRegistry.Get(relationship.TargetEntityId);
+                if (targetEntity is null || !targetEntity.IsEnabled ||
+                    !await AuthorizeEntityMetadataAsync(targetEntity, authorizer, context, cancellationToken) ||
+                    !await CanUseRelationshipCapabilityAsync(relationship.ListCapabilityId))
                     continue;
 
                 visibleRelationships.Add(relationship with
