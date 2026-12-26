@@ -22,7 +22,9 @@ public static class CustomerRelatedMetadata
             ],
             RequiredPermission: "crm.customer.view")
         {
-            CrudStrategy = EntityCrudStrategy.CustomCapabilities
+            CrudStrategy = EntityCrudStrategy.CustomCapabilities,
+            CreateCapabilityId = "crm.customer-contact.create",
+            UpdateCapabilityId = "crm.customer-contact.update"
         },
         new EntityDefinition(
             "crm.customer-follow-up",
@@ -48,7 +50,8 @@ public static class CustomerRelatedMetadata
             ],
             RequiredPermission: "crm.customer.view")
         {
-            CrudStrategy = EntityCrudStrategy.CustomCapabilities
+            CrudStrategy = EntityCrudStrategy.CustomCapabilities,
+            CreateCapabilityId = "crm.customer-tag.create"
         },
         new EntityDefinition(
             "crm.customer-tag-mapping",
