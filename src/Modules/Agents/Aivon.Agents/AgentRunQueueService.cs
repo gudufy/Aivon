@@ -475,7 +475,6 @@ public sealed class AgentRunQueueService(
             .Where(x => x.ConversationId == run.ConversationId)
             .Select(x => (long?)x.Sequence)
             .MaxAsync(cancellationToken) ?? 0;
-        using var payloadDocument = JsonDocument.Parse(payloadJson);
         var eventId = Guid.CreateVersion7();
         db.AIConversationMessages.Add(new AIConversationMessage
         {
