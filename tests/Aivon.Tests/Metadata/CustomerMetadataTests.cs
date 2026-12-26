@@ -49,6 +49,7 @@ public sealed class CustomerMetadataTests
         Assert.Equal("crm.customer-contact.create", contacts.CreateCapabilityId);
         Assert.Equal("crm.customer-contact.update", contacts.UpdateCapabilityId);
         Assert.Equal("crm.customer-contact.disable", contacts.DeleteCapabilityId);
+        Assert.Equal("contactId", contacts.ChildIdArgumentName);
 
         var followUps = Assert.Single(definition.Relationships, relationship => relationship.Name == "FollowUps");
         Assert.Null(followUps.UpdateCapabilityId);
@@ -61,5 +62,11 @@ public sealed class CustomerMetadataTests
         Assert.Equal("TagId", tags.JoinChildKeyField);
         Assert.Equal("crm.customer-tag.change", tags.AssociateCapabilityId);
         Assert.Equal(tags.AssociateCapabilityId, tags.DisassociateCapabilityId);
+
+        var related = CustomerRelatedMetadata.Create().ToDictionary(x => x.Name);
+        Assert.Equal("crm.customer-contact.create", related["crm.customer-contact"].CreateCapabilityId);
+        Assert.Equal("crm.customer-contact.update", related["crm.customer-contact"].UpdateCapabilityId);
+        Assert.Equal("crm.customer.follow-up.add", related["crm.customer-follow-up"].CreateCapabilityId);
+        Assert.True(Assert.Single(related["crm.customer-follow-up"].Fields, x => x.Name == "FollowUpAt").IsRequired);
     }
 }
