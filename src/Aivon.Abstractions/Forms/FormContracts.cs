@@ -96,7 +96,11 @@ public sealed record FormDefinition(
     IReadOnlyList<FormSectionDefinition> Sections,
     IReadOnlyList<FormFieldDefinition> Fields,
     IReadOnlyList<FormActionDefinition> Actions,
-    string? SubmissionCapability = null);
+    string? SubmissionCapability = null)
+{
+    /// <summary>Related entity collections rendered on the entity detail view.</summary>
+    public IReadOnlyList<Aivon.Metadata.EntityRelationshipDefinition> Relationships { get; init; } = [];
+}
 
 public interface IFormDefinitionGenerator
 {
