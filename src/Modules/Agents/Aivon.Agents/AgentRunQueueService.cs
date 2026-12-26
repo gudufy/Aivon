@@ -49,6 +49,21 @@ public sealed class AgentRunQueueService(
         if (!definition.IsEnabled)
             throw new InvalidOperationException($"Agent '{definition.Id}' is disabled.");
 
+        var conversationHasActiveRun = await db.AIAgentRuns.AsNoTracking().AnyAsync(x =>
+            x.ConversationId == conversationId &&
+            (x.Status == AIAgentRunStatus.Pending ||
+             x.Status == AIAgentRunStatus.Queued ||
+             x.Status == AIAgentRunStatus.Running ||
+             x.Status == AIAgentRunStatus.WaitingForInput ||
+             x.Status == AIAgentRunStatus.WaitingForApproval ||
+             x.Status == AIAgentRunStatus.WaitingForExternalEvent ||
+             x.Status == AIAgentRunStatus.Paused ||
+             x.Status == AIAgentRunStatus.CancelRequested ||
+             x.Status == AIAgentRunStatus.RequiresIntervention),
+            cancellationToken);
+        if (conversationHasActiveRun)
+            throw new InvalidOperationException("The conversation already has an active AgentRun.");
+
         var session = await db.AIAgentSessions.AsNoTracking().SingleOrDefaultAsync(
             x => x.ConversationId == conversationId &&
                  x.AgentId == definition.Id &&
