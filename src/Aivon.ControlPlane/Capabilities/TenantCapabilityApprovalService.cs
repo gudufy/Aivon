@@ -174,6 +174,42 @@ public sealed class TenantCapabilityApprovalService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async ValueTask MarkExecutedAsync(
+        Guid approvalId,
+        CapabilityExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        EnsureActor(context);
+        var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
+        var request = await GetRequestAsync(db, approvalId, context.TenantId, cancellationToken);
+        if (request.ApproverId != context.Actor.UserId)
+            throw new UnauthorizedAccessException(
+                "Only the approving actor can complete this approved capability execution.");
+
+        if (request.Status == CapabilityApprovalStatus.Executed)
+            return;
+        if (request.Status != CapabilityApprovalStatus.Approved)
+            throw new InvalidOperationException(
+                "Only an approved capability request can be marked as executed.");
+        if (request.ExpiresAt <= timeProvider.GetUtcNow())
+        {
+            request.Status = CapabilityApprovalStatus.Expired;
+            db.CapabilityApprovalActions.Add(NewAction(
+                request, "Expired", Guid.Empty, "Approval request expired before execution was recorded.",
+                timeProvider.GetUtcNow()));
+            await db.SaveChangesAsync(cancellationToken);
+            throw new InvalidOperationException("Approval request has expired.");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        request.Status = CapabilityApprovalStatus.Executed;
+        request.ExecutedAt = now;
+        db.CapabilityApprovalActions.Add(NewAction(
+            request, "Executed", context.Actor.UserId!.Value,
+            "The approved capability operation completed successfully.", now));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async ValueTask RejectAsync(
         Guid approvalId,
         string? comment,
