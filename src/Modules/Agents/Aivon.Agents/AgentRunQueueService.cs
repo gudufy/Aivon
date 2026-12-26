@@ -141,6 +141,113 @@ public sealed class AgentRunQueueService(
             run.ErrorCode, run.ErrorMessage);
     }
 
+    public async Task<AgentRunSummary> ResumeWithInputAsync(
+        Guid tenantId,
+        Guid ownerUserId,
+        Guid runId,
+        string userInput,
+        CapabilityExecutionContext executionContext,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty || ownerUserId == Guid.Empty || runId == Guid.Empty)
+            throw new ArgumentException("Tenant, owner and AgentRun identifiers are required.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(userInput);
+        if (userInput.Length > 16000)
+            throw new ArgumentOutOfRangeException(nameof(userInput), "Agent input cannot exceed 16000 characters.");
+        if (executionContext.TenantId != tenantId ||
+            executionContext.Actor.UserId != ownerUserId ||
+            !executionContext.Actor.IsAuthenticated)
+            throw new InvalidOperationException("The Agent execution context does not match the authenticated owner.");
+
+        var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
+        var run = await db.AIAgentRuns.SingleOrDefaultAsync(
+            x => x.Id == runId && x.InitiatorUserId == ownerUserId,
+            cancellationToken);
+        if (run is null)
+            throw new KeyNotFoundException("The AgentRun was not found.");
+        if (run.Status != AIAgentRunStatus.WaitingForInput)
+            throw new InvalidOperationException("The AgentRun is not waiting for user input.");
+        if (run.OrganizationId != executionContext.OrganizationId)
+            throw new UnauthorizedAccessException(
+                "Switch to the organization that owns this AgentRun before submitting input.");
+
+        var conversation = await db.AIConversations.SingleOrDefaultAsync(
+            x => x.Id == run.ConversationId &&
+                 x.OwnerUserId == ownerUserId &&
+                 x.Status == AIConversationStatus.Active,
+            cancellationToken);
+        if (conversation is null)
+            throw new KeyNotFoundException("The active Agent conversation was not found.");
+
+        var definition = agentRegistry.GetVersion(run.AgentId, run.AgentVersion);
+        if (definition is null || !definition.IsEnabled)
+            throw new InvalidOperationException("The Agent definition is no longer available.");
+
+        var now = timeProvider.GetUtcNow();
+        var nextSequence = await db.AIConversationMessages
+            .Where(x => x.ConversationId == run.ConversationId)
+            .Select(x => (long?)x.Sequence)
+            .MaxAsync(cancellationToken) ?? 0;
+        db.AIConversationMessages.Add(new AIConversationMessage
+        {
+            TenantId = tenantId,
+            ConversationId = run.ConversationId,
+            TurnId = run.TurnId,
+            Sequence = nextSequence + 1,
+            Role = AIConversationMessageRole.User,
+            Content = userInput,
+            CreatedAt = now
+        });
+
+        stateMachine.Transition(run, AIAgentRunStatus.Queued, now);
+        conversation.LastMessageAt = now;
+        conversation.UpdatedAt = now;
+        db.Entry(conversation).Property(x => x.UpdatedAt).IsModified = true;
+        AppendEvent(db, run, "RunInputReceived", new
+        {
+            runId,
+            turnId = run.TurnId
+        }, now);
+        AppendEvent(db, run, "RunQueued", new
+        {
+            runId,
+            conversationId = run.ConversationId,
+            turnId = run.TurnId,
+            resumed = true
+        }, now);
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            EventType = "AgentRun.Queued",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                tenantId,
+                runId,
+                conversationId = run.ConversationId,
+                turnId = run.TurnId,
+                resumed = true
+            }),
+            OccurredAt = now
+        });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new InvalidOperationException(
+                "The Agent conversation changed while input was being submitted. Retry the request.",
+                exception);
+        }
+
+        return new AgentRunSummary(
+            run.Id, run.ConversationId, run.TurnId, run.AgentId, run.AgentVersion,
+            run.Status, run.CurrentStep, run.CreatedAt, run.StartedAt, run.CompletedAt,
+            run.ErrorCode, run.ErrorMessage);
+    }
+
     public async IAsyncEnumerable<AgentRuntimeEvent> StreamEventsAsync(
         Guid tenantId,
         Guid ownerUserId,
