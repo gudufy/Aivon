@@ -50,7 +50,11 @@ public sealed class CustomerContact : ITenantIdentifiedEntity
         UpdatedAt = updatedAt.ToUniversalTime();
     }
 
-    public void Deactivate() => Status = CustomerContactStatus.Inactive;
+    public void Deactivate()
+    {
+        Status = CustomerContactStatus.Inactive;
+        IsPrimary = false;
+    }
 
     private static string Required(string value, int maxLength, string name)
     {
