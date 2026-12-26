@@ -135,7 +135,30 @@ public sealed record FormDefinitionDto(
     IReadOnlyList<FormSectionDefinitionDto> Sections,
     IReadOnlyList<FormFieldDefinitionDto> Fields,
     IReadOnlyList<FormActionDefinitionDto> Actions,
-    string? SubmissionCapability);
+    string? SubmissionCapability)
+{
+    public IReadOnlyList<EntityRelationshipDefinitionDto> Relationships { get; init; } = [];
+}
+
+public sealed record EntityRelationshipDefinitionDto(
+    string Name,
+    string DisplayName,
+    int Kind,
+    string TargetEntityId,
+    string ListCapabilityId,
+    string? ParentKeyField,
+    string? ChildKeyField,
+    string? JoinEntityId,
+    string? JoinParentKeyField,
+    string? JoinChildKeyField,
+    string? CreateCapabilityId,
+    string? UpdateCapabilityId,
+    string? DeleteCapabilityId,
+    string? AssociateCapabilityId,
+    string? DisassociateCapabilityId,
+    bool IsVisible,
+    int Order,
+    string? ResultCollectionProperty);
 
 public sealed record FormLayoutDefinitionDto(int Columns);
 public sealed record FormSectionDefinitionDto(string Id, string Title, int Order, IReadOnlyList<string> FieldNames);
