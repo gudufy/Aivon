@@ -49,12 +49,12 @@ public sealed record QueryDefinitionDto(
     public string PageSizeArgumentName { get; init; } = "pageSize";
 }
 
-public sealed record QueryFilterDto(string FieldName, int Operator, JsonElement Value, JsonElement? UpperValue = null);
+public sealed record QueryFilterRequestDto(string FieldName, int Operator, JsonElement Value, JsonElement? UpperValue = null);
 public sealed record QuerySortRequestDto(string FieldName, int Direction);
 public sealed record QueryRequestDto(
     int Page = 1,
     int? PageSize = null,
-    IReadOnlyList<QueryFilterDto>? Filters = null,
+    IReadOnlyList<QueryFilterRequestDto>? Filters = null,
     IReadOnlyList<QuerySortRequestDto>? Sorting = null);
 
 public sealed record QueryColumnDto(
