@@ -143,15 +143,24 @@ public sealed class AgentRunLeaseManager(
         if (tenantId == Guid.Empty)
             throw new ArgumentException("Tenant ID cannot be empty.", nameof(tenantId));
         var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
-        var expiredLocks = await db.AIAgentRunLocks
+        var expiredLockIds = await db.AIAgentRunLocks.AsNoTracking()
             .Where(x => x.LeaseOwner != null && x.LeaseExpiresAt != null && x.LeaseExpiresAt <= now)
             .OrderBy(x => x.LeaseExpiresAt)
+            .Select(x => x.Id)
             .Take(Math.Clamp(batchSize, 1, 500))
             .ToListAsync(cancellationToken);
 
         var recovered = 0;
-        foreach (var runLock in expiredLocks)
+        foreach (var lockId in expiredLockIds)
         {
+            db.ChangeTracker.Clear();
+            var runLock = await db.AIAgentRunLocks.SingleOrDefaultAsync(
+                x => x.Id == lockId && x.LeaseOwner != null &&
+                     x.LeaseExpiresAt != null && x.LeaseExpiresAt <= now,
+                cancellationToken);
+            if (runLock is null)
+                continue;
+
             var run = await db.AIAgentRuns.SingleOrDefaultAsync(
                 x => x.Id == runLock.AgentRunId, cancellationToken);
             runLock.LeaseOwner = null;
