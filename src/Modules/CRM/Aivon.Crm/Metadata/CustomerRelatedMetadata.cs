@@ -34,7 +34,7 @@ public static class CustomerRelatedMetadata
                 new("FollowUpType", "跟进类型", MetadataFieldKind.String, IsRequired: true, MaxLength: 40),
                 new("Content", "跟进内容", MetadataFieldKind.String, IsRequired: true, MaxLength: 4000,
                     DataClassification: MetadataDataClassification.PersonalInformation),
-                new("FollowUpAt", "跟进时间", MetadataFieldKind.DateTime, IsSortable: true),
+                new("FollowUpAt", "跟进时间", MetadataFieldKind.DateTime, IsRequired: true, IsSortable: true),
                 new("NextFollowUpAt", "下次跟进时间", MetadataFieldKind.DateTime, IsSortable: true),
                 new("CreatedAt", "创建时间", MetadataFieldKind.DateTime, IsSortable: true, IsReadOnly: true)
             ],
