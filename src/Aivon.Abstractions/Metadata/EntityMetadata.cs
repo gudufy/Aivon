@@ -39,7 +39,7 @@ public sealed record EntityRelationshipDefinition(
     string DisplayName,
     EntityRelationshipKind Kind,
     string TargetEntityId,
-    string ListQueryId,
+    string ListCapabilityId,
     string? ParentKeyField = null,
     string? ChildKeyField = null,
     string? JoinEntityId = null,
