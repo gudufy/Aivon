@@ -105,6 +105,8 @@ public sealed class DefaultFormDefinitionGenerator : IFormDefinitionGenerator
 
     private static FormFieldType ResolveType(EntityFieldDefinition field)
     {
+        if (field.Options is { Count: > 0 })
+            return FormFieldType.Select;
         if (string.Equals(field.Name, "Email", StringComparison.OrdinalIgnoreCase))
             return FormFieldType.Email;
         if (string.Equals(field.Name, "Phone", StringComparison.OrdinalIgnoreCase) ||
