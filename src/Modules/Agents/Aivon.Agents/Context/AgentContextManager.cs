@@ -186,9 +186,14 @@ public sealed class AgentContextManager(
                             summaryWatermark = newWatermark;
                             remainingTokens = availableTokens - summaryTokens - otherFixedTokens;
 
-                            // The persisted summary may be longer than the previous one.
-                            // Re-trim the newest messages against the remaining budget.
-                            selectedDescending = SelectRecentMessages(candidates, remainingTokens);
+                            // Exclude messages now covered by the persisted summary before
+                            // rebuilding the recent window; otherwise the same history is
+                            // injected twice (once in the summary and once as raw messages).
+                            var unsummarizedCandidates = candidates
+                                .Where(message => message.Sequence > summaryWatermark)
+                                .ToArray();
+                            selectedDescending = SelectRecentMessages(
+                                unsummarizedCandidates, remainingTokens);
                         }
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
