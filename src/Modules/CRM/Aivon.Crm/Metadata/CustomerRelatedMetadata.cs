@@ -17,7 +17,7 @@ public static class CustomerRelatedMetadata
                 new("Phone", "电话", MetadataFieldKind.String, MaxLength: 50, DataClassification: MetadataDataClassification.PersonalInformation),
                 new("Email", "邮箱", MetadataFieldKind.String, MaxLength: 254, DataClassification: MetadataDataClassification.PersonalInformation),
                 new("IsPrimary", "主要联系人", MetadataFieldKind.Boolean, IsFilterable: true, IsSortable: true),
-                new("Status", "状态", MetadataFieldKind.Enum, IsFilterable: true, IsSortable: true,
+                new("Status", "状态", MetadataFieldKind.Enum, IsFilterable: true, IsSortable: true, IsReadOnly: true,
                     Options: [new("1", "正常"), new("2", "停用")])
             ],
             RequiredPermission: "crm.customer.view")
@@ -36,7 +36,7 @@ public static class CustomerRelatedMetadata
                     DataClassification: MetadataDataClassification.PersonalInformation),
                 new("FollowUpAt", "跟进时间", MetadataFieldKind.DateTime, IsSortable: true),
                 new("NextFollowUpAt", "下次跟进时间", MetadataFieldKind.DateTime, IsSortable: true),
-                new("CreatedAt", "创建时间", MetadataFieldKind.DateTime, IsSortable: true)
+                new("CreatedAt", "创建时间", MetadataFieldKind.DateTime, IsSortable: true, IsReadOnly: true)
             ],
             RequiredPermission: "crm.customer.view",
             IsReadOnly: true),
