@@ -122,6 +122,109 @@ public sealed class AgentContextManagerTests
                 MaxContextWindowTokens: 4096, MaxOutputTokens: 512)));
     }
 
+    [Fact]
+    public async Task SnapshotWriter_persists_encrypted_summary_and_structured_task_context()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var ownerId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var turnId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        db.AIConversations.Add(new AIConversation
+        {
+            Id = conversationId,
+            TenantId = tenantId,
+            OwnerUserId = ownerId,
+            AgentId = "test-agent",
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+        db.AIAgentRuns.Add(new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            AgentId = "test-agent",
+            AgentVersion = "1",
+            ModelKey = "default",
+            InitiatorUserId = ownerId,
+            CreatedAt = now,
+            Status = AIAgentRunStatus.Running
+        });
+        db.AIConversationMessages.Add(Message(
+            tenantId, conversationId, turnId, 1,
+            AIConversationMessageRole.User, "Current request", now));
+        await db.SaveChangesAsync();
+
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var writer = new AgentContextSnapshotWriter(factory, protector, TimeProvider.System);
+        await writer.SaveAsync(new AgentContextSnapshotUpdate(
+            tenantId, conversationId, ownerId, runId,
+            "Customer asked for a renewal quote.",
+            "{\\"quoteId\\":\\"Q-100\\",\\"status\\":\\"Draft\\"}",
+            LastSummarizedSequence: 1));
+
+        var persisted = await db.AIAgentContextSnapshots.SingleAsync(
+            x => x.ConversationId == conversationId);
+        Assert.NotEqual("Customer asked for a renewal quote.", persisted.ConversationSummaryProtected);
+        Assert.Equal("Customer asked for a renewal quote.",
+            protector.Unprotect(tenantId, "context-summary", persisted.Id,
+                persisted.ConversationSummaryProtected!));
+        Assert.Equal("{\\"quoteId\\":\\"Q-100\\",\\"status\\":\\"Draft\\"}",
+            protector.Unprotect(tenantId, "context-task", persisted.Id,
+                persisted.CurrentTaskContextProtected!));
+        Assert.Equal(1, persisted.LastSummarizedSequence);
+    }
+
+    [Fact]
+    public async Task SnapshotWriter_rejects_a_watermark_beyond_persisted_messages()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var ownerId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var turnId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        db.AIConversations.Add(new AIConversation
+        {
+            Id = conversationId,
+            TenantId = tenantId,
+            OwnerUserId = ownerId,
+            AgentId = "test-agent",
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+        db.AIAgentRuns.Add(new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = turnId,
+            AgentId = "test-agent",
+            AgentVersion = "1",
+            ModelKey = "default",
+            InitiatorUserId = ownerId,
+            CreatedAt = now,
+            Status = AIAgentRunStatus.Running
+        });
+        await db.SaveChangesAsync();
+
+        var writer = new AgentContextSnapshotWriter(
+            factory,
+            new AgentDataProtector(new EphemeralDataProtectionProvider()),
+            TimeProvider.System);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => writer.SaveAsync(
+            new AgentContextSnapshotUpdate(
+                tenantId, conversationId, ownerId, runId,
+                "A summary", null, LastSummarizedSequence: 1)));
+    }
+
     private static AIConversationMessage Message(
         Guid tenantId,
         Guid conversationId,
