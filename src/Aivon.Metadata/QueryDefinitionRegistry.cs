@@ -105,9 +105,12 @@ public sealed class QueryDefinitionRegistry : IQueryDefinitionRegistry
                 string.IsNullOrWhiteSpace(definition.PageSizeArgumentName) ||
                 !IsSafeArgumentName(definition.PageArgumentName) ||
                 !IsSafeArgumentName(definition.PageSizeArgumentName) ||
-                string.Equals(definition.PageArgumentName, definition.PageSizeArgumentName, StringComparison.OrdinalIgnoreCase))
+                string.Equals(definition.PageArgumentName, definition.PageSizeArgumentName, StringComparison.OrdinalIgnoreCase) ||
+                definition.SearchArgumentMappings.Values.Any(argument =>
+                    string.Equals(argument, definition.PageArgumentName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(argument, definition.PageSizeArgumentName, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException(
-                    $"Query definition '{definition.Id}' has invalid paging argument names.");
+                    $"Query definition '{definition.Id}' has invalid paging/search argument names.");
 
             var normalized = definition with
             {
