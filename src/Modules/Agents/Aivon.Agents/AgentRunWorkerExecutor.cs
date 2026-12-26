@@ -202,9 +202,33 @@ public sealed class AgentRunWorkerExecutor(
         if (!await IsLeaseCurrentAsync(db, lease, CancellationToken.None))
             return;
 
+        var unresolvedToolCall = await db.AIAgentToolCalls.AsNoTracking()
+            .Where(x => x.AgentRunId == run.Id &&
+                        x.Status == AIAgentToolCallStatus.Running)
+            .OrderBy(x => x.StartedAt)
+            .Select(x => new { x.ToolCallId, x.CapabilityId, x.ErrorCode })
+            .FirstOrDefaultAsync(CancellationToken.None);
+
         var finishedAt = timeProvider.GetUtcNow();
-        if (run.Status == AIAgentRunStatus.CancelRequested ||
-            run.CancellationRequestedAt is not null)
+        if (unresolvedToolCall is not null)
+        {
+            // A ToolCall left Running has an unknown external outcome. This takes
+            // precedence over cancellation and ordinary failure: claiming Cancelled
+            // or Failed could invite an unsafe replay of a side effect.
+            stateMachine.Transition(
+                run, AIAgentRunStatus.RequiresIntervention, finishedAt,
+                "agent.run.tool-outcome-unknown",
+                "A capability invocation ended without a confirmed outcome. Reconcile its external effects before retry.");
+            AppendEvent(db, run, "RunRequiresIntervention", new
+            {
+                runId = run.Id,
+                toolCallId = unresolvedToolCall.ToolCallId,
+                capabilityId = unresolvedToolCall.CapabilityId,
+                errorCode = unresolvedToolCall.ErrorCode
+            }, finishedAt);
+        }
+        else if (run.Status == AIAgentRunStatus.CancelRequested ||
+                 run.CancellationRequestedAt is not null)
         {
             stateMachine.Transition(run, AIAgentRunStatus.Cancelled, finishedAt,
                 "agent.run.cancelled", "The Agent run was cancelled.");
