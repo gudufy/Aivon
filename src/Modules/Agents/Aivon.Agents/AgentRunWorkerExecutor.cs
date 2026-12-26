@@ -134,6 +134,8 @@ public sealed class AgentRunWorkerExecutor(
         string? failureCode = null;
         string? failureMessage = null;
         var completed = false;
+        AIAgentRunStatus? waitingStatus = null;
+        string? waitingPrompt = null;
         var flushAt = 0;
         var lastTextFlushAt = timeProvider.GetUtcNow();
 
@@ -172,6 +174,30 @@ public sealed class AgentRunWorkerExecutor(
                     case AgentRuntimeEventType.RunFailed:
                         failureCode = runtimeEvent.ErrorCode ?? "agent.run.failed";
                         failureMessage = runtimeEvent.ErrorMessage ?? "The Agent runtime reported a failure.";
+                        break;
+
+                    case AgentRuntimeEventType.RunWaitingForInput:
+                        waitingStatus = AIAgentRunStatus.WaitingForInput;
+                        waitingPrompt = runtimeEvent.Text;
+                        newSessionState = runtimeEvent.SessionStateJson ?? newSessionState;
+                        break;
+
+                    case AgentRuntimeEventType.RunWaitingForApproval:
+                        waitingStatus = AIAgentRunStatus.WaitingForApproval;
+                        waitingPrompt = runtimeEvent.Text;
+                        newSessionState = runtimeEvent.SessionStateJson ?? newSessionState;
+                        break;
+
+                    case AgentRuntimeEventType.RunWaitingForExternalEvent:
+                        waitingStatus = AIAgentRunStatus.WaitingForExternalEvent;
+                        waitingPrompt = runtimeEvent.Text;
+                        newSessionState = runtimeEvent.SessionStateJson ?? newSessionState;
+                        break;
+
+                    case AgentRuntimeEventType.RunPaused:
+                        waitingStatus = AIAgentRunStatus.Paused;
+                        waitingPrompt = runtimeEvent.Text;
+                        newSessionState = runtimeEvent.SessionStateJson ?? newSessionState;
                         break;
                 }
             }
@@ -233,6 +259,54 @@ public sealed class AgentRunWorkerExecutor(
             stateMachine.Transition(run, AIAgentRunStatus.Cancelled, finishedAt,
                 "agent.run.cancelled", "The Agent run was cancelled.");
             AppendEvent(db, run, "RunCancelled", new { runId = run.Id }, finishedAt);
+        }
+        else if (waitingStatus is AIAgentRunStatus waiting && !completed)
+        {
+            if (newSessionState is not null)
+            {
+                if (session is null)
+                {
+                    var newSessionId = run.AgentSessionId ?? Guid.CreateVersion7();
+                    session = new AIAgentSession
+                    {
+                        Id = newSessionId,
+                        TenantId = lease.TenantId,
+                        ConversationId = run.ConversationId,
+                        AgentId = run.AgentId,
+                        AgentVersion = run.AgentVersion,
+                        ModelKey = run.ModelKey,
+                        SessionStateJson = dataProtector.Protect(
+                            lease.TenantId, "session-state", newSessionId, newSessionState),
+                        LastAgentRunId = run.Id,
+                        CreatedAt = run.CreatedAt,
+                        UpdatedAt = finishedAt
+                    };
+                    run.AgentSessionId = newSessionId;
+                    db.AIAgentSessions.Add(session);
+                }
+                else
+                {
+                    session.SessionStateJson = dataProtector.Protect(
+                        lease.TenantId, "session-state", session.Id, newSessionState);
+                    session.LastAgentRunId = run.Id;
+                    session.UpdatedAt = finishedAt;
+                }
+            }
+
+            stateMachine.Transition(run, waiting, finishedAt);
+            var waitingEventType = waiting switch
+            {
+                AIAgentRunStatus.WaitingForInput => "RunWaitingForInput",
+                AIAgentRunStatus.WaitingForApproval => "RunWaitingForApproval",
+                AIAgentRunStatus.WaitingForExternalEvent => "RunWaitingForExternalEvent",
+                AIAgentRunStatus.Paused => "RunPaused",
+                _ => throw new InvalidOperationException("Unsupported AgentRun waiting state.")
+            };
+            AppendEvent(db, run, waitingEventType, new
+            {
+                runId = run.Id,
+                prompt = waitingPrompt
+            }, finishedAt);
         }
         else if (cancellationToken.IsCancellationRequested && failureCode is null &&
                  !timeout.IsCancellationRequested && !completed)
