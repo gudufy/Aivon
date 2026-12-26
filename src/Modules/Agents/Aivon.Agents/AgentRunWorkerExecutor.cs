@@ -211,7 +211,7 @@ public sealed class AgentRunWorkerExecutor(
             AppendEvent(db, run, "RunCancelled", new { runId = run.Id }, finishedAt);
         }
         else if (cancellationToken.IsCancellationRequested && failureCode is null &&
-                 !timeout.IsCancellationRequested)
+                 !timeout.IsCancellationRequested && !completed)
         {
             // Do not finalize a run during graceful host shutdown. Its lease will expire
             // and recovery will require reconciliation rather than replaying side effects.
