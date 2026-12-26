@@ -83,10 +83,6 @@ partial class _20261226121000_AddAgentRunLeaseFencing
                 b.Property<DateTimeOffset?>("LeaseExpiresAt")
                     .HasColumnType("datetimeoffset");
 
-                b.Property<long>("LeaseGeneration")
-                    .IsConcurrencyToken()
-                    .HasColumnType("bigint");
-
                 b.Property<string>("LeaseOwner")
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
@@ -131,6 +127,50 @@ partial class _20261226121000_AddAgentRunLeaseFencing
                 b.HasIndex("TenantId", "Status", "LeaseExpiresAt", "CreatedAt");
 
                 b.ToTable("AIAgentRuns");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunLock", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("AgentRunId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<long>("Generation")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.Property<DateTimeOffset?>("LastHeartbeatAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("LeaseOwner")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "AgentRunId")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "LeaseOwner", "LeaseExpiresAt");
+
+                b.ToTable("AIAgentRunLocks");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunEvent", b =>
