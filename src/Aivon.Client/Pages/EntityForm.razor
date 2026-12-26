@@ -49,7 +49,7 @@ else if (_form is not null)
             }
             <div class="form-actions">
                 <button class="button subtle" type="button" @onclick="Cancel" disabled="@_saving">取消</button>
-                @if (!_isEdit)
+                @if (!_isEdit && CanDraft)
                 {
                     <button class="button subtle" type="button" @onclick="SaveDraftAsync" disabled="@(_saving || _savingDraft)">
                         @(_savingDraft ? "保存草稿中…" : "保存草稿")
@@ -77,6 +77,9 @@ else if (_form is not null)
     private bool _isEdit => RecordId.HasValue;
     private FormInstanceDetailDto? _activeDraft;
     private List<FormInstanceSummaryDto> _drafts = [];
+    private HashSet<string> _capabilities = new(StringComparer.Ordinal);
+    private bool CanDraft => new[] { "form.instance.create", "form.instance.save", "form.instance.get",
+        "form.instance.list", "form.instance.cancel", "form.instance.complete" }.All(_capabilities.Contains);
     private string? _error;
 
     protected override async Task OnParametersSetAsync()
@@ -92,10 +95,12 @@ else if (_form is not null)
 
             var formId = EntityId + (_isEdit ? ".edit" : ".create");
             _form = await Api.GetAsync<FormDefinitionDto>($"/api/bff/forms/{Uri.EscapeDataString(formId)}");
+            var capabilities = await Api.GetAsync<List<CapabilityDescriptorDto>>("/api/bff/capabilities");
+            _capabilities = capabilities.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
             if (string.IsNullOrWhiteSpace(_form.SubmissionCapability))
                 throw new AivonApiException(400, "该表单尚未配置可执行的提交 Capability。");
 
-            if (!_isEdit)
+            if (!_isEdit && CanDraft)
                 await LoadDraftsAsync();
 
             if (_isEdit)
@@ -286,7 +291,7 @@ else if (_form is not null)
                 TryGet(created, "id", out var id) && Guid.TryParse(id.ToString(), out var createdId))
                 targetId = createdId;
 
-            if (!_isEdit && _activeDraft is not null && targetId.HasValue)
+            if (!_isEdit && CanDraft && _activeDraft is not null && targetId.HasValue)
             {
                 await Api.ExecuteCapabilityAsync<bool>(
                     "form.instance.complete",
