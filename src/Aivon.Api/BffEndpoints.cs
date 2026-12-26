@@ -488,6 +488,42 @@ internal static class BffEndpoints
                 resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
                 entity, cancellationToken);
             var filteredForm = formPermissionFilter.Filter(form, filteredEntity);
+
+            async ValueTask<bool> CanUseRelationshipCapabilityAsync(string? capabilityId)
+            {
+                if (string.IsNullOrWhiteSpace(capabilityId) ||
+                    !capabilityRegistry.TryGet(capabilityId, out var capability) ||
+                    !capability.Descriptor.IsEnabled ||
+                    (capability.Descriptor.Exposure & CapabilityExposure.UI) == 0)
+                    return false;
+
+                return await authorizer.AuthorizeAsync(
+                    capability.Descriptor, context, cancellationToken);
+            }
+
+            var visibleRelationships = new List<EntityRelationshipDefinition>();
+            foreach (var relationship in filteredForm.Relationships)
+            {
+                if (!await CanUseRelationshipCapabilityAsync(relationship.ListCapabilityId))
+                    continue;
+
+                visibleRelationships.Add(relationship with
+                {
+                    CreateCapabilityId = await CanUseRelationshipCapabilityAsync(relationship.CreateCapabilityId)
+                        ? relationship.CreateCapabilityId : null,
+                    UpdateCapabilityId = await CanUseRelationshipCapabilityAsync(relationship.UpdateCapabilityId)
+                        ? relationship.UpdateCapabilityId : null,
+                    DeleteCapabilityId = await CanUseRelationshipCapabilityAsync(relationship.DeleteCapabilityId)
+                        ? relationship.DeleteCapabilityId : null,
+                    AssociateCapabilityId = await CanUseRelationshipCapabilityAsync(relationship.AssociateCapabilityId)
+                        ? relationship.AssociateCapabilityId : null,
+                    DisassociateCapabilityId = await CanUseRelationshipCapabilityAsync(relationship.DisassociateCapabilityId)
+                        ? relationship.DisassociateCapabilityId : null
+                });
+            }
+
+            filteredForm = filteredForm with { Relationships = visibleRelationships };
+
             var actions = new List<FormActionDefinition>();
             foreach (var action in form.Actions)
             {
