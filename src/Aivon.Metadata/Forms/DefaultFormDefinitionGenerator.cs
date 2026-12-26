@@ -62,7 +62,14 @@ public sealed class DefaultFormDefinitionGenerator : IFormDefinitionGenerator
             [new FormSectionDefinition("main", "基本信息", 0, fields.Select(x => x.Name).ToArray())],
             fields,
             actions,
-            submissionCapability);
+            submissionCapability)
+        {
+            Relationships = purpose == FormPurpose.View
+                ? entity.Relationships.Where(relationship => relationship.IsVisible)
+                    .OrderBy(relationship => relationship.Order)
+                    .ToArray()
+                : []
+        };
     }
 
     private static FormFieldDefinition ToFormField(
