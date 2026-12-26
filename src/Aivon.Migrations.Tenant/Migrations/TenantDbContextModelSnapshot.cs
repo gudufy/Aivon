@@ -16,7 +16,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226150000_AddAgentRunRetrySchedule";
+    public override string LastMigrationId => "20261226160000_AddAgentRunUsageAccounting";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -286,6 +286,63 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("AIAgentSessions");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunUsage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("AgentRunId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<long>("Sequence")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("AdditionalCountsJson")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<long?>("CachedInputTokenCount")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ModelKey")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("ProviderModelId")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<long?>("InputTokenCount")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("OutputTokenCount")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("ReasoningTokenCount")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("TotalTokenCount")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasAlternateKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "AgentRunId", "Sequence")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "ModelKey", "CreatedAt");
+
+                b.ToTable("AIAgentRunUsages");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentToolCall", b =>
