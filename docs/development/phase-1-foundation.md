@@ -43,6 +43,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 
 ### Metadata, forms and CRM vertical slice
 - Entity metadata registry and permission-filtered metadata endpoints.
+- Entity metadata declares an explicit CRUD strategy (None/StandardCrud/CustomCapabilities/ReadOnly); registry normalizes legacy defaults and rejects read-only/standard-write conflicts. Automatic Standard CRUD generation is not implemented yet.
 - QueryDefinition contracts and registry validate entity fields, allowed filter operators, sorting fields and bounded server page sizes; BFF exposes query definitions only after entity and field permission filtering.
 - QueryRequestValidator validates requested filter values against metadata field types, allowed operators, visible sortable columns, page limits and bounded filter/sort counts; it does not execute arbitrary SQL or LINQ.
 - Metadata-based create/edit/view form definition generation.
