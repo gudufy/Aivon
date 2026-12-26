@@ -29,7 +29,7 @@ public sealed class MafAgentRuntime(
             ?? throw new InvalidOperationException(
                 $"No IChatClient is registered for agent model key '{definition.ModelKey}'.");
 
-        var tools = capabilityToolFactory.CreateTools(definition, request);
+        var tools = capabilityToolFactory.CreateTools(definition, request).ToList();
         var agent = new ChatClientAgent(
             chatClient,
             definition.Instructions,
