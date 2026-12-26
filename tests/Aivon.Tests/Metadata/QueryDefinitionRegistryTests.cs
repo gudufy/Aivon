@@ -70,7 +70,8 @@ public sealed class QueryDefinitionRegistryTests
         {
             SearchArgumentMappings = new Dictionary<string, string>
             {
-                ["Name"] = "keyword"
+                ["Name"] = "keyword",
+                ["Phone"] = "phone"
             }
         };
         var filteredEntity = Entity() with
@@ -86,6 +87,7 @@ public sealed class QueryDefinitionRegistryTests
 
         Assert.NotNull(filtered);
         Assert.Equal("keyword", filtered.SearchArgumentMappings["Name"]);
+        Assert.DoesNotContain("Phone", filtered.SearchArgumentMappings.Keys);
     }
 
     [Fact]
