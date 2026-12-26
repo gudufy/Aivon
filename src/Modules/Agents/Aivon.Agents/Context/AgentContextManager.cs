@@ -108,8 +108,11 @@ public sealed class AgentContextManager(
             summary,
             taskContext,
             selected,
-            selected.Count == 0 ? 0 : selected[^1].Sequence,
-            summaryTokens + taskTokens + usedTokens,
+            Math.Max(snapshot?.LastSummarizedSequence ?? 0,
+                selected.Count == 0 ? 0 : selected[^1].Sequence),
+            summaryTokens + taskTokens + usedTokens +
+                EstimateTokens(request.AvailableCapabilities is null
+                    ? null : string.Join(",", request.AvailableCapabilities)),
             AvailableCapabilities: request.AvailableCapabilities);
     }
 
