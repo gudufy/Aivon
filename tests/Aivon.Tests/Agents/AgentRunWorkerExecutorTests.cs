@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Net;
+using System.Net.Http;
 using System.Text.Json;
 using Aivon.Agents;
 using Aivon.Agents.Runtime;
@@ -541,6 +543,167 @@ public sealed class AgentRunWorkerExecutorTests
         Assert.Contains(events, x => x.EventType == "RunRequiresIntervention");
         Assert.Equal(AIAgentToolCallStatus.Running,
             (await verify.AIAgentToolCalls.SingleAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData(false, AIAgentRunStatus.Queued, 1)]
+    [InlineData(true, AIAgentRunStatus.RequiresIntervention, 0)]
+    public async Task Transient_model_failure_retries_only_before_any_tool_execution(
+        bool hasCompletedToolCall,
+        AIAgentRunStatus expectedStatus,
+        int expectedRetryCount)
+    {
+        using var tenantFactory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        var runId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+
+        await using var controlDb = new ControlDbContext(
+            new DbContextOptionsBuilder<ControlDbContext>()
+                .UseInMemoryDatabase($"control-{Guid.CreateVersion7():N}")
+                .Options);
+        var tenant = new TenantRecord
+        {
+            Id = tenantId,
+            Key = "tenant-test",
+            Name = "Tenant Test",
+            IsActive = true
+        };
+        var user = new UserRecord
+        {
+            Id = userId,
+            UserName = "agent-owner",
+            DisplayName = "Agent Owner",
+            IsActive = true
+        };
+        controlDb.Tenants.Add(tenant);
+        controlDb.Users.Add(user);
+        controlDb.TenantMemberships.Add(new TenantMembershipRecord
+        {
+            TenantId = tenantId,
+            UserId = userId,
+            Tenant = tenant,
+            User = user,
+            IsActive = true,
+            Status = TenantMembershipStatus.Active
+        });
+        await controlDb.SaveChangesAsync();
+
+        var db = await tenantFactory.CreateAsync(tenantId, CancellationToken.None);
+        var conversation = new AIConversation
+        {
+            Id = conversationId,
+            TenantId = tenantId,
+            OwnerUserId = userId,
+            AgentId = "crm-assistant",
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var run = new AIAgentRun
+        {
+            Id = runId,
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = Guid.CreateVersion7(),
+            AgentId = "crm-assistant",
+            AgentVersion = "1.0",
+            ModelKey = "default",
+            InitiatorUserId = userId,
+            Status = AIAgentRunStatus.Running,
+            CreatedAt = now,
+            StartedAt = now
+        };
+        db.AIConversations.Add(conversation);
+        db.AIAgentRuns.Add(run);
+        db.AIConversationMessages.Add(new AIConversationMessage
+        {
+            TenantId = tenantId,
+            ConversationId = conversationId,
+            TurnId = run.TurnId,
+            Sequence = 1,
+            Role = AIConversationMessageRole.User,
+            Content = "Summarize the customer account.",
+            CreatedAt = now
+        });
+        if (hasCompletedToolCall)
+        {
+            db.AIAgentToolCalls.Add(new AIAgentToolCall
+            {
+                TenantId = tenantId,
+                AgentRunId = runId,
+                ToolCallId = "customer-query-1",
+                CapabilityId = "crm.customer.get",
+                Status = AIAgentToolCallStatus.Succeeded,
+                InputJson = "{}",
+                ResultJson = "{}",
+                StartedAt = now,
+                CompletedAt = now
+            });
+        }
+        db.AIAgentRunLocks.Add(new AIAgentRunLock
+        {
+            TenantId = tenantId,
+            AgentRunId = runId,
+            AgentRun = run,
+            LeaseOwner = "worker-retry-test",
+            LeaseExpiresAt = now.AddMinutes(1),
+            LastHeartbeatAt = now,
+            Generation = 7
+        });
+        await db.SaveChangesAsync();
+
+        var definition = new AgentDefinition(
+            "crm-assistant", "CRM Assistant", "Test agent", "1.0", "default",
+            "You are a test agent.", [], new AgentExecutionPolicy(MaxRetries: 2));
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var executor = new AgentRunWorkerExecutor(
+            controlDb,
+            tenantFactory,
+            new AgentDefinitionRegistry([definition]),
+            new TransientModelFailureAgentRuntime(),
+            protector,
+            new AgentRunStateMachine(),
+            TimeProvider.System);
+
+        await executor.ExecuteAsync(new AgentRunLease(
+            tenantId, runId, "worker-retry-test", 7, now.AddMinutes(1)));
+
+        var verify = await tenantFactory.CreateAsync(tenantId, CancellationToken.None);
+        var persistedRun = await verify.AIAgentRuns.SingleAsync(x => x.Id == runId);
+        var events = await verify.AIAgentRunEvents
+            .Where(x => x.AgentRunId == runId)
+            .OrderBy(x => x.Sequence)
+            .ToListAsync();
+        var queuedOutboxCount = await verify.OutboxMessages.CountAsync(
+            x => x.EventType == "AgentRun.Queued");
+
+        Assert.Equal(expectedStatus, persistedRun.Status);
+        Assert.Equal(expectedRetryCount, persistedRun.RetryCount);
+        if (hasCompletedToolCall)
+        {
+            Assert.Null(persistedRun.NextAttemptAt);
+            Assert.Contains(events, x => x.EventType == "RunRequiresIntervention");
+            Assert.Equal(0, queuedOutboxCount);
+        }
+        else
+        {
+            Assert.True(persistedRun.NextAttemptAt > DateTimeOffset.UtcNow);
+            Assert.Contains(events, x => x.EventType == "RunRetryScheduled");
+            Assert.Equal(1, queuedOutboxCount);
+        }
+    }
+
+    private sealed class TransientModelFailureAgentRuntime : IAgentRuntime
+    {
+        public IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
+            AgentRunRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new HttpRequestException(
+                "The model provider is temporarily unavailable.",
+                null,
+                HttpStatusCode.ServiceUnavailable);
     }
 
     private sealed class WaitingForInputAgentRuntime(bool includeSessionState = true) : IAgentRuntime
