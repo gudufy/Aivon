@@ -2,6 +2,7 @@ namespace Aivon.Metadata;
 
 public enum MetadataFieldKind { String, Integer, Decimal, Boolean, Date, DateTime, Guid, Enum, Reference }
 public enum MetadataDataClassification { Normal = 0, Sensitive = 1, PersonalInformation = 2 }
+public enum EntityCrudStrategy { None = 0, StandardCrud = 1, CustomCapabilities = 2, ReadOnly = 3 }
 
 public sealed record MetadataOption(string Value, string Label);
 
@@ -28,4 +29,7 @@ public sealed record EntityDefinition(
     string? Description = null,
     bool IsEnabled = true,
     bool IsReadOnly = false,
-    string? RequiredPermission = null);
+    string? RequiredPermission = null)
+{
+    public EntityCrudStrategy CrudStrategy { get; init; } = EntityCrudStrategy.CustomCapabilities;
+}
