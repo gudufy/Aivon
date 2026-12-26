@@ -107,7 +107,8 @@ else if (_entity is not null && _form is not null)
             };
             var result = await Api.ExecuteCapabilityAsync<JsonElement>(
                 _entity.DefaultDetailCapabilityId, arguments);
-            if (result is not JsonElement record || record.ValueKind != JsonValueKind.Object)
+            var record = result;
+            if (record.ValueKind != JsonValueKind.Object)
                 throw new AivonApiException(404, "记录不存在或当前账号无权查看。");
 
             _record = record;
