@@ -22,6 +22,7 @@ public static class AivonAgentsServiceCollectionExtensions
         services.TryAddScoped<AgentConversationService>();
         services.TryAddScoped<AgentRunApplicationService>();
         services.TryAddScoped<AgentRunQueueService>();
+        services.TryAddScoped<AgentApprovalApplicationService>();
         services.TryAddScoped<AgentRunWorkerExecutor>();
         services.TryAddScoped<IAgentRuntime, MafAgentRuntime>();
         services.AddHostedService<AgentTaskWorker>();
