@@ -22,7 +22,7 @@ public sealed class QueryRequestValidatorTests
     [Fact]
     public void Validator_rejects_unknown_filter_fields_and_operators()
     {
-        using var value = JsonDocument.Parse("\"A"");
+        using var value = JsonDocument.Parse("\"A\"");
         var validator = new QueryRequestValidator(new SingleEntityRegistry(Entity()));
         var result = validator.Validate(Query(), new QueryRequest(
             Filters: [new QueryFilter("Phone", QueryFilterOperator.Contains, value.RootElement.Clone())]));
