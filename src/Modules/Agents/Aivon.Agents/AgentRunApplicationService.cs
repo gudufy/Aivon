@@ -434,25 +434,18 @@ public sealed class AgentRunApplicationService(
             if (!finalized)
             {
                 cancellationRegistry.Cancel(runId);
-                try
+                await db.Entry(run).ReloadAsync(CancellationToken.None);
+                if (!AgentRunStateMachine.IsTerminal(run.Status))
                 {
-                    await db.Entry(run).ReloadAsync(CancellationToken.None);
-                    if (!AgentRunStateMachine.IsTerminal(run.Status))
-                    {
-                        var abandonedAt = timeProvider.GetUtcNow();
-                        if (run.Status == AIAgentRunStatus.Running)
-                            stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, abandonedAt);
-                        stateMachine.Transition(
-                            run, AIAgentRunStatus.Cancelled, abandonedAt,
-                            "agent.run.abandoned",
-                            "The streaming client disconnected before the run completed.");
-                        AddRunEvent(db, run, "RunCancelled", new { runId, reason = "client-disconnected" }, abandonedAt);
-                        await db.SaveChangesAsync(CancellationToken.None);
-                    }
-                }
-                catch (Exception)
-                {
-                    // Preserve iterator disposal; a later recovery worker will reconcile stale Running runs.
+                    var abandonedAt = timeProvider.GetUtcNow();
+                    if (run.Status == AIAgentRunStatus.Running)
+                        stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, abandonedAt);
+                    stateMachine.Transition(
+                        run, AIAgentRunStatus.Cancelled, abandonedAt,
+                        "agent.run.abandoned",
+                        "The streaming client disconnected before the run completed.");
+                    AddRunEvent(db, run, "RunCancelled", new { runId, reason = "client-disconnected" }, abandonedAt);
+                    await db.SaveChangesAsync(CancellationToken.None);
                 }
             }
         }
