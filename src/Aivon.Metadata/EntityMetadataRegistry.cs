@@ -24,12 +24,25 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
                 throw new InvalidOperationException("Entity metadata ID cannot be empty.");
             if (definition.Version < 1)
                 throw new InvalidOperationException($"Entity metadata '{definition.Name}' has an invalid version.");
+            if (!Enum.IsDefined(definition.CrudStrategy))
+                throw new InvalidOperationException($"Entity metadata '{definition.Name}' has an invalid CRUD strategy.");
+            var crudStrategy = definition.CrudStrategy == EntityCrudStrategy.None
+                ? definition.IsReadOnly ? EntityCrudStrategy.ReadOnly : EntityCrudStrategy.CustomCapabilities
+                : definition.CrudStrategy;
+            if (definition.IsReadOnly && crudStrategy != EntityCrudStrategy.ReadOnly)
+                throw new InvalidOperationException(
+                    $"Read-only entity metadata '{definition.Name}' cannot use '{crudStrategy}'.");
+            var normalized = definition with
+            {
+                CrudStrategy = crudStrategy,
+                IsReadOnly = crudStrategy == EntityCrudStrategy.ReadOnly
+            };
             var duplicateField = definition.Fields
                 .GroupBy(field => field.Name, StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault(group => group.Count() > 1);
             if (duplicateField is not null)
                 throw new InvalidOperationException($"Entity metadata '{definition.Name}' contains duplicate field '{duplicateField.Key}'.");
-            if (!result.TryAdd(definition.Name, definition))
+            if (!result.TryAdd(normalized.Name, normalized))
                 throw new InvalidOperationException($"Entity metadata '{definition.Name}' is registered more than once.");
         }
         return result;
