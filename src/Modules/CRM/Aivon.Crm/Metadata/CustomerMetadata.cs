@@ -34,6 +34,10 @@ public static class CustomerMetadata
         UpdateCapabilityId = "crm.customer.update",
         UpdateIdArgumentName = "customerId",
         ConcurrencyFieldName = "RowVersion",
+        OwnerAssignmentCapabilityId = "crm.customer.assign-owner",
+        OwnerAssignmentIdArgumentName = "customerId",
+        OwnerAssignmentUserArgumentName = "ownerUserId",
+        OwnerAssignmentFieldName = "OwnerUserId",
         SearchArgumentMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["Name"] = "keyword",
