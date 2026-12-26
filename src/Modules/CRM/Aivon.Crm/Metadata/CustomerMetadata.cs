@@ -18,7 +18,10 @@ public static class CustomerMetadata
             new("ContactPhone", "联系电话", MetadataFieldKind.String, MaxLength: 50, DataClassification: MetadataDataClassification.PersonalInformation),
             new("Email", "电子邮箱", MetadataFieldKind.String, MaxLength: 254, DataClassification: MetadataDataClassification.PersonalInformation),
             new("Address", "联系地址", MetadataFieldKind.String, MaxLength: 500, DataClassification: MetadataDataClassification.PersonalInformation),
-            new("OwnerUserId", "负责人", MetadataFieldKind.Reference, IsFilterable: true, ReferenceEntityId: "identity.user"),
+            new("OwnerUserId", "负责人", MetadataFieldKind.Reference, IsFilterable: true, ReferenceEntityId: "identity.user")
+            {
+                IsListVisible = true
+            },
             new("OrganizationId", "所属组织", MetadataFieldKind.Reference, ReferenceEntityId: "identity.organization"),
             new("Status", "状态", MetadataFieldKind.Enum, IsFilterable: true, IsSortable: true,
                 Options: [new("1", "正常"), new("2", "已停用")])
