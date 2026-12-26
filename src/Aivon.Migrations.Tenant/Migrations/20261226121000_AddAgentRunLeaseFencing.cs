@@ -53,6 +53,12 @@ public partial class _20261226121000_AddAgentRunLeaseFencing : Migration
             {
                 table.PrimaryKey("PK_AIAgentRunLocks", x => x.Id);
                 table.UniqueConstraint("AK_AIAgentRunLocks_TenantId_Id", x => new { x.TenantId, x.Id });
+                table.ForeignKey(
+                    name: "FK_AIAgentRunLocks_AIAgentRuns_TenantId_AgentRunId",
+                    columns: x => new { x.TenantId, x.AgentRunId },
+                    principalTable: "AIAgentRuns",
+                    principalColumns: new[] { "TenantId", "Id" },
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateIndex(
