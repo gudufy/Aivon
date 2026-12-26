@@ -239,7 +239,7 @@ else if (_entity is not null && _query is not null)
             value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             return "—";
         var field = _entity?.Fields.FirstOrDefault(x => x.Name == column.FieldName);
-        if (field?.Kind == 2 && int.TryParse(value.ToString(), out var option))
+        if (field?.Kind == 7 && int.TryParse(value.ToString(), out var option))
             return field.Options?.FirstOrDefault(x => x.Value == option.ToString())?.Label ?? value.ToString();
         if (value.ValueKind == JsonValueKind.True) return "是";
         if (value.ValueKind == JsonValueKind.False) return "否";
