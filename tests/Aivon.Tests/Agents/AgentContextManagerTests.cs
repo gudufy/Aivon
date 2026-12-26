@@ -416,7 +416,9 @@ public sealed class AgentContextManagerTests
             tenantId, conversationId, ownerId, runId,
             "Updated summary.", null, LastSummarizedSequence: 1));
 
-        var persisted = await db.AIAgentContextSnapshots.SingleAsync(
+        // The writer uses a separate DbContext. Avoid asserting against the stale
+        // tracked snapshot instance held by the arrange context.
+        var persisted = await db.AIAgentContextSnapshots.AsNoTracking().SingleAsync(
             x => x.ConversationId == conversationId);
         Assert.Equal(1, persisted.LastSummarizedSequence);
         Assert.Equal("Updated summary.",
