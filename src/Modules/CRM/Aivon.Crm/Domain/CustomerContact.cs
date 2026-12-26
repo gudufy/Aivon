@@ -33,8 +33,16 @@ public sealed class CustomerContact : ITenantIdentifiedEntity
         Id = id; TenantId = tenantId; CustomerId = customerId; Name = Required(name, 160, nameof(name)); CreatedAt = createdAt.ToUniversalTime();
     }
 
-    public void Update(string? position, string? phone, string? email, bool isPrimary, DateTimeOffset updatedAt)
+    public void Update(
+        string? position,
+        string? phone,
+        string? email,
+        bool isPrimary,
+        DateTimeOffset updatedAt,
+        string? name = null)
     {
+        if (name is not null)
+            Name = Required(name, 160, nameof(name));
         Position = Optional(position, 100, nameof(position));
         Phone = Optional(phone, 50, nameof(phone));
         Email = Optional(email, 254, nameof(email));
