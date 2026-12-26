@@ -32,6 +32,10 @@ public sealed class CustomerMetadataTests
         Assert.Equal("crm.customer.update", definition.UpdateCapabilityId);
         Assert.Equal("customerId", definition.UpdateIdArgumentName);
         Assert.Equal("RowVersion", definition.ConcurrencyFieldName);
+        Assert.Equal("crm.customer.assign-owner", definition.OwnerAssignmentCapabilityId);
+        Assert.Equal("customerId", definition.OwnerAssignmentIdArgumentName);
+        Assert.Equal("ownerUserId", definition.OwnerAssignmentUserArgumentName);
+        Assert.Equal("OwnerUserId", definition.OwnerAssignmentFieldName);
         Assert.Equal("keyword", definition.SearchArgumentMappings["Name"]);
         Assert.Equal("keyword", definition.SearchArgumentMappings["Code"]);
         Assert.Equal("type", definition.SearchArgumentMappings["Type"]);
