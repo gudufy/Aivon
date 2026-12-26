@@ -2,7 +2,9 @@ using Aivon.Agents.Runtime;
 using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Aivon.Crm.Infrastructure;
 using Xunit;
 
 namespace Aivon.Tests.Agents;
@@ -106,6 +108,58 @@ public sealed class AgentRunLeaseManagerTests
     }
 
     [Fact]
+    public async Task SqlServer_allows_only_one_worker_to_claim_a_queued_run()
+    {
+        var baseConnection = Environment.GetEnvironmentVariable("AIVON_TENANT_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnection))
+            return;
+
+        var tenantId = Guid.CreateVersion7();
+        var connection = new SqlConnectionStringBuilder(baseConnection)
+        {
+            InitialCatalog = $"AivonAgentLease_{Guid.CreateVersion7():N}"
+        }.ConnectionString;
+        var options = new DbContextOptionsBuilder<TenantDbContext>()
+            .UseSqlServer(connection, sql => sql.MigrationsAssembly("Aivon.Migrations.Tenant"))
+            .Options;
+
+        try
+        {
+            await using (var setup = new TenantDbContext(
+                options, tenantId, [new CrmTenantModelContributor()]))
+            {
+                await setup.Database.MigrateAsync();
+                setup.AIAgentRuns.Add(NewRun(tenantId, AIAgentRunStatus.Queued));
+                await setup.SaveChangesAsync();
+            }
+
+            await using var firstFactory = new SqlServerTenantDbContextFactory(options);
+            await using var secondFactory = new SqlServerTenantDbContextFactory(options);
+            var firstManager = CreateManager(firstFactory, CreateProtector());
+            var secondManager = CreateManager(secondFactory, CreateProtector());
+            var now = DateTimeOffset.UtcNow;
+
+            var claims = await Task.WhenAll(
+                firstManager.ClaimNextAsync(tenantId, "worker-a", now, TimeSpan.FromSeconds(30)),
+                secondManager.ClaimNextAsync(tenantId, "worker-b", now, TimeSpan.FromSeconds(30)));
+
+            Assert.Single(claims.Where(x => x is not null));
+            await using var verify = new TenantDbContext(
+                options, tenantId, [new CrmTenantModelContributor()]);
+            var claimed = await verify.AIAgentRuns.SingleAsync();
+            Assert.Equal(AIAgentRunStatus.Running, claimed.Status);
+            Assert.Contains(claimed.LeaseOwner, new[] { "worker-a", "worker-b" });
+            Assert.Equal(1, claimed.LeaseGeneration);
+        }
+        finally
+        {
+            await using var cleanup = new TenantDbContext(
+                options, tenantId, [new CrmTenantModelContributor()]);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
     public async Task Expired_running_lease_requires_intervention_instead_of_blind_requeue()
     {
         using var factory = new InMemoryTenantDbContextFactory();
@@ -168,6 +222,30 @@ public sealed class AgentRunLeaseManagerTests
             Status = status,
             CreatedAt = DateTimeOffset.UtcNow
         };
+
+    private sealed class SqlServerTenantDbContextFactory(
+        DbContextOptions<TenantDbContext> options) : ITenantDbContextFactory, IAsyncDisposable
+    {
+        private readonly Dictionary<Guid, TenantDbContext> _contexts = [];
+
+        public Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!_contexts.TryGetValue(tenantId, out var db))
+            {
+                db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
+                _contexts.Add(tenantId, db);
+            }
+            return Task.FromResult(db);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            foreach (var db in _contexts.Values)
+                await db.DisposeAsync();
+            _contexts.Clear();
+        }
+    }
 
     private sealed class InMemoryTenantDbContextFactory : ITenantDbContextFactory, IDisposable
     {
