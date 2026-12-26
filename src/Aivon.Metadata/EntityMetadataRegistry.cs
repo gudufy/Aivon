@@ -59,7 +59,7 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
                     relationship.ResultCollectionProperty.Any(character =>
                         !char.IsLetterOrDigit(character) && character != '_'))
                     throw new InvalidOperationException(
-                        $"Entity metadata '{definition.Name}' contains a relationship with missing identity, target or list query.");
+                        $"Entity metadata '{definition.Name}' contains a relationship with missing identity, target, list capability or result collection projection.");
 
                 if (!Enum.IsDefined(relationship.Kind))
                     throw new InvalidOperationException(
