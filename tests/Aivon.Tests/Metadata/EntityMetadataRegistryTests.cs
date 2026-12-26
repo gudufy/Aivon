@@ -64,6 +64,9 @@ public sealed class EntityMetadataRegistryTests
                     "crm.tag", "crm.tag.by-customer",
                     JoinEntityId: "crm.customer-tag",
                     JoinParentKeyField: "CustomerId")
+                {
+                    ResultCollectionProperty = "Tags"
+                }
             ]
         };
 
@@ -79,7 +82,10 @@ public sealed class EntityMetadataRegistryTests
         var relationship = new EntityRelationshipDefinition(
             "Contacts", "Contacts", EntityRelationshipKind.OneToMany,
             "crm.contact", "crm.contact.by-customer",
-            ParentKeyField: "Id", ChildKeyField: "CustomerId");
+            ParentKeyField: "Id", ChildKeyField: "CustomerId")
+        {
+            ResultCollectionProperty = "Contacts"
+        };
         var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
         {
             Relationships = [relationship, relationship]
