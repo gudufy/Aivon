@@ -436,13 +436,13 @@ public sealed class AgentRunQueueService(
         var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson)));
         var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
         var existing = await db.AIAgentRunEvents.AsNoTracking().SingleOrDefaultAsync(
-            x => x.AgentRunId == runId &&
-                 x.EventType == "ExternalEventReceived" &&
-                 x.EventSource == eventSource &&
+            x => x.EventSource == eventSource &&
                  x.DeduplicationKey == deduplicationKey,
             cancellationToken);
         if (existing is not null)
         {
+            if (existing.AgentRunId != runId)
+                throw new InvalidOperationException("The external event key has already been consumed by another AgentRun.");
             if (!string.Equals(existing.PayloadHash, payloadHash, StringComparison.Ordinal))
                 throw new InvalidOperationException("The external event key was already used with a different payload.");
             var existingRun = await db.AIAgentRuns.AsNoTracking().SingleAsync(
@@ -541,13 +541,13 @@ public sealed class AgentRunQueueService(
             // Use a fresh context because the failed context still tracks its pending inserts.
             var retryDb = await tenantDbContextFactory.CreateAsync(tenantId, CancellationToken.None);
             var raced = await retryDb.AIAgentRunEvents.AsNoTracking().SingleOrDefaultAsync(
-                x => x.AgentRunId == runId &&
-                     x.EventType == "ExternalEventReceived" &&
-                     x.EventSource == eventSource &&
+                x => x.EventSource == eventSource &&
                      x.DeduplicationKey == deduplicationKey,
                 CancellationToken.None);
             if (raced is null)
                 throw;
+            if (raced.AgentRunId != runId)
+                throw new InvalidOperationException("The external event key has already been consumed by another AgentRun.");
             if (!string.Equals(raced.PayloadHash, payloadHash, StringComparison.Ordinal))
                 throw new InvalidOperationException("The external event key was already used with a different payload.");
             var racedRun = await retryDb.AIAgentRuns.AsNoTracking().SingleAsync(
