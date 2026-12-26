@@ -34,6 +34,7 @@ public sealed class AgentRunApplicationService(
     IAgentRegistry agentRegistry,
     IAgentRuntime agentRuntime,
     AgentDataProtector dataProtector,
+    AgentRunCancellationRegistry cancellationRegistry,
     TimeProvider timeProvider)
 {
     public async Task<AgentRunSummary?> GetRunAsync(
@@ -187,9 +188,11 @@ public sealed class AgentRunApplicationService(
         var cancelled = false;
         string? failureMessage = null;
 
+        using var cancellationRegistration = cancellationRegistry.Register(runId);
         using var timeout = new CancellationTokenSource(
             TimeSpan.FromSeconds(Math.Clamp(definition.ExecutionPolicy.MaxDurationSeconds, 1, 3600)));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken, cancellationRegistration.Token, timeout.Token);
 
         await using (var enumerator = agentRuntime.RunStreamingAsync(request, linked.Token)
                          .GetAsyncEnumerator(linked.Token))
@@ -253,6 +256,14 @@ public sealed class AgentRunApplicationService(
 
         if (!completed && failureMessage is null && !timedOut && !cancelled)
             failureMessage = "Agent runtime ended without a persisted session state.";
+
+        await db.Entry(run).ReloadAsync(CancellationToken.None);
+        if (run.Status == AIAgentRunStatus.CancelRequested ||
+            run.CancellationRequestedAt is not null)
+        {
+            cancelled = true;
+            completed = false;
+        }
 
         var finishedAt = timeProvider.GetUtcNow();
         run.CompletedAt = finishedAt;
