@@ -128,6 +128,8 @@ The following are not to be treated as implemented until code and tests exist:
 
 ## Latest verification note
 
+- Commit `b84515cd61` passed both Push and Pull Request CI: Restore, Release Build, all automated tests (including generated default QueryDefinition and list-visibility coverage), and the SQL Server migration runner across Shared and Dedicated tenant storage groups.
+
 - Commit `2a9305500e` passed both Push and Pull Request CI runs: Restore, Release Build, automated tests, and Shared/Dedicated tenant migration runner.
 - Commit `52c51e4303` further hardened transaction cleanup so rollback/dispose failures during initialization do not mask the original failure, and transaction-scope cleanup always reaches transaction disposal.
 - Commit `459aaa7a6e` adds SQL Server regression coverage for cancellation during command commit; both Push and Pull Request CI runs passed Restore, Release Build, automated tests, and Shared/Dedicated migration runner.
