@@ -29,3 +29,15 @@
 .access-denied{max-width:520px;margin:12vh auto;padding:30px;background:#fff;border:1px solid #e9edf4;border-radius:12px;text-align:center}
 .access-denied h1{font-size:23px}
 .loading{padding:24px;color:#8792a3}
+
+.relationship-card{margin-top:18px;padding:16px 18px;background:#fff;border:1px solid #e9edf4;border-radius:10px}
+.relationship-card .section-heading{margin-bottom:12px;align-items:center}
+.relationship-card .section-heading h3{font-size:14px;margin:0;font-weight:650}
+.relationship-card .section-heading p{font-size:11px;color:#98a2b2;margin:4px 0 0}
+.relationship-table{width:100%;border-collapse:collapse;font-size:12px}
+.relationship-table th,.relationship-table td{padding:10px 12px;border-bottom:1px solid #edf0f5;text-align:left;vertical-align:middle}
+.relationship-table th{color:#7c899b;font-weight:600;background:#fafbfd}
+.relationship-table td{color:#536176}
+.relationship-table .actions-column{width:150px}
+.relationship-card .compact-state{padding:18px;background:#fafbfd;border:1px dashed #e3e8f0;border-radius:7px;margin:0;text-align:center}
+.danger-link{color:#b94d4d}
