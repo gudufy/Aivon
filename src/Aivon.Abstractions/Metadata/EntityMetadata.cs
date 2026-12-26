@@ -119,6 +119,10 @@ public sealed record EntityDefinition(
 
     public string OwnerAssignmentFieldName { get; init; } = "OwnerUserId";
 
+    public string? DisableCapabilityId { get; init; }
+
+    public string DisableIdArgumentName { get; init; } = "id";
+
     public IReadOnlyDictionary<string, string> SearchArgumentMappings { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
