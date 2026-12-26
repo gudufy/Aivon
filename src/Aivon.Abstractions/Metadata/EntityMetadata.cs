@@ -31,5 +31,5 @@ public sealed record EntityDefinition(
     bool IsReadOnly = false,
     string? RequiredPermission = null)
 {
-    public EntityCrudStrategy CrudStrategy { get; init; } = EntityCrudStrategy.CustomCapabilities;
+    public EntityCrudStrategy CrudStrategy { get; init; }
 }
