@@ -68,10 +68,11 @@ This file tracks repository implementation against the approved 21 revised AI Na
 - BFF endpoints stream Agent runtime events and expose owner-scoped run/event history and cooperative cancellation.
 - Run cancellation is persisted and signalled to an active in-process run; abandoned streaming runs are marked for cancellation.
 - Current Agent execution is still hosted inside the HTTP streaming request; client disconnect currently cancels that in-process run. Durable database dispatch, independent BackgroundService execution and sequence-based reconnect are not implemented and remain a blocking Agent Task Engine milestone.
+- AgentRun now persists the initiating OrganizationId and a monotonic LeaseGeneration concurrency token. `AgentRunLeaseManager` provides database-backed queued-run claiming, lease renewal with fencing-token advancement, and conservative expired-lease recovery to `RequiresIntervention` rather than blindly replaying uncertain tool side effects. Capability tool invocation checks the supplied lease owner/generation before starting a tool call. This is lease infrastructure only; no BackgroundService dispatcher is wired yet.
 
 ### Explicit migrations and operations
 - Separate Control and Tenant migration assemblies with design-time factories.
-- Control and CRM Tenant migrations committed, including identity, organization, data-scope, field-permission, form and Agent runtime persistence.
+- Control and CRM Tenant migrations committed, including identity, organization, data-scope, field-permission, form, Agent runtime persistence and AgentRun lease fencing metadata.
 - Explicit migration runner supports Control-only, one StorageGroup and bounded all-tenant migration.
 - Shared groups migrate once; Dedicated groups migrate independently.
 - Migration history is recorded in Control DB.
@@ -83,7 +84,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 
 The following are not to be treated as implemented until code and tests exist:
 
-1. **Agent task engine completion:** database-backed dispatcher/queue, BackgroundService workers, multi-worker leases/heartbeat/recovery, retry policy, durable resume after process restart, cancellation recovery, waiting-for-input and waiting-for-approval flows, context reduction, token/model-call/step/cost budgets, SignalR event subscription and sequence-based reconnect.
+1. **Agent task engine completion:** database-backed dispatcher/queue integration, BackgroundService workers, tenant discovery, multi-worker lease/heartbeat/recovery SQL Server concurrency tests, safe restart recovery and ToolCall reconciliation, retry policy, cancellation recovery, waiting-for-input and waiting-for-approval flows, context reduction, token/model-call/step/cost budgets, SignalR event subscription and sequence-based reconnect. Lease claim/renew/recovery primitives are implemented but are not yet wired to execution.
 2. **QueryDefinition and full CRUD engine:** validated query schema, safe filtering/sorting/paging, metadata-driven standard CRUD, server-side DataRef re-authorization, schema compatibility and broader Dynamic UI coverage.
 3. **Workflow Engine:** immutable definition versions, JSON AST validation, deterministic runtime/state machine, Capability nodes, conditions, Human Task/Approval, Timer/Event Wait, worker leases, retries, Saga/compensation and recovery. MAF Agent Workflow must not become the authority for enterprise WorkflowRun state.
 4. **Public API platform:** public REST adapters, OAuth client/service identity, scopes, API-key policy if required, OpenAPI/version governance, webhook delivery and idempotent callbacks. Existing BFF endpoints are not a substitute for the full public API surface.
@@ -119,3 +120,5 @@ The following are not to be treated as implemented until code and tests exist:
 - Commit `52c51e4303` further hardened transaction cleanup so rollback/dispose failures during initialization do not mask the original failure, and transaction-scope cleanup always reaches transaction disposal.
 - Commit `459aaa7a6e` adds SQL Server regression coverage for cancellation during command commit; both Push and Pull Request CI runs passed Restore, Release Build, automated tests, and Shared/Dedicated migration runner.
 - The approved 21 architecture Markdown documents are the source of truth; implementation status here is not a replacement for those documents.
+
+- Commit `ce87e812d2` adds AgentRun organization context, lease fencing metadata/migration, lease claim/renewal/recovery primitives, stale-lease checks before Capability tool invocation, and unit tests. Its CI run is pending at the time of this note.
