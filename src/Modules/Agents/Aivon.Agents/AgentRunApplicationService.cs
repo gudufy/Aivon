@@ -9,6 +9,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Aivon.Agents.Runtime;
 
+public sealed record AgentRunSummary(
+    Guid Id,
+    Guid ConversationId,
+    Guid TurnId,
+    string AgentId,
+    string AgentVersion,
+    AIAgentRunStatus Status,
+    string? CurrentStep,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CompletedAt,
+    string? ErrorCode,
+    string? ErrorMessage);
+
+public sealed record AgentRunEventRecord(
+    long Sequence,
+    string EventType,
+    string PayloadJson,
+    DateTimeOffset CreatedAt);
+
 public sealed class AgentRunApplicationService(
     ITenantDbContextFactory tenantDbContextFactory,
     IAgentRegistry agentRegistry,
@@ -16,6 +36,52 @@ public sealed class AgentRunApplicationService(
     AgentDataProtector dataProtector,
     TimeProvider timeProvider)
 {
+    public async Task<AgentRunSummary?> GetRunAsync(
+        Guid tenantId,
+        Guid ownerUserId,
+        Guid runId,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty || ownerUserId == Guid.Empty || runId == Guid.Empty)
+            return null;
+
+        var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
+        var run = await db.AIAgentRuns.AsNoTracking().SingleOrDefaultAsync(
+            x => x.Id == runId && x.InitiatorUserId == ownerUserId,
+            cancellationToken);
+        return run is null ? null : ToSummary(run);
+    }
+
+    public async Task<IReadOnlyList<AgentRunEventRecord>?> GetEventsAsync(
+        Guid tenantId,
+        Guid ownerUserId,
+        Guid runId,
+        long afterSequence = 0,
+        int pageSize = 100,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty || ownerUserId == Guid.Empty || runId == Guid.Empty)
+            return null;
+
+        var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
+        var owned = await db.AIAgentRuns.AsNoTracking().AnyAsync(
+            x => x.Id == runId && x.InitiatorUserId == ownerUserId,
+            cancellationToken);
+        if (!owned)
+            return null;
+
+        var events = await db.AIAgentRunEvents.AsNoTracking()
+            .Where(x => x.AgentRunId == runId && x.Sequence > afterSequence)
+            .OrderBy(x => x.Sequence)
+            .Take(Math.Clamp(pageSize, 1, 500))
+            .ToListAsync(cancellationToken);
+        return events.Select(x => new AgentRunEventRecord(
+            x.Sequence,
+            x.EventType,
+            dataProtector.Unprotect(tenantId, "run-event", x.Id, x.PayloadJson),
+            x.CreatedAt)).ToArray();
+    }
+
     public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
         Guid tenantId,
         Guid ownerUserId,
@@ -265,6 +331,12 @@ public sealed class AgentRunApplicationService(
                 ErrorCode: run.ErrorCode,
                 ErrorMessage: failureMessage ?? run.ErrorMessage);
     }
+
+    private static AgentRunSummary ToSummary(AIAgentRun run) =>
+        new(
+            run.Id, run.ConversationId, run.TurnId, run.AgentId, run.AgentVersion,
+            run.Status, run.CurrentStep, run.CreatedAt, run.StartedAt, run.CompletedAt,
+            run.ErrorCode, run.ErrorMessage);
 
     private void AddRunEvent(
         TenantDbContext db,
