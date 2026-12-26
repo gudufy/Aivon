@@ -38,8 +38,11 @@ public static class CustomerRelatedMetadata
                 new("NextFollowUpAt", "下次跟进时间", MetadataFieldKind.DateTime, IsSortable: true),
                 new("CreatedAt", "创建时间", MetadataFieldKind.DateTime, IsSortable: true, IsReadOnly: true)
             ],
-            RequiredPermission: "crm.customer.view",
-            IsReadOnly: true),
+            RequiredPermission: "crm.customer.view")
+        {
+            CrudStrategy = EntityCrudStrategy.CustomCapabilities,
+            CreateCapabilityId = "crm.customer.follow-up.add"
+        },
         new EntityDefinition(
             "crm.customer-tag",
             "客户标签",
