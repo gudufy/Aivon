@@ -43,16 +43,25 @@ public sealed class CrmModule : IAivonModule
             ],
             Filters:
             [
-                new("Code", [QueryFilterOperator.Equals, QueryFilterOperator.Contains]),
-                new("Name", [QueryFilterOperator.Contains, QueryFilterOperator.StartsWith]),
-                new("Type", [QueryFilterOperator.Equals, QueryFilterOperator.In]),
-                new("Status", [QueryFilterOperator.Equals, QueryFilterOperator.In])
+                new("Code", [QueryFilterOperator.Contains]),
+                new("Name", [QueryFilterOperator.Contains]),
+                new("Type", [QueryFilterOperator.Equals]),
+                new("Status", [QueryFilterOperator.Equals])
             ],
             DefaultSorting: [new("Name"), new("Code")],
             PageSize: 20,
             MaximumPageSize: 100,
             RequiredPermission: "crm.customer.view",
-            SearchCapabilityId: "crm.customer.search"));
+            SearchCapabilityId: "crm.customer.search")
+        {
+            SearchArgumentMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Code"] = "keyword",
+                ["Name"] = "keyword",
+                ["Type"] = "type",
+                ["Status"] = "status"
+            }
+        });
         var formGenerator = new DefaultFormDefinitionGenerator();
         var createForm = formGenerator.Generate(
             customerMetadata, FormPurpose.Create, "crm.customer.create");
