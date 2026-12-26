@@ -49,8 +49,6 @@ public sealed class AgentRunStateMachine
                 $"Agent run state transition '{run.Status}' -> '{target}' is not allowed.");
 
         run.Status = target;
-        run.LastHeartbeatAt = occurredAt;
-
         switch (target)
         {
             case AIAgentRunStatus.Queued:
