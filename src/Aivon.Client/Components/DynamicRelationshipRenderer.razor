@@ -1,0 +1,390 @@
+@using System.Text.Json
+@using Aivon.Client.Services
+@inject AivonApiClient Api
+
+<div class="relationship-stack">
+    @foreach (var relationship in Relationships.OrderBy(x => x.Order))
+    {
+        <section class="grid-card relationship-card">
+            <div class="section-heading relationship-heading">
+                <h2>@relationship.DisplayName</h2>
+                <div class="row-actions">
+                    @if (relationship.Kind == 1 && !string.IsNullOrWhiteSpace(relationship.CreateCapabilityId))
+                    {
+                        <button class="button subtle small" type="button" @onclick="() => BeginCreateAsync(relationship)">新增</button>
+                    }
+                    @if (relationship.Kind == 2 && !string.IsNullOrWhiteSpace(relationship.TargetSearchCapabilityId) &&
+                         !string.IsNullOrWhiteSpace(relationship.AssociateCapabilityId))
+                    {
+                        <button class="button subtle small" type="button" @onclick="() => BeginAssociation(relationship)">关联标签</button>
+                    }
+                </div>
+            </div>
+            @if (TryGet(Record, relationship.ResultCollectionProperty ?? relationship.Name, out var collection) &&
+                 collection.ValueKind == JsonValueKind.Array)
+            {
+                @if (collection.GetArrayLength() == 0)
+                {
+                    <div class="page-state compact-state">暂无数据</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead><tr>
+                                @foreach (var property in collection[0].EnumerateObject())
+                                {
+                                    <th>@property.Name</th>
+                                }
+                                @if (relationship.Kind == 1 && (!string.IsNullOrWhiteSpace(relationship.UpdateCapabilityId) ||
+                                    !string.IsNullOrWhiteSpace(relationship.DeleteCapabilityId)))
+                                {
+                                    <th>操作</th>
+                                }
+                                @if (relationship.Kind == 2 && !string.IsNullOrWhiteSpace(relationship.DisassociateCapabilityId))
+                                {
+                                    <th>操作</th>
+                                }
+                            </tr></thead>
+                            <tbody>
+                                @foreach (var item in collection.EnumerateArray())
+                                {
+                                    <tr>
+                                        @foreach (var property in item.EnumerateObject())
+                                        {
+                                            <td>@Display(property.Value)</td>
+                                        }
+                                        @if (relationship.Kind == 1 && (!string.IsNullOrWhiteSpace(relationship.UpdateCapabilityId) ||
+                                            !string.IsNullOrWhiteSpace(relationship.DeleteCapabilityId)))
+                                        {
+                                            <td>
+                                                @if (!string.IsNullOrWhiteSpace(relationship.UpdateCapabilityId))
+                                                {
+                                                    <button class="button subtle small" type="button"
+                                                            @onclick="() => BeginEditAsync(relationship, item)">编辑</button>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(relationship.DeleteCapabilityId))
+                                                {
+                                                    <button class="button danger small" type="button"
+                                                            @onclick="() => DeleteChildAsync(relationship, item)">停用</button>
+                                                }
+                                            </td>
+                                        }
+                                        @if (relationship.Kind == 2 && !string.IsNullOrWhiteSpace(relationship.DisassociateCapabilityId))
+                                        {
+                                            <td>
+                                                <button class="button danger small" type="button"
+                                                        @onclick="() => DisassociateAsync(relationship, item)">解除关联</button>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="page-state compact-state">该关系暂未返回集合数据。</div>
+            }
+        </section>
+    }
+</div>
+
+@if (_form is not null && _activeRelationship is not null)
+{
+    <div class="modal-backdrop">
+        <section class="modal-card">
+            <div class="modal-heading">
+                <h2>@_form.Title</h2>
+                <button class="icon-button" type="button" @onclick="CloseEditor">×</button>
+            </div>
+            <div class="form-card-body">
+                <DynamicFormRenderer Definition="_form" Values="_values" ValueChanged="OnValueChanged" />
+                @if (!string.IsNullOrWhiteSpace(_error))
+                {
+                    <div class="alert alert-error">@_error</div>
+                }
+                <div class="form-actions">
+                    <button class="button subtle" type="button" @onclick="CloseEditor" disabled="@_busy">取消</button>
+                    <button class="button primary" type="button" @onclick="SaveChildAsync" disabled="@_busy">
+                        @(_busy ? "保存中…" : "保存")
+                    </button>
+                </div>
+            </div>
+        </section>
+    </div>
+}
+
+@if (_association is not null)
+{
+    <div class="modal-backdrop">
+        <section class="modal-card">
+            <div class="modal-heading">
+                <h2>关联@_association.DisplayName</h2>
+                <button class="icon-button" type="button" @onclick="CloseAssociation">×</button>
+            </div>
+            <div class="form-card-body">
+                <div class="search-box">
+                    <input class="form-input" placeholder="输入关键词搜索…" @bind="_searchKeyword" @bind:event="oninput" />
+                    <button class="button primary" type="button" @onclick="SearchTargetsAsync" disabled="@_busy">搜索</button>
+                </div>
+                @if (_targets.Count == 0)
+                {
+                    <div class="page-state compact-state">请输入关键词搜索可关联项目。</div>
+                }
+                else
+                {
+                    @foreach (var target in _targets)
+                    {
+                        <div class="association-option">
+                            <span>@TargetLabel(target)</span>
+                            <button class="button subtle small" type="button" @onclick="() => AssociateAsync(_association, target)">关联</button>
+                        </div>
+                    }
+                }
+                @if (!string.IsNullOrWhiteSpace(_error))
+                {
+                    <div class="alert alert-error">@_error</div>
+                }
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<EntityRelationshipDefinitionDto> Relationships { get; set; } = [];
+    [Parameter, EditorRequired] public JsonElement Record { get; set; }
+    [Parameter] public Guid ParentId { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private EntityRelationshipDefinitionDto? _activeRelationship;
+    private EntityRelationshipDefinitionDto? _association;
+    private FormDefinitionDto? _form;
+    private JsonElement _editingRecord;
+    private Dictionary<string, object?> _values = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<JsonElement> _targets = [];
+    private string _searchKeyword = string.Empty;
+    private bool _busy;
+    private string? _error;
+
+    private async Task BeginCreateAsync(EntityRelationshipDefinitionDto relationship)
+    {
+        await OpenEditorAsync(relationship, false, default);
+    }
+
+    private async Task BeginEditAsync(EntityRelationshipDefinitionDto relationship, JsonElement item)
+    {
+        await OpenEditorAsync(relationship, true, item);
+    }
+
+    private async Task OpenEditorAsync(EntityRelationshipDefinitionDto relationship, bool edit, JsonElement item)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var formId = relationship.TargetEntityId + (edit ? ".edit" : ".create");
+            _form = await Api.GetAsync<FormDefinitionDto>($"/api/bff/forms/{Uri.EscapeDataString(formId)}");
+            var expectedCapability = edit ? relationship.UpdateCapabilityId : relationship.CreateCapabilityId;
+            if (_form.SubmissionCapability is null ||
+                !string.Equals(_form.SubmissionCapability, expectedCapability, StringComparison.OrdinalIgnoreCase))
+                throw new AivonApiException(403, "当前账号没有此关系操作的权限。");
+
+            _values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            _editingRecord = item;
+            if (edit)
+                foreach (var field in _form.Fields)
+                    if (TryGet(item, field.Name, out var value))
+                        _values[field.Name] = ConvertValue(value);
+            _activeRelationship = relationship;
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task OnValueChanged(FormFieldValueChanged change)
+    {
+        _values[change.FieldName] = change.Value;
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveChildAsync()
+    {
+        if (_activeRelationship is null || _form?.SubmissionCapability is null || _busy)
+            return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var arguments = new Dictionary<string, object?>(_values, StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(_activeRelationship.ChildKeyField))
+                arguments[_activeRelationship.ChildKeyField] = ParentId;
+            if (_editingRecord.ValueKind == JsonValueKind.Object &&
+                !string.IsNullOrWhiteSpace(_activeRelationship.ChildIdArgumentName) &&
+                TryGet(_editingRecord, "Id", out var childId))
+                arguments[_activeRelationship.ChildIdArgumentName] = Guid.Parse(childId.ToString());
+
+            await Api.ExecuteCapabilityAsync<JsonElement>(
+                _form.SubmissionCapability,
+                arguments,
+                requiresIdempotencyKey: _editingRecord.ValueKind != JsonValueKind.Object);
+            CloseEditor();
+            await OnChanged.InvokeAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteChildAsync(EntityRelationshipDefinitionDto relationship, JsonElement item)
+    {
+        if (string.IsNullOrWhiteSpace(relationship.DeleteCapabilityId) ||
+            string.IsNullOrWhiteSpace(relationship.ChildIdArgumentName) ||
+            !TryGet(item, "Id", out var childId) ||
+            !Guid.TryParse(childId.ToString(), out var id))
+            return;
+        _busy = true;
+        try
+        {
+            await Api.ExecuteCapabilityAsync<JsonElement>(relationship.DeleteCapabilityId,
+                new Dictionary<string, object?>
+                {
+                    [relationship.ChildKeyField ?? "customerId"] = ParentId,
+                    [relationship.ChildIdArgumentName] = id
+                });
+            await OnChanged.InvokeAsync();
+        }
+        catch (AivonApiException exception) { _error = exception.Message; }
+        finally { _busy = false; }
+    }
+
+    private void BeginAssociation(EntityRelationshipDefinitionDto relationship)
+    {
+        _association = relationship;
+        _targets.Clear();
+        _searchKeyword = string.Empty;
+        _error = null;
+    }
+
+    private async Task SearchTargetsAsync()
+    {
+        if (_association?.TargetSearchCapabilityId is null || _busy)
+            return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var result = await Api.ExecuteCapabilityAsync<JsonElement>(
+                _association.TargetSearchCapabilityId,
+                new { keyword = _searchKeyword, pageNumber = 1, pageSize = 50 });
+            _targets.Clear();
+            if (TryGet(result, "items", out var items) && items.ValueKind == JsonValueKind.Array)
+                _targets.AddRange(items.EnumerateArray().Select(x => x.Clone()));
+        }
+        catch (AivonApiException exception) { _error = exception.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task AssociateAsync(EntityRelationshipDefinitionDto relationship, JsonElement target)
+    {
+        await ChangeAssociationAsync(relationship, target, true);
+    }
+
+    private async Task DisassociateAsync(EntityRelationshipDefinitionDto relationship, JsonElement target)
+    {
+        await ChangeAssociationAsync(relationship, target, false);
+    }
+
+    private async Task ChangeAssociationAsync(EntityRelationshipDefinitionDto relationship, JsonElement target, bool attach)
+    {
+        if (string.IsNullOrWhiteSpace(relationship.AssociateCapabilityId) ||
+            string.IsNullOrWhiteSpace(relationship.TargetIdArgumentName) ||
+            !TryGet(target, "Id", out var id) ||
+            !Guid.TryParse(id.ToString(), out var targetId))
+            return;
+        var capability = attach ? relationship.AssociateCapabilityId : relationship.DisassociateCapabilityId;
+        if (string.IsNullOrWhiteSpace(capability))
+            return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var arguments = new Dictionary<string, object?>
+            {
+                [relationship.ParentIdArgumentName ?? "parentId"] = ParentId,
+                [relationship.TargetIdArgumentName] = targetId,
+                [relationship.AssociationFlagArgumentName] = attach
+            };
+            await Api.ExecuteCapabilityAsync<JsonElement>(capability, arguments);
+            if (attach)
+                CloseAssociation();
+            await OnChanged.InvokeAsync();
+        }
+        catch (AivonApiException exception) { _error = exception.Message; }
+        finally { _busy = false; }
+    }
+
+    private void CloseEditor()
+    {
+        _form = null;
+        _activeRelationship = null;
+        _editingRecord = default;
+        _values.Clear();
+        _error = null;
+    }
+
+    private void CloseAssociation()
+    {
+        _association = null;
+        _targets.Clear();
+        _error = null;
+    }
+
+    private static object? ConvertValue(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Number when value.TryGetInt64(out var integer) => integer,
+        JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => value.ToString()
+    };
+
+    private static string TargetLabel(JsonElement item) =>
+        TryGet(item, "name", out var name) ? name.ToString() :
+        TryGet(item, "code", out var code) ? code.ToString() : item.ToString();
+
+    private static string Display(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Null or JsonValueKind.Undefined => "—",
+        JsonValueKind.True => "是",
+        JsonValueKind.False => "否",
+        _ => value.ToString()
+    };
+
+    private static bool TryGet(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+            foreach (var property in element.EnumerateObject())
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+        value = default;
+        return false;
+    }
+}
