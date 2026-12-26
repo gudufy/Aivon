@@ -204,3 +204,13 @@ The following are not to be treated as implemented until code and tests exist:
 - Query argument mapping is declarative. CRM customer keyword filters map to `keyword`; enum and reference filters map to their typed capability arguments. Unsupported operators are rejected rather than approximated.
 - The query capability remains responsible for tenant isolation, organization/data scope, resource authorization and business semantics. The generic layer never constructs SQL, LINQ expressions or arbitrary executable code.
 - This is the first reusable list route, not yet a replacement for all customer workflows. Dynamic detail/create/edit routes and independent relationship collection queries remain outstanding.
+
+
+### Generic entity detail and CRUD form routes
+
+- Added `/entities/{entityId}/{recordId}` and `/entities/{entityId}/new`, `/entities/{entityId}/{recordId}/edit`. They load Entity Metadata and FormDefinition from BFF and render through the shared DynamicFormRenderer.
+- Entity metadata explicitly declares detail/create/update Capability IDs, identifier argument names and optional concurrency field. It does not infer write access from the existence of fields or forms.
+- FormDefinitionRegistry now generates submission actions only when the entity explicitly declares the matching create/update Capability. Explicit module FormDefinitions still take precedence.
+- BFF form metadata now removes `SubmissionCapability` when the capability is disabled, not UI-exposed or unauthorized. Actual writes still go through the Capability Executor and its tenant, resource, field and concurrency checks.
+- CRM customer metadata maps detail to `crm.customer.get`, create to `crm.customer.create`, and update to `crm.customer.update`; update includes the record ID and RowVersion from the loaded detail.
+- The generic detail view currently renders returned relationship collections read-only. Independent relationship query paging and generic child create/edit/delete and many-to-many association dialogs remain the next implementation phase; the legacy `Customers.razor` is not removed.
