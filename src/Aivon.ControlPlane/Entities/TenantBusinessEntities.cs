@@ -301,6 +301,9 @@ public sealed class AIAgentRunEvent : ITenantIdentifiedEntity, IAuditExcludedEnt
     public long Sequence { get; set; }
     public required string EventType { get; set; }
     public required string PayloadJson { get; set; }
+    public string? EventSource { get; set; }
+    public string? DeduplicationKey { get; set; }
+    public string? PayloadHash { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 
