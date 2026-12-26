@@ -27,6 +27,8 @@ public sealed class CrmModule : IAivonModule
         services.AddScoped<CustomerFieldPermissionPolicy>();
         var customerMetadata = CustomerMetadata.Create();
         services.AddEntityMetadata(customerMetadata);
+        foreach (var relatedEntity in CustomerRelatedMetadata.Create())
+            services.AddEntityMetadata(relatedEntity);
         services.AddQueryDefinition(new QueryDefinition(
             Id: "crm.customer.default",
             EntityId: "crm.customer",
