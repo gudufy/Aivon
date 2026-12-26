@@ -253,9 +253,7 @@ public sealed class AgentRunWorkerExecutorTests
             x.AgentRunId == runId && x.EventType == "RunWaitingForInput");
 
         Assert.Equal(AIAgentRunStatus.WaitingForInput, persistedRun.Status);
-        Assert.Equal("agent-session", persistedRun.AgentSessionId?.ToString("N") is null
-            ? null
-            : session.Id.ToString("N"));
+        Assert.Equal(session.Id, persistedRun.AgentSessionId);
         Assert.Equal("{\"waiting\":true}",
             protector.Unprotect(tenantId, "session-state", session.Id, session.SessionStateJson));
         Assert.Contains("What date works for you?",
