@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Aivon.Agents;
 using Microsoft.Agents.AI;
+using Microsoft.Agents.AI.Compaction;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -30,9 +31,28 @@ public sealed class MafAgentRuntime(
                 $"No IChatClient is registered for agent model key '{definition.ModelKey}'.");
         var budget = new AgentExecutionBudget(definition.ExecutionPolicy);
         var chatClient = new BudgetedChatClient(innerChatClient, budget);
+        IChatClient agentChatClient = chatClient;
+        if (definition.ExecutionPolicy.MaxContextWindowTokens is int maxContextWindowTokens)
+        {
+            if (maxContextWindowTokens <= definition.ExecutionPolicy.MaxOutputTokens)
+                throw new InvalidOperationException(
+                    "The configured Agent context window must exceed its maximum output token budget.");
+
+#pragma warning disable MAAI001 // MAF context compaction is experimental; kept opt-in per Agent definition.
+            var compaction = new CompactionProvider(
+                new ContextWindowCompactionStrategy(
+                    maxContextWindowTokens: maxContextWindowTokens,
+                    maxOutputTokens: definition.ExecutionPolicy.MaxOutputTokens),
+                loggerFactory: loggerFactory);
+            agentChatClient = chatClient.AsBuilder()
+                .UseAIContextProviders(compaction)
+                .Build();
+#pragma warning restore MAAI001
+        }
+
         var tools = capabilityToolFactory.CreateTools(definition, request, budget).ToList();
         var agent = new ChatClientAgent(
-            chatClient,
+            agentChatClient,
             definition.Instructions,
             definition.Id,
             definition.Description,
