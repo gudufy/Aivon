@@ -80,6 +80,30 @@ public sealed class AgentRunLeaseManagerTests
     }
 
     [Fact]
+    public async Task Heartbeat_stops_after_a_persisted_cancel_request()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var run = NewRun(tenantId, AIAgentRunStatus.Queued);
+        await SeedAsync(factory, tenantId, run);
+        var manager = CreateManager(factory, CreateProtector());
+        var now = DateTimeOffset.UtcNow;
+        var lease = await manager.ClaimNextAsync(
+            tenantId, "worker-a", now, TimeSpan.FromSeconds(30));
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var persisted = await db.AIAgentRuns.SingleAsync(x => x.Id == run.Id);
+        new AgentRunStateMachine().Transition(
+            persisted, AIAgentRunStatus.CancelRequested, now.AddSeconds(1));
+        await db.SaveChangesAsync();
+
+        var renewed = await manager.RenewAsync(
+            lease!, now.AddSeconds(2), TimeSpan.FromSeconds(30));
+
+        Assert.Null(renewed);
+    }
+
+    [Fact]
     public async Task New_claim_after_explicit_requeue_invalidates_the_previous_worker_token()
     {
         using var factory = new InMemoryTenantDbContextFactory();
