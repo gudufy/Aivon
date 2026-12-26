@@ -69,7 +69,13 @@ public sealed class DefaultQueryDefinitionGenerator : IQueryDefinitionGenerator
             PageSize: pageSize,
             MaximumPageSize: maximumPageSize,
             RequiredPermission: entity.RequiredPermission,
-            IsEnabled: columns.Length > 0);
+            IsEnabled: columns.Length > 0,
+            SearchCapabilityId: entity.DefaultSearchCapabilityId)
+        {
+            SearchArgumentMappings = entity.SearchArgumentMappings,
+            PageArgumentName = entity.SearchPageArgumentName,
+            PageSizeArgumentName = entity.SearchPageSizeArgumentName
+        };
     }
 
     private static bool IsListField(EntityFieldDefinition field)
