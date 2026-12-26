@@ -2,12 +2,12 @@
 
 ## Purpose
 
-This file tracks repository implementation against the approved AI Native .NET architecture documents. The architecture documents remain the source of truth; this file records what is actually implemented and what remains.
+This file tracks repository implementation against the approved 21 revised AI Native .NET architecture documents. Those architecture documents remain the source of truth; this file records what is actually implemented and what remains.
 
 ## Implemented
 
 ### Solution and runtime
-- .NET 11 solution with Abstractions, Runtime, Capabilities, Metadata, ControlPlane, API, WASM Client, migrations and CRM module projects.
+- .NET 11 solution with Abstractions, Runtime, Capabilities, Metadata, ControlPlane, API, WASM Client, migrations and CRM, Forms and Agents module projects.
 - Explicit module registration and dependency ordering.
 - Startup fails when a required module fails to initialize.
 - Runtime readiness is exposed separately from liveness.
@@ -22,10 +22,15 @@ This file tracks repository implementation against the approved AI Native .NET a
 - Deny-by-default authorization.
 - Control Database-backed tenant RBAC authorizer with active membership, role, permission, validity-window and tenant-scope checks.
 - Permission definition registration and explicit synchronization service.
+- Capability approval request/action persistence and approval execution service.
+- Tenant Outbox dispatcher claims messages with rowversion leases, publishes at least once, retries with backoff and recovers expired leases.
 
-### Control Plane and tenancy
+### Control Plane, identity and tenancy
 - SQL Server ControlDbContext and TenantDbContext.
-- Control Database entities for users, tenants, memberships, storage groups and bindings.
+- ASP.NET Core Identity user/role stores, external identity mappings and session records.
+- Cookie authentication, security-stamp/session validation, login/logout, OIDC Authorization Code + PKCE configuration and antiforgery validation.
+- Same-origin BFF endpoints for session state, tenant/organization switching, metadata, forms and Capability execution.
+- Control Database entities for tenants, memberships, storage groups and bindings.
 - Shared and Dedicated storage modes, with the same TenantDbContext and tenant-owned model.
 - Server-side tenant resolution and storage binding validation.
 - SecretReference-based connection string resolution (configuration adapter only; production secret manager is still required).
@@ -33,56 +38,64 @@ This file tracks repository implementation against the approved AI Native .NET a
 - SQL Server rowversion mapping for tenant entities.
 - Tenant role, permission definition, role-permission and tenant-member-role tables.
 - Tenant role creation, permission assignment, membership-checked role assignment and revocation services.
+- Tenant organization hierarchy and membership management.
+- Resource authorization, data scopes and field-level permission management; CRM customer query paths apply owner/organization/tenant scope policies.
 
-### Explicit migrations
-- Separate Control and Tenant migration assemblies with design-time factories.
-- Control and CRM Tenant initial migrations committed.
-- Explicit migration runner supports Control-only, one StorageGroup and bounded all-tenant migration.
-- Shared groups migrate once; Dedicated groups migrate independently.
-- Migration history is recorded in Control DB.
-- Migration attempts use a filtered unique Running lease, heartbeat and expiry recovery.
-- Tenant Outbox dispatcher claims messages with rowversion leases, publishes at least once, retries with exponential backoff, recovers expired leases, and processes tenants with bounded concurrency. A durable publisher adapter is supplied by the host.
-- Web host startup does not automatically run migrations.
-
-### CRM vertical slice
+### Metadata, forms and CRM vertical slice
+- Entity metadata registry and permission-filtered metadata endpoints.
+- Metadata-based create/edit/view form definition generation.
+- Blazor WASM dynamic form renderer using the client’s precompiled component set.
+- Tenant form draft persistence with encrypted form data and rowversion concurrency.
 - Customer, Contact, FollowUp, Tag and TagMapping domain entities.
 - Tenant-safe EF model, unique tenant customer/tag codes, composite tenant relationships and rowversion.
-- Customer metadata.
 - Customer create, update, disable, owner assignment, search and detail capabilities.
 - Contact creation, append-only follow-up, tag creation and tag attach/detach capabilities.
 - Owner assignment validates active tenant membership.
 
-### Verification
-- SQL Server integration tests cover Control and Tenant migrations, Shared/Dedicated routing, tenant isolation, composite foreign keys, CRM commands, RBAC authorization and migration runner execution.
-- CI builds the full solution, runs 53 tests and executes the migration runner against Shared and Dedicated SQL Server databases.
+### Agent runtime foundation (partial)
+- Microsoft Agent Framework 1.29.0 adapter behind the provider-neutral IAgentRuntime contract.
+- Versioned Agent definition registry and keyed IChatClient resolver.
+- Agent tools are filtered to explicitly bound, enabled, low-risk Query capabilities with Agent exposure; all calls pass through Capability Executor.
+- Per-run tool concurrency and tool-call budgets are enforced.
+- Conversation create/list/detail/archive and owner-scoped message history.
+- Conversation turns, AgentRun, AgentSession, AgentRunEvent and ToolCall persistence in Tenant DB.
+- Agent session state, run-event payloads and tool input/result payloads are protected with tenant/resource-specific Data Protection purposes.
+- BFF endpoints stream Agent runtime events and expose owner-scoped run/event history and cooperative cancellation.
+- Run cancellation is persisted and signalled to an active in-process run; abandoned streaming runs are marked for cancellation.
+
+### Explicit migrations and operations
+- Separate Control and Tenant migration assemblies with design-time factories.
+- Control and CRM Tenant migrations committed, including identity, organization, data-scope, field-permission, form and Agent runtime persistence.
+- Explicit migration runner supports Control-only, one StorageGroup and bounded all-tenant migration.
+- Shared groups migrate once; Dedicated groups migrate independently.
+- Migration history is recorded in Control DB.
+- Migration attempts use a filtered unique Running lease, heartbeat and expiry recovery.
+- Web host startup does not automatically run migrations.
+- CI restores and builds the full solution, runs unit and SQL Server integration tests, and executes the migration runner against Shared and Dedicated SQL Server databases.
 
 ## Remaining work
 
 The following are not to be treated as implemented until code and tests exist:
 
-1. Production authentication configuration, ASP.NET Core Identity/OIDC, API authorization, WASM BFF/cookie flow and antiforgery.
-2. Organization model and organization-scoped role assignment validation.
-3. Resource-based authorization, Data Scope (Self / Assigned / Organization / OrganizationTree / Tenant) and field-level authorization.
-4. Capability pipeline completion: approval coordinator, failed-command audit policy, audit retention and standardized error mapping.
-5. API Capability adapter and secure endpoint exposure.
-6. Metadata-driven QueryDefinition engine, Standard CRUD generator, Form Engine and Dynamic UI renderer.
-7. MAF / MEAI / MCP adapters, Agent session/task runtime and tool discovery.
-8. Workflow engine, approval workflows and Saga orchestration.
-9. Plugin package validation, dependency resolution, isolation, activation/deactivation and migration lifecycle.
-10. Full Control Plane coverage from the approved data model: platform roles, external logins, API clients, service identities, subscriptions, deployment and provisioning records.
-11. Production Secret Manager integration, operational recovery procedures and migration approval / artifact validation.
-12. Expand/Contract schema evolution and Shared/Dedicated tenant storage migration.
-13. Full observability, retention, audit redaction and operational dashboards.
+1. **Agent task engine completion:** database-backed dispatcher/queue, BackgroundService workers, multi-worker leases/heartbeat/recovery, retry policy, durable resume after process restart, cancellation recovery, waiting-for-input and waiting-for-approval flows, context reduction, token/model-call/step/cost budgets, SignalR event subscription and sequence-based reconnect.
+2. **QueryDefinition and full CRUD engine:** validated query schema, safe filtering/sorting/paging, metadata-driven standard CRUD, server-side DataRef re-authorization, schema compatibility and broader Dynamic UI coverage.
+3. **Workflow Engine:** immutable definition versions, JSON AST validation, deterministic runtime/state machine, Capability nodes, conditions, Human Task/Approval, Timer/Event Wait, worker leases, retries, Saga/compensation and recovery. MAF Agent Workflow must not become the authority for enterprise WorkflowRun state.
+4. **Public API platform:** public REST adapters, OAuth client/service identity, scopes, API-key policy if required, OpenAPI/version governance, webhook delivery and idempotent callbacks. Existing BFF endpoints are not a substitute for the full public API surface.
+5. **MCP Server and Client:** SDK/protocol PoC, protected-resource metadata, Origin validation, OAuth audience/scope enforcement, delegated-user and service-client separation, allowlisted tool/resource/prompt registry and external MCP connection management.
+6. **Plugin lifecycle:** package signature/manifest validation, dependency resolution, trusted-code isolation boundary, per-plugin ServiceProvider and invocation scopes, atomic registry swap, draining, old-snapshot lease release, disposal and collectible AssemblyLoadContext WeakReference tests. In-process AssemblyLoadContext is not a sandbox.
+7. **Control Plane completeness:** platform roles, API clients, service identities, subscriptions, provisioning and deployment records from the approved data model.
+8. **Production operations:** secret-manager adapter, shared durable Data Protection key ring, audit retention/integrity checkpoints and failure-audit policy, structured error mapping, metrics/tracing/logging, operational dashboards, backup/restore and recovery runbooks.
+9. **Schema and storage lifecycle:** Expand/Contract migrations, migration artifact approval/validation, Shared-to-Dedicated tenant movement and recovery.
+10. **Other platform modules:** file/object storage, notification/realtime infrastructure, cache/distributed locks/scheduler, developer CLI/code generation and deployment/upgrade workflows.
 
 ## Next implementation order
 
-1. Finish Capability execution transaction, idempotency, audit and Outbox boundaries.
-2. Complete authentication and trusted request context for API and WASM.
-3. Add resource authorization and Data Scope, then enforce them in CRM queries and commands.
-4. Build the customer list/detail/form vertical slice in the WASM client using the shared Capability and Metadata contracts.
-5. Add Dynamic UI and Form Engine.
-6. Add Agent, Workflow and MCP adapters only through the existing Capability execution boundary.
-7. Add plugin lifecycle and remaining platform operations.
+1. Finish Agent task durability and its PoC acceptance before calling Agent Runtime 1.0 complete.
+2. Complete QueryDefinition and metadata-driven CRUD/Dynamic UI.
+3. Implement the deterministic Workflow Engine according to document 09.
+4. Implement public REST/OAuth and MCP Server/Client according to document 16.
+5. Implement plugin lifecycle according to document 13 and its unload PoC.
+6. Complete platform operations, developer tooling, storage, notifications, observability and deployment lifecycle.
 
 ## Acceptance discipline
 
@@ -90,4 +103,5 @@ The following are not to be treated as implemented until code and tests exist:
 - Database changes require generated EF migrations and SQL Server integration tests.
 - Shared and Dedicated modes must both be exercised for tenant persistence changes.
 - Security tests must include cross-tenant and unauthorized cases.
+- Long-running workers must be tested for lease expiry, duplicate delivery, cancellation, recovery and idempotency.
 - CI success is required before a milestone is marked verified.
