@@ -85,7 +85,17 @@ public sealed class AgentContextManager(
         var availableTokens = Math.Max(512, contextWindow - outputReserve - SafetyReserveTokens);
         var summaryTokens = EstimateTokens(summary);
         var taskTokens = EstimateTokens(taskContext);
-        var remainingTokens = Math.Max(0, availableTokens - summaryTokens - taskTokens);
+        var instructionTokens = EstimateTokens(request.AgentInstructions);
+        var currentMessageTokens = EstimateTokens(request.CurrentUserMessage);
+        var capabilityTokens = EstimateTokens(request.AvailableCapabilities is null
+            ? null : string.Join(",", request.AvailableCapabilities));
+        var fixedTokens = summaryTokens + taskTokens + instructionTokens +
+                          currentMessageTokens + capabilityTokens;
+        if (fixedTokens > availableTokens)
+            throw new InvalidOperationException(
+                "The persisted summary, task context and fixed prompt exceed the configured Agent context budget; reduce the snapshot before retrying.");
+
+        var remainingTokens = availableTokens - fixedTokens;
 
         // Fetch a bounded candidate set, then trim oldest messages against the dynamic
         // token budget. The estimator is deliberately conservative, not a tokenizer.
@@ -122,9 +132,7 @@ public sealed class AgentContextManager(
             selected,
             Math.Max(snapshot?.LastSummarizedSequence ?? 0,
                 selected.Count == 0 ? 0 : selected[^1].Sequence),
-            summaryTokens + taskTokens + usedTokens +
-                EstimateTokens(request.AvailableCapabilities is null
-                    ? null : string.Join(",", request.AvailableCapabilities)),
+            fixedTokens + usedTokens,
             AvailableCapabilities: request.AvailableCapabilities);
     }
 
