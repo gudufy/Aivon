@@ -347,6 +347,10 @@ public sealed class AgentRunQueueServiceTests
             service.ResumeWithExternalEventAsync(
                 tenantId, userId, run.Id, "payment-provider", "evt-123",
                 "{\"paymentId\":\"pay-123\",\"status\":\"failed\"}", context));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ResumeWithExternalEventAsync(
+                tenantId, userId, Guid.CreateVersion7(), "payment-provider", "evt-123",
+                payload, context));
     }
 
     [Fact]
