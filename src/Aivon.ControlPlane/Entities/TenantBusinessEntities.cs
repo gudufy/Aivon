@@ -262,6 +262,7 @@ public sealed class AIAgentContextSnapshot : ITenantRowVersionedEntity, IAuditEx
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid TenantId { get; set; }
     public Guid ConversationId { get; set; }
+    public AIConversation Conversation { get; set; } = null!;
     public string? ConversationSummaryProtected { get; set; }
     public string? CurrentTaskContextProtected { get; set; }
     public long LastSummarizedSequence { get; set; }
