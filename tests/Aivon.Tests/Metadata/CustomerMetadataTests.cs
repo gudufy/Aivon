@@ -27,5 +27,23 @@ public sealed class CustomerMetadataTests
         Assert.All(
             definition.Fields.Where(x => x.Name is "ContactPhone" or "Email" or "Address"),
             field => Assert.Equal(MetadataDataClassification.PersonalInformation, field.DataClassification));
+
+        Assert.DoesNotContain(definition.Fields, field => field.Name.Contains('.'));
+        var contacts = Assert.Single(definition.Relationships, relationship => relationship.Name == "Contacts");
+        Assert.Equal(EntityRelationshipKind.OneToMany, contacts.Kind);
+        Assert.Equal("CustomerId", contacts.ChildKeyField);
+        Assert.Equal("crm.customer-contact.create", contacts.CreateCapabilityId);
+
+        var followUps = Assert.Single(definition.Relationships, relationship => relationship.Name == "FollowUps");
+        Assert.Null(followUps.UpdateCapabilityId);
+        Assert.Null(followUps.DeleteCapabilityId);
+
+        var tags = Assert.Single(definition.Relationships, relationship => relationship.Name == "Tags");
+        Assert.Equal(EntityRelationshipKind.ManyToMany, tags.Kind);
+        Assert.Equal("crm.customer-tag-mapping", tags.JoinEntityId);
+        Assert.Equal("CustomerId", tags.JoinParentKeyField);
+        Assert.Equal("TagId", tags.JoinChildKeyField);
+        Assert.Equal("crm.customer-tag.change", tags.AssociateCapabilityId);
+        Assert.Equal(tags.AssociateCapabilityId, tags.DisassociateCapabilityId);
     }
 }
