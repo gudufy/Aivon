@@ -374,6 +374,59 @@ internal static class BffEndpoints
             return Results.Ok(definitions);
         });
 
+        group.MapGet("/metadata/entities/{entityId}/queries", async (
+            string entityId,
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            IEntityMetadataRegistry metadataRegistry,
+            IQueryDefinitionRegistry queryRegistry,
+            MetadataFieldPermissionFilter fieldPermissionFilter,
+            QueryDefinitionPermissionFilter queryPermissionFilter,
+            ICapabilityAuthorizer authorizer,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var entity = metadataRegistry.Get(entityId);
+            if (entity is null || !entity.IsEnabled)
+                return Results.NotFound();
+            var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
+            if (!await AuthorizeEntityMetadataAsync(entity, authorizer, context, cancellationToken))
+                return Results.Forbid();
+
+            var permissionFilteredEntity = await fieldPermissionFilter.FilterAsync(
+                resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
+                entity, cancellationToken);
+            var visibleQueries = new List<QueryDefinition>();
+            foreach (var query in queryRegistry.GetForEntity(entityId).Where(x => x.IsEnabled))
+            {
+                if (string.IsNullOrWhiteSpace(query.RequiredPermission))
+                    continue;
+                var descriptor = new CapabilityDescriptor(
+                    $"{query.Id}.read",
+                    $"Read {query.DisplayName}",
+                    $"Read query metadata for {query.DisplayName}.",
+                    RequiredPermission: query.RequiredPermission)
+                {
+                    Kind = CapabilityKind.Query,
+                    IsEnabled = true,
+                    Exposure = CapabilityExposure.UI
+                };
+                if (!await authorizer.AuthorizeAsync(descriptor, context, cancellationToken))
+                    continue;
+
+                var filtered = queryPermissionFilter.Filter(query, permissionFilteredEntity);
+                if (filtered is not null)
+                    visibleQueries.Add(filtered);
+            }
+
+            return Results.Ok(visibleQueries);
+        });
+
         group.MapGet("/metadata/entities/{entityId}", async (
             string entityId,
             HttpContext httpContext,
