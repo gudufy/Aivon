@@ -11,9 +11,9 @@ Aivon is a modular-monolith framework for building business applications where p
 - .NET 11 and ASP.NET Core.
 - Blazor WebAssembly client separated from the ASP.NET Core API host.
 - Modular monolith for the first product generation.
-- Explicit module dependency graph and startup lifecycle.
+- Explicit module registration, dependency ordering and startup readiness.
 - Typed Business Capabilities as the supported business execution boundary.
-- Metadata-driven entity, form and UI engines.
+- Metadata-driven entities and forms, with a precompiled client component registry.
 - SQL Server Control Database plus tenant business databases.
 - Shared and Dedicated tenant storage modes use the same tenant model.
 - AI is first-class but optional; traditional application UI remains essential.
@@ -25,14 +25,16 @@ Aivon is a modular-monolith framework for building business applications where p
 | src/Aivon.Abstractions | Cross-module contracts |
 | src/Aivon.Runtime | Module registration, initialization and readiness |
 | src/Aivon.Capabilities | Capability registry and guarded execution |
-| src/Aivon.Metadata | Entity metadata contracts and registry |
-| src/Aivon.ControlPlane | Tenant resolution, storage routing, RBAC and persistence contracts |
+| src/Aivon.Metadata | Entity metadata, form definitions and permission filtering |
+| src/Aivon.ControlPlane | Identity, tenancy, storage routing, RBAC and authorization |
 | src/Aivon.Migrations.Control | Control Database EF Core migrations |
 | src/Aivon.Migrations.Tenant | Tenant Database EF Core migrations |
 | src/Aivon.Migrations.Runner | Explicit Control / tenant migration worker |
-| src/Aivon.Api | ASP.NET Core API host |
+| src/Aivon.Api | ASP.NET Core API host and same-origin BFF |
 | src/Aivon.Client | Blazor WebAssembly client |
 | src/Modules/CRM/Aivon.Crm | CRM domain, persistence model, metadata and capabilities |
+| src/Modules/Forms/Aivon.Forms | Tenant form drafts and form capabilities |
+| src/Modules/Agents/Aivon.Agents | Microsoft Agent Framework adapter and Agent application services |
 | tests/Aivon.Tests | Unit and SQL Server integration tests |
 | docs/development | Implementation status and acceptance criteria |
 
@@ -47,27 +49,25 @@ dotnet test Aivon.sln --configuration Release
 dotnet run --project src/Aivon.Api
 ```
 
-Run the client separately:
-
-```bash
-dotnet run --project src/Aivon.Client
-```
-
-The API currently exposes `/health/live`, `/health/ready` and `/api`.
+The API exposes `/health/live`, `/health/ready`, authentication endpoints and the same-origin `/api/bff` surface. The Blazor WebAssembly client is served by the API host.
 
 ## Security baseline
 
 - Capability authorization is deny-by-default.
-- When Control Plane is configured, capability authorization checks active tenant membership, tenant role assignments, role permissions, permission status and assignment validity.
-- Tenant and actor identifiers must come from trusted server-side identity context, never from client capability payloads.
+- Control Database-backed authorization checks active tenant membership, tenant roles, permission definitions and assignment validity.
+- Resource authorization, tenant data scopes and field-level permissions are enforced in the CRM/metadata paths.
+- Browser authentication uses ASP.NET Core Identity cookies, session records and antiforgery validation; OIDC Authorization Code + PKCE is configurable.
+- Tenant and actor identifiers come from trusted server-side identity context, never from client capability payloads.
 - Tenant-owned entities retain `TenantId`; tenant relationships use composite tenant foreign keys.
 - Shared and Dedicated storage bindings are resolved server-side through secret references.
-- Production secret-manager integration and full authentication/BFF configuration remain deployment work. The Outbox worker also requires a host-provided durable IOutboxEventPublisher adapter before it is enabled.
+- Production secret-manager integration, shared durable Data Protection storage and deployment-specific identity-provider configuration remain deployment responsibilities.
 
 ## Current implementation status
 
-The repository has working SQL Server Control/Tenant persistence, Shared/Dedicated routing, explicit migrations, a bounded migration runner with leases/heartbeats, tenant RBAC, a CRM vertical slice, and a tenant-local Capability transaction boundary with idempotency, capability and row-level audit records, sensitive-field redaction, Outbox persistence and a leased/retrying Outbox dispatcher.
+The repository has working SQL Server Control/Tenant persistence, Shared/Dedicated routing, explicit migrations, a bounded migration runner with leases/heartbeats, Identity and same-origin BFF foundations, tenant RBAC, organization/resource/data-scope/field authorization, a CRM vertical slice, form definitions and encrypted form drafts, plus a tenant-local Capability transaction boundary with idempotency, capability and row-level audit records, approvals, Outbox persistence and a leased/retrying Outbox dispatcher.
 
-The current CI suite includes SQL Server integration coverage and runs the migration runner across Shared and Dedicated storage groups. See [Phase 1 implementation status](docs/development/phase-1-foundation.md) for implemented boundaries and remaining work.
+The Agent module is now included in the solution and host module graph. It has a Microsoft Agent Framework adapter, versioned Agent registry, allowlisted low-risk query tools, tenant/owner-scoped conversations, persisted turns and runs, encrypted session/event payloads, streaming BFF endpoints, run history and cooperative cancellation. This is an Agent runtime foundation, not yet the full durable task engine.
 
-This is not yet a complete production application framework: authentication/BFF, resource and data-scope authorization, approval coordination, audit retention/failure-audit policy, Dynamic UI/Form engines, Agent/Workflow/MCP adapters and plugin lifecycle remain to be implemented.
+The current CI pipeline restores and builds the complete solution, runs unit and SQL Server integration tests, and executes the migration runner against Shared and Dedicated SQL Server storage groups. See [Phase 1 implementation status](docs/development/phase-1-foundation.md) for the verified boundaries and remaining work.
+
+The framework is not yet feature-complete. Durable Agent queue/worker recovery, context reduction and wait-for-input/approval flows; QueryDefinition and full metadata-driven CRUD; the enterprise Workflow Engine; public REST/OAuth client management; MCP Server/Client; plugin package lifecycle and unload verification; and production operations/observability still require implementation and PoC acceptance.
