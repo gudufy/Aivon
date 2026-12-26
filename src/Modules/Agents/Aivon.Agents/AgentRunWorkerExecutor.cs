@@ -79,7 +79,9 @@ public sealed class AgentRunWorkerExecutor(
         var userMessage = await db.AIConversationMessages.AsNoTracking()
             .Where(x => x.ConversationId == run.ConversationId &&
                         x.TurnId == run.TurnId &&
-                        x.Role == AIConversationMessageRole.User)
+                        (x.Role == AIConversationMessageRole.User ||
+                         (x.Role == AIConversationMessageRole.System &&
+                          x.ContentType == AIConversationContentType.SystemNotice)))
             .OrderByDescending(x => x.Sequence)
             .Select(x => x.Content)
             .FirstOrDefaultAsync(cancellationToken);
