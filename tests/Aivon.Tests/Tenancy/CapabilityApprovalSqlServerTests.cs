@@ -6,6 +6,7 @@ using Aivon.Crm.Domain;
 using Aivon.Crm.Infrastructure;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
 
 namespace Aivon.Tests.Tenancy;
@@ -26,8 +27,10 @@ public sealed class CapabilityApprovalSqlServerTests
         {
             InitialCatalog = $"AivonApproval_{Guid.CreateVersion7():N}"
         }.ConnectionString;
+        var saveChangesInterceptor = new FailNextSaveChangesInterceptor();
         var options = new DbContextOptionsBuilder<TenantDbContext>()
             .UseSqlServer(connection, sql => sql.MigrationsAssembly("Aivon.Migrations.Tenant"))
+            .AddInterceptors(saveChangesInterceptor)
             .Options;
 
         await using var db = new TenantDbContext(options, tenantId, [new CrmTenantModelContributor()]);
@@ -152,6 +155,22 @@ public sealed class CapabilityApprovalSqlServerTests
             Assert.Equal(0, await db.Set<Customer>().CountAsync(x => x.Code == "AP-002"));
             Assert.Equal(1, await db.AuditRecords.CountAsync(x => x.OperationId == operationId));
             Assert.Equal(1, await db.OutboxMessages.CountAsync(x => x.TenantId == tenantId));
+
+            // A failure after BeginTransactionAsync but during idempotency reservation must
+            // roll back and dispose the transaction before the exception escapes.
+            var failureDescriptor = descriptor with { RequiresApproval = false };
+            var failureContext = CreateContext(tenantId, initiatorId) with
+            {
+                IdempotencyKey = "transaction-init-cancel-1"
+            };
+            saveChangesInterceptor.FailNextSave();
+            await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+                await transactionBehavior.BeginAsync(
+                    failureDescriptor, input, failureContext, Guid.CreateVersion7(), CancellationToken.None));
+            Assert.Null(db.Database.CurrentTransaction);
+            Assert.DoesNotContain(
+                db.ChangeTracker.Entries<CapabilityIdempotencyRecord>(),
+                entry => entry.State != EntityState.Detached);
         }
         finally
         {
@@ -177,6 +196,23 @@ public sealed class CapabilityApprovalSqlServerTests
             if (requestedTenantId != tenantId)
                 throw new InvalidOperationException("Test factory cannot route a different tenant.");
             return Task.FromResult(db);
+        }
+    }
+
+    private sealed class FailNextSaveChangesInterceptor : SaveChangesInterceptor
+    {
+        private int _failNextSave;
+
+        public void FailNextSave() => Interlocked.Exchange(ref _failNextSave, 1);
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _failNextSave, 0) == 1)
+                throw new OperationCanceledException("Simulated cancellation during idempotency reservation.");
+            return ValueTask.FromResult(result);
         }
     }
 
