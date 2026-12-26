@@ -74,7 +74,10 @@ public sealed class AgentRunApplicationService(
             if (AgentRunStateMachine.IsTerminal(run.Status))
                 return run.Status == AIAgentRunStatus.Cancelled;
             if (run.Status == AIAgentRunStatus.Running)
+            {
                 stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, now);
+                await db.SaveChangesAsync(cancellationToken);
+            }
             else if (run.Status != AIAgentRunStatus.CancelRequested)
             {
                 stateMachine.Transition(run, AIAgentRunStatus.Cancelled, now, "agent.run.cancelled");
