@@ -134,3 +134,4 @@ The following are not to be treated as implemented until code and tests exist:
 - Repeated cancel requests now preserve `CancelRequested` while an AgentRun is leased; a second API call cannot prematurely mark a still-running worker task as terminal. Regression test now submits cancellation twice.
 - Worker text events are now flushed to the durable event log at either 256 characters or 100 ms between received deltas, keeping event replay useful without writing every model token as a separate row.
 - Graceful-shutdown handling now persists a run that has already produced a complete session state, while still leaving genuinely in-flight work leased for conservative recovery.
+- Conversation admission explicitly marks `UpdatedAt` modified on every enqueue so the rowversion serialization guard remains effective even if concurrent requests share the same timestamp precision.
