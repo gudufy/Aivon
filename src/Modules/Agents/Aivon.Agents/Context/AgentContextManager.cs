@@ -1,6 +1,7 @@
 using Aivon.Agents;
 using Aivon.ControlPlane.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Aivon.Agents.Runtime;
 
@@ -11,11 +12,15 @@ namespace Aivon.Agents.Runtime;
 /// </summary>
 public sealed class AgentContextManager(
     ITenantDbContextFactory tenantDbContextFactory,
-    AgentDataProtector dataProtector) : IAgentContextManager
+    AgentDataProtector dataProtector,
+    IAgentContextReducer? contextReducer = null,
+    IAgentContextSnapshotWriter? snapshotWriter = null,
+    ILogger<AgentContextManager>? logger = null) : IAgentContextManager
 {
     private const int DefaultContextWindowTokens = 8192;
     private const int SafetyReserveTokens = 1024;
     private const int MaximumRecentMessages = 1000;
+    private const int MaximumMessagesPerReduction = 500;
 
     public async Task<AgentContext> BuildAsync(
         AgentContextRequest request,
@@ -85,57 +90,167 @@ public sealed class AgentContextManager(
             2048, 1_000_000);
         var outputReserve = Math.Clamp(request.MaxOutputTokens, 256, contextWindow - 512);
         var availableTokens = Math.Max(512, contextWindow - outputReserve - SafetyReserveTokens);
-        var summaryTokens = EstimateTokens(summary);
         var taskTokens = EstimateTokens(taskContext);
         var instructionTokens = EstimateTokens(request.AgentInstructions);
         var currentMessageTokens = EstimateTokens(request.CurrentUserMessage);
         var capabilityTokens = EstimateTokens(request.AvailableCapabilities is null
             ? null : string.Join(",", request.AvailableCapabilities));
-        var fixedTokens = summaryTokens + taskTokens + instructionTokens +
-                          currentMessageTokens + capabilityTokens;
-        if (fixedTokens > availableTokens)
+        var otherFixedTokens = taskTokens + instructionTokens +
+                               currentMessageTokens + capabilityTokens;
+        var summaryTokens = EstimateTokens(summary);
+        if (summaryTokens + otherFixedTokens > availableTokens)
             throw new InvalidOperationException(
                 "The persisted summary, task context and fixed prompt exceed the configured Agent context budget; reduce the snapshot before retrying.");
 
-        var remainingTokens = availableTokens - fixedTokens;
-
-        // Fetch a bounded candidate set, then trim oldest messages against the dynamic
-        // token budget. The estimator is deliberately conservative, not a tokenizer.
-        var candidates = await db.AIConversationMessages.AsNoTracking()
+        var candidatesWithLookahead = await db.AIConversationMessages.AsNoTracking()
             .Where(x => x.ConversationId == request.ConversationId &&
                         x.Sequence > summaryWatermark &&
                         x.Sequence < currentTurnStartSequence.Value &&
                         (x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.User ||
                          x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.Assistant))
             .OrderByDescending(x => x.Sequence)
-            .Take(MaximumRecentMessages)
+            .Take(MaximumRecentMessages + 1)
             .Select(x => new { x.Role, x.Content, x.Sequence })
             .ToListAsync(cancellationToken);
+        var hasMoreHistory = candidatesWithLookahead.Count > MaximumRecentMessages;
+        var candidates = candidatesWithLookahead
+            .Take(MaximumRecentMessages)
+            .ToArray();
 
-        var selected = new List<AgentContextMessage>();
-        var usedTokens = 0;
-        foreach (var message in candidates)
+        var remainingTokens = availableTokens - summaryTokens - otherFixedTokens;
+        var selectedDescending = SelectRecentMessages(candidates, remainingTokens);
+        var historyOverflow = hasMoreHistory || selectedDescending.Count < candidates.Length;
+        var modelCallsConsumed = 0;
+        var stepsConsumed = 0;
+
+        if (historyOverflow &&
+            contextReducer is not null &&
+            snapshotWriter is not null &&
+            !string.IsNullOrWhiteSpace(request.ModelKey) &&
+            request.MaxModelCalls > 1 &&
+            request.MaxSteps > 1)
         {
-            var cost = EstimateTokens(message.Content) + 8;
-            if (cost > remainingTokens - usedTokens)
-                break;
+            var summaryCutoff = selectedDescending.Count > 0
+                ? selectedDescending[^1].Sequence
+                : currentTurnStartSequence.Value;
+            var reductionMessages = await db.AIConversationMessages.AsNoTracking()
+                .Where(x => x.ConversationId == request.ConversationId &&
+                            x.Sequence > summaryWatermark &&
+                            x.Sequence < summaryCutoff)
+                .OrderBy(x => x.Sequence)
+                .Take(MaximumMessagesPerReduction)
+                .Select(x => new { x.Role, x.Content, x.Sequence })
+                .ToListAsync(cancellationToken);
 
-            selected.Add(new AgentContextMessage(
-                message.Role.ToString().ToLowerInvariant(),
-                message.Content,
-                message.Sequence));
-            usedTokens += cost;
+            if (reductionMessages.Count > 0)
+            {
+                var maximumSummaryTokens = Math.Min(
+                    512,
+                    availableTokens - otherFixedTokens - 128);
+                if (maximumSummaryTokens >= 64)
+                {
+                    try
+                    {
+                        var reducedSummary = await contextReducer.ReduceAsync(
+                            new AgentContextReductionRequest(
+                                request.ModelKey,
+                                summary,
+                                reductionMessages.Select(x => new AgentContextMessage(
+                                    x.Role.ToString().ToLowerInvariant(),
+                                    x.Content,
+                                    x.Sequence)).ToArray(),
+                                maximumSummaryTokens),
+                            cancellationToken);
+
+                        var reducedSummaryTokens = EstimateTokens(reducedSummary);
+                        if (!string.IsNullOrWhiteSpace(reducedSummary) &&
+                            reducedSummaryTokens + otherFixedTokens <= availableTokens)
+                        {
+                            var newWatermark = reductionMessages[^1].Sequence;
+                            await snapshotWriter.SaveAsync(
+                                new AgentContextSnapshotUpdate(
+                                    request.TenantId,
+                                    request.ConversationId,
+                                    request.OwnerUserId,
+                                    request.AgentRunId,
+                                    reducedSummary,
+                                    taskContext,
+                                    newWatermark),
+                                cancellationToken);
+
+                            summary = reducedSummary;
+                            summaryTokens = reducedSummaryTokens;
+                            summaryWatermark = newWatermark;
+                            modelCallsConsumed = 1;
+                            stepsConsumed = 1;
+                            remainingTokens = availableTokens - summaryTokens - otherFixedTokens;
+
+                            // The persisted summary may be longer than the previous one.
+                            // Re-trim the newest messages against the remaining budget.
+                            selectedDescending = SelectRecentMessages(candidates, remainingTokens);
+                        }
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception exception)
+                    {
+                        // Reduction is an optimization, not a prerequisite for a safe
+                        // Agent run. The full transcript remains durable; use recent
+                        // messages and retry summarization on a later turn.
+                        logger?.LogWarning(
+                            exception,
+                            "Conversation context reduction failed for tenant {TenantId}, conversation {ConversationId}.",
+                            request.TenantId,
+                            request.ConversationId);
+                    }
+                }
+            }
         }
 
-        selected.Reverse();
+        var selected = selectedDescending
+            .Select(message => new AgentContextMessage(
+                message.Role.ToString().ToLowerInvariant(),
+                message.Content,
+                message.Sequence))
+            .Reverse()
+            .ToArray();
+        var usedTokens = selectedDescending.Sum(message => EstimateTokens(message.Content) + 8);
+        var fixedTokens = summaryTokens + otherFixedTokens;
+
         return new AgentContext(
             summary,
             taskContext,
             selected,
-            Math.Max(snapshot?.LastSummarizedSequence ?? 0,
-                selected.Count == 0 ? 0 : selected[^1].Sequence),
+            Math.Max(summaryWatermark,
+                selected.Length == 0 ? 0 : selected[^1].Sequence),
             fixedTokens + usedTokens,
-            AvailableCapabilities: request.AvailableCapabilities);
+            AvailableCapabilities: request.AvailableCapabilities,
+            ModelCallsConsumed: modelCallsConsumed,
+            StepsConsumed: stepsConsumed);
+    }
+
+    private static List<TMessage> SelectRecentMessages<TMessage>(
+        IReadOnlyList<TMessage> candidates,
+        int tokenBudget)
+        where TMessage : class
+    {
+        var selected = new List<TMessage>();
+        var usedTokens = 0;
+        foreach (var message in candidates)
+        {
+            var content = (string?)message.GetType().GetProperty("Content")?.GetValue(message);
+            if (content is null)
+                continue;
+            var cost = EstimateTokens(content) + 8;
+            if (cost > tokenBudget - usedTokens)
+                break;
+            selected.Add(message);
+            usedTokens += cost;
+        }
+
+        return selected;
     }
 
     private static int EstimateTokens(string? value)
