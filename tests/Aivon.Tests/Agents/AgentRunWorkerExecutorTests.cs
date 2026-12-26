@@ -22,7 +22,10 @@ public sealed class AgentRunWorkerExecutorTests
         var conversationId = Guid.CreateVersion7();
         var runId = Guid.CreateVersion7();
         var turnId = Guid.CreateVersion7();
+        var sessionId = Guid.CreateVersion7();
         var externalEventId = Guid.CreateVersion7();
+        var resumedEventId = Guid.CreateVersion7();
+        var queuedEventId = Guid.CreateVersion7();
         var workerId = "worker-test";
         var now = DateTimeOffset.UtcNow;
 
@@ -73,6 +76,7 @@ public sealed class AgentRunWorkerExecutorTests
             TenantId = tenantId,
             ConversationId = conversationId,
             TurnId = turnId,
+            AgentSessionId = sessionId,
             AgentId = "crm-assistant",
             AgentVersion = "1.0",
             ModelKey = "default",
@@ -112,26 +116,60 @@ public sealed class AgentRunWorkerExecutorTests
             CreatedAt = now
         });
         var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
-        run.LastEventSequence = 1;
-        tenantDb.AIAgentRunEvents.Add(new AIAgentRunEvent
+        tenantDb.AIAgentSessions.Add(new AIAgentSession
         {
-            Id = externalEventId,
+            Id = sessionId,
             TenantId = tenantId,
-            AgentRunId = runId,
-            Sequence = 1,
-            EventType = "ExternalEventReceived",
-            EventSource = "payment-provider",
-            DeduplicationKey = "evt-123",
-            PayloadHash = "hash",
-            PayloadJson = protector.Protect(tenantId, "run-event", externalEventId,
-                JsonSerializer.Serialize(new
-                {
-                    text = "External event received from 'payment-provider'.",
-                    eventSource = "payment-provider",
-                    payloadJson = "{\\"paymentId\\":\\"pay-123\\",\\"status\\":\\"settled\\"}"
-                })),
-            CreatedAt = now
+            ConversationId = conversationId,
+            AgentId = "crm-assistant",
+            AgentVersion = "1.0",
+            ModelKey = "default",
+            SessionStateJson = protector.Protect(tenantId, "session-state", sessionId, "{\\"beforeEvent\\":true}"),
+            LastAgentRunId = runId,
+            CreatedAt = now,
+            UpdatedAt = now
         });
+        run.LastEventSequence = 3;
+        tenantDb.AIAgentRunEvents.AddRange(
+            new AIAgentRunEvent
+            {
+                Id = externalEventId,
+                TenantId = tenantId,
+                AgentRunId = runId,
+                Sequence = 1,
+                EventType = "ExternalEventReceived",
+                EventSource = "payment-provider",
+                DeduplicationKey = "evt-123",
+                PayloadHash = "hash",
+                PayloadJson = protector.Protect(tenantId, "run-event", externalEventId,
+                    JsonSerializer.Serialize(new
+                    {
+                        text = "External event received from 'payment-provider'.",
+                        eventSource = "payment-provider",
+                        payloadJson = "{\\"paymentId\\":\\"pay-123\\",\\"status\\":\\"settled\\"}"
+                    })),
+                CreatedAt = now
+            },
+            new AIAgentRunEvent
+            {
+                Id = resumedEventId,
+                TenantId = tenantId,
+                AgentRunId = runId,
+                Sequence = 2,
+                EventType = "RunResumed",
+                PayloadJson = protector.Protect(tenantId, "run-event", resumedEventId, "{\\"reason\\":\\"ExternalEvent\\"}"),
+                CreatedAt = now
+            },
+            new AIAgentRunEvent
+            {
+                Id = queuedEventId,
+                TenantId = tenantId,
+                AgentRunId = runId,
+                Sequence = 3,
+                EventType = "RunQueued",
+                PayloadJson = protector.Protect(tenantId, "run-event", queuedEventId, "{\\"resumed\\":true}"),
+                CreatedAt = now
+            });
         tenantDb.AIAgentRunLocks.Add(new AIAgentRunLock
         {
             TenantId = tenantId,
@@ -176,8 +214,8 @@ public sealed class AgentRunWorkerExecutorTests
         Assert.Equal(runId, session.LastAgentRunId);
         Assert.Equal("{\"worker\":true}",
             protector.Unprotect(tenantId, "session-state", session.Id, session.SessionStateJson));
-        Assert.Equal(["ExternalEventReceived", "MessageCompleted", "RunCompleted"], events.Select(x => x.EventType));
-        Assert.Equal([1L, 2L, 3L], events.Select(x => x.Sequence));
+        Assert.Equal(["ExternalEventReceived", "RunResumed", "RunQueued", "MessageCompleted", "RunCompleted"], events.Select(x => x.EventType));
+        Assert.Equal([1L, 2L, 3L, 4L, 5L], events.Select(x => x.Sequence));
     }
 
     [Fact]
