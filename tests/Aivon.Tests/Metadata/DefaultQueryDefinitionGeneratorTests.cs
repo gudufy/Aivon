@@ -136,6 +136,31 @@ public sealed class DefaultQueryDefinitionGeneratorTests
     }
 
     [Fact]
+    public void Generator_carries_entity_search_capability_argument_mappings()
+    {
+        var entity = new EntityDefinition(
+            "crm.customer", "客户", 1,
+            [new EntityFieldDefinition("Name", "客户名称", MetadataFieldKind.String,
+                IsSearchable: true, IsFilterable: true)])
+        {
+            DefaultSearchCapabilityId = "crm.customer.search",
+            SearchArgumentMappings = new Dictionary<string, string>
+            {
+                ["Name"] = "keyword"
+            },
+            SearchPageArgumentName = "page",
+            SearchPageSizeArgumentName = "limit"
+        };
+
+        var query = new DefaultQueryDefinitionGenerator().Generate(entity);
+
+        Assert.Equal("crm.customer.search", query.SearchCapabilityId);
+        Assert.Equal("keyword", query.SearchArgumentMappings["Name"]);
+        Assert.Equal("page", query.PageArgumentName);
+        Assert.Equal("limit", query.PageSizeArgumentName);
+    }
+
+    [Fact]
     public void Generator_rejects_invalid_page_size_limits()
     {
         var entity = new EntityDefinition(
