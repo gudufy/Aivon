@@ -120,7 +120,8 @@ public sealed class AgentContextManager(
                 stepsConsumed = 1;
                 var compactedSummary = await contextReducer.ReduceAsync(
                     new AgentContextReductionRequest(
-                        request.ModelKey, summary, [], maximumSummaryTokens),
+                        request.ModelKey, summary, [], maximumSummaryTokens,
+                        request.MaxReductionDurationSeconds),
                     cancellationToken);
                 var compactedTokens = EstimateTokens(compactedSummary);
                 if (string.IsNullOrWhiteSpace(compactedSummary) ||
@@ -216,7 +217,8 @@ public sealed class AgentContextManager(
                                 request.ModelKey,
                                 summary,
                                 reductionMessages,
-                                maximumSummaryTokens),
+                                maximumSummaryTokens,
+                                request.MaxReductionDurationSeconds),
                             cancellationToken);
 
                         var reducedSummaryTokens = EstimateTokens(reducedSummary);
