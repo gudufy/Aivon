@@ -177,7 +177,18 @@ public sealed class TenantCapabilityApprovalService(
         request.ApprovedAt = timeProvider.GetUtcNow();
         db.CapabilityApprovalActions.Add(NewAction(
             request, "Approved", actorId, comment, request.ApprovedAt.Value));
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await db.Entry(request).ReloadAsync(cancellationToken);
+            if (request.Status == CapabilityApprovalStatus.Approved &&
+                request.ApproverId == actorId)
+                return;
+            throw new InvalidOperationException("Another actor already decided this approval request.");
+        }
     }
 
     public async ValueTask RejectAsync(
@@ -198,7 +209,18 @@ public sealed class TenantCapabilityApprovalService(
         request.Status = CapabilityApprovalStatus.Rejected;
         request.ApproverId = actorId;
         db.CapabilityApprovalActions.Add(NewAction(request, "Rejected", actorId, comment, timeProvider.GetUtcNow()));
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await db.Entry(request).ReloadAsync(cancellationToken);
+            if (request.Status == CapabilityApprovalStatus.Rejected &&
+                request.ApproverId == actorId)
+                return;
+            throw new InvalidOperationException("Another actor already decided this approval request.");
+        }
     }
 
     public async ValueTask CancelAsync(
