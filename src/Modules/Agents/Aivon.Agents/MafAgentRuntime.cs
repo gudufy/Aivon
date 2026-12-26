@@ -111,6 +111,7 @@ public sealed class MafAgentRuntime(
         yield return new AgentRuntimeEvent(
             AgentRuntimeEventType.RunCompleted,
             SessionStateJson: serializedSession.GetRawText());
+    }
 
     private static string BuildAgentInstructions(string instructions, AgentContext? context)
     {
@@ -153,6 +154,5 @@ public sealed class MafAgentRuntime(
 
         messages.Add(new ChatMessage(ChatRole.User, request.UserMessage));
         return messages;
-    }
     }
 }
