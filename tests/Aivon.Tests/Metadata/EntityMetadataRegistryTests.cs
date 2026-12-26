@@ -22,6 +22,10 @@ public sealed class EntityMetadataRegistryTests
         Assert.Equal("客户", customer.DisplayName);
         Assert.Equal(1, customer.Version);
         Assert.Contains(registry.GetAll(), x => x.Name == "crm.customer");
+        Assert.NotNull(registry.Get("crm.customer-contact"));
+        Assert.NotNull(registry.Get("crm.customer-follow-up"));
+        Assert.NotNull(registry.Get("crm.customer-tag"));
+        Assert.NotNull(registry.Get("crm.customer-tag-mapping"));
     }
 
     [Fact]
