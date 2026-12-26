@@ -34,6 +34,9 @@ internal sealed class CreateCustomerHandler(
         var customer = new Customer(
             id, tenantId, code, input.Name, input.Type, actorId, now,
             input.ShortName, input.ContactPhone, input.Email, input.Address, context.OrganizationId);
+        // New customers belong to their creator by default. This is required for
+        // the Assigned data-scope policy to make the newly created record visible.
+        customer.AssignOwner(actorId, actorId, now);
         db.Add(customer);
         await db.SaveChangesAsync(cancellationToken);
 
