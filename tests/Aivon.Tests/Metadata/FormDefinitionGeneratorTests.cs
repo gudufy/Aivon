@@ -143,6 +143,24 @@ public sealed class FormDefinitionGeneratorTests
     }
 
     [Fact]
+    public void Append_only_followup_metadata_generates_a_create_form()
+    {
+        var services = new ServiceCollection();
+        foreach (var entity in CustomerRelatedMetadata.Create())
+            services.AddEntityMetadata(entity);
+        using var provider = services.BuildServiceProvider();
+
+        var form = provider.GetRequiredService<IFormDefinitionRegistry>()
+            .Get("crm.customer-follow-up.create");
+
+        Assert.NotNull(form);
+        Assert.Equal("crm.customer.follow-up.add", form.SubmissionCapability);
+        Assert.Contains(form.Fields, field => field.Name == "FollowUpType" && field.Required);
+        Assert.Contains(form.Fields, field => field.Name == "FollowUpAt" && field.Required);
+        Assert.DoesNotContain(form.Fields, field => field.Name == "CreatedAt");
+    }
+
+    [Fact]
     public void Explicit_form_definition_takes_precedence_over_generated_form()
     {
         var entity = new EntityDefinition(
