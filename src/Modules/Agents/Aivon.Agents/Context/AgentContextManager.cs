@@ -109,7 +109,8 @@ public sealed class AgentContextManager(
             taskContext,
             selected,
             selected.Count == 0 ? 0 : selected[^1].Sequence,
-            summaryTokens + taskTokens + usedTokens);
+            summaryTokens + taskTokens + usedTokens,
+            AvailableCapabilities: request.AvailableCapabilities);
     }
 
     private static int EstimateTokens(string? value)
