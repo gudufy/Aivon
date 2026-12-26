@@ -1,0 +1,351 @@
+@using System.Text.Json
+@using Aivon.Client.Services
+@inject AivonApiClient Api
+@inject IJSRuntime JS
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+<div class="relationship-stack">
+    @foreach (var relationship in Relationships.OrderBy(item => item.Order))
+    {
+        @if (_targetEntities.TryGetValue(relationship.TargetEntityId, out var targetEntity))
+        {
+            <DynamicRelationshipGrid Relationship="@relationship"
+                                     TargetEntity="@targetEntity"
+                                     ParentEntityId="@ParentEntityId"
+                                     RefreshVersion="@_refreshVersion"
+                                     ParentRecord="@Record"
+                                     ParentId="@ParentId"
+                                     CanCreate="@(!string.IsNullOrWhiteSpace(relationship.CreateCapabilityId))"
+                                     CanUpdate="@(!string.IsNullOrWhiteSpace(relationship.UpdateCapabilityId))"
+                                     CanDelete="@(!string.IsNullOrWhiteSpace(relationship.DeleteCapabilityId))"
+                                     CanAssociate="@(!string.IsNullOrWhiteSpace(relationship.TargetSearchCapabilityId) && !string.IsNullOrWhiteSpace(relationship.AssociateCapabilityId))"
+                                     CanDisassociate="@(!string.IsNullOrWhiteSpace(relationship.DisassociateCapabilityId))"
+                                     OnCreate="@(() => BeginCreateAsync(relationship))"
+                                     OnEdit="item => BeginEditAsync(relationship, item)"
+                                     OnDelete="item => DeleteChildAsync(relationship, item)"
+                                     OnDisassociate="item => DisassociateAsync(relationship, item)"
+                                     OnChanged="@OnChanged" />
+        }
+        else if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+    }
+</div>
+
+@if (_form is not null && _activeRelationship is not null)
+{
+    <div class="modal-backdrop">
+        <section class="modal-card">
+            <div class="modal-heading">
+                <h2>@_form.Title</h2>
+                <button class="icon-button" type="button" @onclick="CloseEditor" disabled="@_busy">×</button>
+            </div>
+            <div class="form-card-body">
+                <DynamicFormRenderer Definition="_form" Values="_values" ValueChanged="OnValueChanged" />
+                @if (!string.IsNullOrWhiteSpace(_editorError))
+                {
+                    <div class="alert alert-error">@_editorError</div>
+                }
+                <div class="form-actions">
+                    <button class="button subtle" type="button" @onclick="CloseEditor" disabled="@_busy">取消</button>
+                    <button class="button primary" type="button" @onclick="SaveChildAsync" disabled="@_busy">
+                        @(_busy ? "保存中…" : "保存")
+                    </button>
+                </div>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<EntityRelationshipDefinitionDto> Relationships { get; set; } = [];
+    [Parameter, EditorRequired] public JsonElement Record { get; set; }
+    [Parameter] public string ParentEntityId { get; set; } = string.Empty;
+    [Parameter] public Guid ParentId { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private readonly Dictionary<string, EntityDefinitionDto> _targetEntities = new(StringComparer.OrdinalIgnoreCase);
+    private EntityRelationshipDefinitionDto? _activeRelationship;
+    private FormDefinitionDto? _form;
+    private JsonElement _editingRecord;
+    private readonly Dictionary<string, object?> _values = new(StringComparer.OrdinalIgnoreCase);
+    private bool _busy;
+    private int _refreshVersion;
+    private string _createIdempotencyKey = Guid.CreateVersion7().ToString("N");
+    private string? _error;
+    private string? _editorError;
+    private string _loadedParentKey = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{ParentEntityId}|{ParentId:D}|{string.Join(",", Relationships.Select(item => item.TargetEntityId))}";
+        if (key == _loadedParentKey)
+            return;
+        _loadedParentKey = key;
+        _targetEntities.Clear();
+        _error = null;
+        foreach (var relationship in Relationships.Where(item => item.IsVisible))
+        {
+            try
+            {
+                var metadata = await Api.GetAsync<EntityDefinitionDto>(
+                    $"/api/bff/metadata/entities/{Uri.EscapeDataString(relationship.TargetEntityId)}");
+                _targetEntities[relationship.TargetEntityId] = metadata;
+            }
+            catch (AivonApiException exception)
+            {
+                _error = exception.Message;
+            }
+        }
+    }
+
+    private Task BeginCreateAsync(EntityRelationshipDefinitionDto relationship) =>
+        OpenEditorAsync(relationship, false, default);
+
+    private Task BeginEditAsync(EntityRelationshipDefinitionDto relationship, JsonElement item) =>
+        OpenEditorAsync(relationship, true, item);
+
+    private async Task OpenEditorAsync(EntityRelationshipDefinitionDto relationship, bool edit, JsonElement item)
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        _editorError = null;
+        try
+        {
+            var formId = relationship.TargetEntityId + (edit ? ".edit" : ".create");
+            var form = await Api.GetAsync<FormDefinitionDto>($"/api/bff/forms/{Uri.EscapeDataString(formId)}");
+            var expectedCapability = edit ? relationship.UpdateCapabilityId : relationship.CreateCapabilityId;
+            if (string.IsNullOrWhiteSpace(expectedCapability) ||
+                !string.Equals(form.SubmissionCapability, expectedCapability, StringComparison.OrdinalIgnoreCase))
+                throw new AivonApiException(403, "当前账号没有执行此关系操作的权限。");
+
+            _form = form;
+            _activeRelationship = relationship;
+            _editingRecord = item;
+            if (!edit)
+                _createIdempotencyKey = Guid.CreateVersion7().ToString("N");
+            _values.Clear();
+            if (edit)
+            {
+                foreach (var field in form.Fields)
+                    if (TryGet(item, field.Name, out var value))
+                        _values[field.Name] = ConvertValue(value);
+            }
+        }
+        catch (AivonApiException exception)
+        {
+            _editorError = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task OnValueChanged(FormFieldValueChanged change)
+    {
+        _values[change.FieldName] = change.Value;
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveChildAsync()
+    {
+        if (_busy || _activeRelationship is null || string.IsNullOrWhiteSpace(_form?.SubmissionCapability))
+            return;
+        _busy = true;
+        _editorError = null;
+        try
+        {
+            foreach (var field in _form.Fields.Where(field =>
+                         field.Visible && !field.Disabled && !field.ReadOnly && field.Required))
+            {
+                if (!_values.TryGetValue(field.Name, out var value) ||
+                    value is null || string.IsNullOrWhiteSpace(value.ToString()))
+                {
+                    _editorError = $"{field.Label}不能为空。";
+                    return;
+                }
+            }
+
+            var arguments = new Dictionary<string, object?>(_values, StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(_activeRelationship.ChildKeyField))
+                arguments[_activeRelationship.ChildKeyField] = ParentId;
+            if (_editingRecord.ValueKind == JsonValueKind.Object &&
+                !string.IsNullOrWhiteSpace(_activeRelationship.ChildIdArgumentName) &&
+                TryGet(_editingRecord, "Id", out var childId) &&
+                Guid.TryParse(childId.ToString(), out var parsedChildId))
+                arguments[_activeRelationship.ChildIdArgumentName] = parsedChildId;
+
+            var result = await Api.ExecuteCapabilityAsync<JsonElement>(
+                _form.SubmissionCapability!,
+                arguments,
+                requiresIdempotencyKey: _editingRecord.ValueKind != JsonValueKind.Object,
+                idempotencyKey: _editingRecord.ValueKind != JsonValueKind.Object
+                    ? _createIdempotencyKey : null);
+
+            // Creating a many-to-many target from the parent detail is a single user
+            // operation: create the target and immediately attach it to this parent.
+            if (_editingRecord.ValueKind != JsonValueKind.Object &&
+                _activeRelationship.Kind == 2 &&
+                !string.IsNullOrWhiteSpace(_activeRelationship.AssociateCapabilityId) &&
+                !string.IsNullOrWhiteSpace(_activeRelationship.ParentIdArgumentName) &&
+                !string.IsNullOrWhiteSpace(_activeRelationship.TargetIdArgumentName) &&
+                TryGet(result, "Id", out var newId) && Guid.TryParse(newId.ToString(), out var targetId))
+            {
+                try
+                {
+                    await Api.ExecuteCapabilityAsync<JsonElement>(
+                        _activeRelationship.AssociateCapabilityId!,
+                        new Dictionary<string, object?>
+                        {
+                            [_activeRelationship.ParentIdArgumentName] = ParentId,
+                            [_activeRelationship.TargetIdArgumentName] = targetId,
+                            [_activeRelationship.AssociationFlagArgumentName] = true
+                        },
+                        requiresIdempotencyKey: true);
+                }
+                catch (AivonApiException associationException)
+                {
+                    CloseEditor();
+                    _refreshVersion++;
+                    _error = $"标签已创建，但关联失败：{associationException.Message} 请在标签列表中重新关联。";
+                    await OnChanged.InvokeAsync();
+                    return;
+                }
+            }
+
+            CloseEditor();
+            _refreshVersion++;
+            await OnChanged.InvokeAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _editorError = exception.StatusCode == 409
+                ? "记录已在其他会话中发生变化，请刷新后重试。"
+                : exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteChildAsync(EntityRelationshipDefinitionDto relationship, JsonElement item)
+    {
+        if (_busy || string.IsNullOrWhiteSpace(relationship.DeleteCapabilityId) ||
+            string.IsNullOrWhiteSpace(relationship.ChildKeyField) ||
+            string.IsNullOrWhiteSpace(relationship.ChildIdArgumentName) ||
+            !TryGet(item, "Id", out var childId) || !Guid.TryParse(childId.ToString(), out var id))
+            return;
+
+        bool confirmed;
+        try
+        {
+            confirmed = await JS.InvokeAsync<bool>("confirm", $"确定停用此{relationship.DisplayName}吗？");
+        }
+        catch (JSException)
+        {
+            _error = "无法打开确认窗口，请重试。";
+            return;
+        }
+        if (!confirmed)
+            return;
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.ExecuteCapabilityAsync<JsonElement>(
+                relationship.DeleteCapabilityId!,
+                new Dictionary<string, object?>
+                {
+                    [relationship.ChildKeyField] = ParentId,
+                    [relationship.ChildIdArgumentName] = id
+                },
+                requiresIdempotencyKey: true);
+            _refreshVersion++;
+            await OnChanged.InvokeAsync();
+        }
+        catch (AivonApiException exception) { _error = exception.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task DisassociateAsync(EntityRelationshipDefinitionDto relationship, JsonElement item)
+    {
+        if (_busy || string.IsNullOrWhiteSpace(relationship.DisassociateCapabilityId) ||
+            string.IsNullOrWhiteSpace(relationship.ParentIdArgumentName) ||
+            string.IsNullOrWhiteSpace(relationship.TargetIdArgumentName) ||
+            !TryGet(item, "Id", out var id) || !Guid.TryParse(id.ToString(), out var targetId))
+            return;
+
+        bool confirmed;
+        try
+        {
+            confirmed = await JS.InvokeAsync<bool>("confirm", "确定解除这条关联吗？");
+        }
+        catch (JSException)
+        {
+            _error = "无法打开确认窗口，请重试。";
+            return;
+        }
+        if (!confirmed)
+            return;
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.ExecuteCapabilityAsync<JsonElement>(
+                relationship.DisassociateCapabilityId!,
+                new Dictionary<string, object?>
+                {
+                    [relationship.ParentIdArgumentName] = ParentId,
+                    [relationship.TargetIdArgumentName] = targetId,
+                    [relationship.AssociationFlagArgumentName] = false
+                },
+                requiresIdempotencyKey: true);
+            _refreshVersion++;
+            await OnChanged.InvokeAsync();
+        }
+        catch (AivonApiException exception) { _error = exception.Message; }
+        finally { _busy = false; }
+    }
+
+    private void CloseEditor()
+    {
+        _form = null;
+        _activeRelationship = null;
+        _editingRecord = default;
+        _values.Clear();
+        _editorError = null;
+    }
+
+    private static object? ConvertValue(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Number when value.TryGetInt64(out var integer) => integer,
+        JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => value.ToString()
+    };
+
+    private static bool TryGet(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+            foreach (var property in element.EnumerateObject())
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+        value = default;
+        return false;
+    }
+}

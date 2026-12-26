@@ -1,0 +1,29 @@
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(App).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)">
+                <NotAuthorized>
+                    <div class="page-state">
+                        <h1>需要登录</h1>
+                        <p>请登录后访问此页面。</p>
+                        <a href="/login">前往登录</a>
+                    </div>
+                </NotAuthorized>
+                <Authorizing>
+                    <div class="boot">正在验证登录状态…</div>
+                </Authorizing>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <LayoutView Layout="@typeof(Layout.MainLayout)">
+                <PageTitle>页面不存在 - Aivon</PageTitle>
+                <div class="page-state">
+                    <h1>页面不存在</h1>
+                    <p>请检查地址，或从左侧导航重新进入。</p>
+                    <a href="/">返回首页</a>
+                </div>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>

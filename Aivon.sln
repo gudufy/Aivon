@@ -1,0 +1,96 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Abstractions", "src\Aivon.Abstractions\Aivon.Abstractions.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Runtime", "src\Aivon.Runtime\Aivon.Runtime.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Capabilities", "src\Aivon.Capabilities\Aivon.Capabilities.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Metadata", "src\Aivon.Metadata\Aivon.Metadata.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A004}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Api", "src\Aivon.Api\Aivon.Api.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A005}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Client", "src\Aivon.Client\Aivon.Client.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A006}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Tests", "tests\Aivon.Tests\Aivon.Tests.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A007}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.ControlPlane", "src\Aivon.ControlPlane\Aivon.ControlPlane.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A008}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Migrations.Control", "src\Aivon.Migrations.Control\Aivon.Migrations.Control.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A009}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Migrations.Tenant", "src\Aivon.Migrations.Tenant\Aivon.Migrations.Tenant.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Migrations.Runner", "src\Aivon.Migrations.Runner\Aivon.Migrations.Runner.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Crm", "src\Modules\CRM\Aivon.Crm\Aivon.Crm.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Forms", "src\Modules\Forms\Aivon.Forms\Aivon.Forms.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aivon.Agents", "src\Modules\Agents\Aivon.Agents\Aivon.Agents.csproj", "{8B13F51A-57B2-4C7C-92E7-4D34A1D9A00E}"
+EndProject
+Global
+  GlobalSection(SolutionConfigurationPlatforms) = preSolution
+    Debug|Any CPU = Debug|Any CPU
+    Release|Any CPU = Release|Any CPU
+  EndGlobalSection
+  GlobalSection(ProjectConfigurationPlatforms) = postSolution
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00C}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00D}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00E}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A001}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A002}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A003}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A004}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A005}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A006}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A006}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A006}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A006}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A007}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A007}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A007}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A007}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A008}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A008}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A008}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A008}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A009}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A009}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A009}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A009}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00A}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8B13F51A-57B2-4C7C-92E7-4D34A1D9A00B}.Release|Any CPU.Build.0 = Release|Any CPU
+  EndGlobalSection
+EndGlobal

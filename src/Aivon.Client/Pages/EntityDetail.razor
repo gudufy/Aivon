@@ -1,0 +1,181 @@
+@page "/entities/{EntityId}/{RecordId:guid}"
+@attribute [Authorize]
+@using System.Text.Json
+@using Aivon.Client.Services
+@inject AivonApiClient Api
+@inject AuthApiClient Auth
+@inject NavigationManager Navigation
+
+<PageTitle>@(_entity?.DisplayName ?? "详情") - Aivon</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-state">正在加载…</div>
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+else if (_entity is not null && _form is not null)
+{
+    <div class="page-header">
+        <div>
+            <h1>@_entity.DisplayName 详情</h1>
+            <p>@_entity.Description</p>
+        </div>
+        <div class="row-actions">
+            @if (!string.IsNullOrWhiteSpace(_entity.OwnerAssignmentCapabilityId) && _tenantMembers.Count > 0)
+            {
+                <select class="form-input" @bind="_selectedOwnerUserId">
+                    <option value="">未分配</option>
+                    @foreach (var member in _tenantMembers)
+                    {
+                        <option value="@member.Id">@member.DisplayName</option>
+                    }
+                </select>
+                <button class="button subtle" type="button" @onclick="AssignOwnerAsync" disabled="@_savingOwner">
+                    @(_savingOwner ? "保存中…" : "分配负责人")
+                </button>
+            }
+            @if (!string.IsNullOrWhiteSpace(_entity.UpdateCapabilityId))
+            {
+                <button class="button primary" type="button" @onclick="Edit">编辑</button>
+            }
+        </div>
+    </div>
+
+    <section class="grid-card">
+        <div class="section-heading"><h2>基本信息</h2></div>
+        <DynamicFormRenderer Definition="_form" Values="_values" />
+    </section>
+
+    <DynamicRelationshipRenderer Relationships="_form.Relationships" Record="_record"
+                                 ParentId="RecordId" OnChanged="OnRelationshipChanged" />
+}
+
+@code {
+    [Parameter] public string EntityId { get; set; } = string.Empty;
+    [Parameter] public Guid RecordId { get; set; }
+
+    private EntityDefinitionDto? _entity;
+    private FormDefinitionDto? _form;
+    private JsonElement _record;
+    private IReadOnlyDictionary<string, object?> _values = new Dictionary<string, object?>();
+    private bool _loading = true;
+    private bool _savingOwner;
+    private IReadOnlyList<TenantMemberOption> _tenantMembers = [];
+    private string _selectedOwnerUserId = string.Empty;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _entity = await Api.GetAsync<EntityDefinitionDto>(
+                $"/api/bff/metadata/entities/{Uri.EscapeDataString(EntityId)}");
+            if (string.IsNullOrWhiteSpace(_entity.DefaultDetailCapabilityId))
+                throw new AivonApiException(400, "该实体尚未配置详情读取 Capability。");
+
+            _form = await Api.GetAsync<FormDefinitionDto>(
+                $"/api/bff/forms/{Uri.EscapeDataString(EntityId + ".view")}");
+            var arguments = new Dictionary<string, object?>
+            {
+                [_entity.DetailIdArgumentName] = RecordId
+            };
+            var result = await Api.ExecuteCapabilityAsync<JsonElement>(
+                _entity.DefaultDetailCapabilityId, arguments);
+            var record = result;
+            if (record.ValueKind != JsonValueKind.Object)
+                throw new AivonApiException(404, "记录不存在或当前账号无权查看。");
+
+            _record = record;
+            if (!string.IsNullOrWhiteSpace(_entity.OwnerAssignmentCapabilityId))
+            {
+                try
+                {
+                    _tenantMembers = await Auth.GetTenantMembersAsync();
+                }
+                catch (Exception exception) when (exception is HttpRequestException or AivonApiException)
+                {
+                    _ = exception;
+                    _tenantMembers = [];
+                }
+                if (TryGet(_record, _entity.OwnerAssignmentFieldName, out var ownerId) &&
+                    ownerId.ValueKind == JsonValueKind.String)
+                    _selectedOwnerUserId = ownerId.GetString() ?? string.Empty;
+            }
+            var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var field in _form.Fields)
+                if (TryGet(_record, field.Name, out var value))
+                    values[field.Name] = value.ValueKind switch
+                    {
+                        JsonValueKind.String => value.GetString(),
+                        JsonValueKind.Number when value.TryGetInt64(out var integer) => integer,
+                        JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
+                        JsonValueKind.True => true,
+                        JsonValueKind.False => false,
+                        _ => value.ToString()
+                    };
+            _values = values;
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task ReloadAsync() => OnParametersSetAsync();
+
+    private Task OnRelationshipChanged() => Task.CompletedTask;
+
+    private async Task AssignOwnerAsync()
+    {
+        if (_entity is null || string.IsNullOrWhiteSpace(_entity.OwnerAssignmentCapabilityId) || _savingOwner)
+            return;
+        _savingOwner = true;
+        _error = null;
+        try
+        {
+            Guid? ownerUserId = Guid.TryParse(_selectedOwnerUserId, out var parsed) ? parsed : null;
+            var arguments = new Dictionary<string, object?>
+            {
+                [_entity.OwnerAssignmentIdArgumentName] = RecordId,
+                [_entity.OwnerAssignmentUserArgumentName] = ownerUserId
+            };
+            await Api.ExecuteCapabilityAsync<bool>(
+                _entity.OwnerAssignmentCapabilityId,
+                arguments,
+                requiresIdempotencyKey: true);
+            await ReloadAsync();
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _savingOwner = false;
+        }
+    }
+
+    private void Edit() => Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}/{RecordId:D}/edit");
+
+    private static bool TryGet(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+            foreach (var property in element.EnumerateObject())
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+        value = default;
+        return false;
+    }
+}

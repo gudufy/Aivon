@@ -1,0 +1,78 @@
+@page "/select-tenant"
+@attribute [Authorize]
+@inject AivonApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>选择租户 - Aivon</PageTitle>
+<div class="page-narrow">
+    <div class="eyebrow">TENANT</div>
+    <h1>选择工作空间</h1>
+    <p class="page-description">请选择你当前要进入的租户。服务端会再次验证你的有效成员关系。</p>
+    @if (_loading)
+    {
+        <p>正在加载租户…</p>
+    }
+    else if (_tenants.Count == 0)
+    {
+        <div class="empty-state">当前账号没有可用的租户，请联系管理员开通访问权限。</div>
+    }
+    else
+    {
+        <div class="tenant-list">
+            @foreach (var tenant in _tenants)
+            {
+                <button class="tenant-option" disabled="@_busy" @onclick="() => SelectAsync(tenant)">
+                    <span class="tenant-avatar">@tenant.Name[..1]</span>
+                    <span class="tenant-info"><strong>@tenant.Name</strong><small>@tenant.Key</small></span>
+                    <span class="material-symbols-outlined">chevron_right</span>
+                </button>
+            }
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="form-error">@_error</div>
+    }
+</div>
+
+@code {
+    private List<TenantOptionDto> _tenants = [];
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tenants = await Api.GetAsync<List<TenantOptionDto>>("/auth/tenants");
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SelectAsync(TenantOptionDto tenant)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.PostAsync<JsonElement>("/auth/switch-tenant", new { tenantId = tenant.Id });
+            Navigation.NavigateTo("/", forceLoad: true);
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

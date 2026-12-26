@@ -1,0 +1,44 @@
+name: CI
+on:
+  push:
+    branches: [ main, "feature/**" ]
+  pull_request:
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Aivon_Test_Only_123!
+          MSSQL_PID: Developer
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Aivon_Test_Only_123!' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      AIVON_SQLSERVER_TEST_CONNECTION: Server=localhost,1433;Database=AivonControlIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+      AIVON_TENANT_TEST_CONNECTION: Server=localhost,1433;Database=AivonTenantIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+      AIVON_SHARED_TENANT_TEST_CONNECTION: Server=localhost,1433;Database=AivonSharedRouting;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+      AIVON_DEDICATED_TENANT_TEST_CONNECTION: Server=localhost,1433;Database=AivonDedicatedRouting;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Restore
+        run: dotnet restore Aivon.sln
+      - name: Build
+        run: dotnet build Aivon.sln --configuration Release --no-restore
+      - name: Test
+        run: dotnet test Aivon.sln --configuration Release --no-build --no-restore
+      - name: Run migration runner across all tenant groups
+        env:
+          AIVON_CONTROL_DATABASE: Server=localhost,1433;Database=AivonRoutingControlIntegration;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+          TenantStorage__Connections__shared-integration: Server=localhost,1433;Database=AivonSharedRouting;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+          TenantStorage__Connections__dedicated-integration: Server=localhost,1433;Database=AivonDedicatedRouting;User Id=sa;Password=Aivon_Test_Only_123!;TrustServerCertificate=True;Encrypt=False
+        run: dotnet run --project src/Aivon.Migrations.Runner/Aivon.Migrations.Runner.csproj --configuration Release --no-build -- --all-tenants --max-concurrency 2

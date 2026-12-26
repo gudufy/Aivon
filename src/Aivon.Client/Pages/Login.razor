@@ -1,0 +1,76 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@inject AivonApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>登录 - Aivon</PageTitle>
+<div class="login-wrap">
+    <section class="login-card">
+        <div class="login-brand">Aivon</div>
+        <h1>欢迎回来</h1>
+        <p class="login-subtitle">登录以访问你的业务工作空间。</p>
+        <EditForm Model="@_model" OnValidSubmit="@LoginAsync">
+            <DataAnnotationsValidator />
+            <div class="form-field">
+                <label for="username">用户名</label>
+                <InputText id="username" class="form-input" @bind-Value="_model.UserName" autocomplete="username" />
+                <ValidationMessage For="@(() => _model.UserName)" />
+            </div>
+            <div class="form-field">
+                <label for="password">密码</label>
+                <InputText id="password" class="form-input" type="password" @bind-Value="_model.Password" autocomplete="current-password" />
+                <ValidationMessage For="@(() => _model.Password)" />
+            </div>
+            <label class="remember-row">
+                <InputCheckbox @bind-Value="_model.RememberMe" /> 保持登录
+            </label>
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <div class="form-error" role="alert">@_error</div>
+            }
+            <RadzenButton Text="登录" ButtonType="ButtonType.Submit" ButtonStyle="ButtonStyle.Primary"
+                          IsBusy="@_busy" Disabled="@_busy" class="login-submit" />
+        </EditForm>
+    </section>
+</div>
+
+@code {
+    private readonly LoginModel _model = new();
+    private bool _busy;
+    private string? _error;
+
+    private async Task LoginAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var result = await Api.PostAsync<LoginResponseDto>("/auth/login", _model);
+            Navigation.NavigateTo(result.TenantSelectionRequired ? "/select-tenant" : "/", forceLoad: true);
+        }
+        catch (AivonApiException exception)
+        {
+            _error = exception.StatusCode == 401 ? "用户名或密码错误，或账号暂不可用。" : exception.Message;
+        }
+        catch (Exception)
+        {
+            _error = "登录暂时不可用，请稍后重试。";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private sealed class LoginModel
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "请输入用户名。")]
+        [System.ComponentModel.DataAnnotations.StringLength(256)]
+        public string UserName { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "请输入密码。")]
+        public string Password { get; set; } = string.Empty;
+
+        public bool RememberMe { get; set; }
+    }
+}

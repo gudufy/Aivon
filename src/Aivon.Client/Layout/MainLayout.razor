@@ -1,0 +1,133 @@
+@inherits LayoutComponentBase
+@inject AuthApiClient Auth
+@inject NavigationManager Navigation
+
+<div class="app-shell">
+    <header class="app-topbar">
+        <a class="brand" href="/">Aivon</a>
+        <span class="brand-caption">AI-Native .NET Application Framework</span>
+        <div class="topbar-spacer"></div>
+        <AuthorizeView>
+            <Authorized Context="authState">
+                @if (_tenants.Count > 1)
+                {
+                    <select class="context-select" value="@_selectedTenantId" @onchange="OnTenantChanged" aria-label="当前租户">
+                        <option value="">选择租户</option>
+                        @foreach (var tenant in _tenants)
+                        {
+                            <option value="@tenant.Id">@tenant.Name</option>
+                        }
+                    </select>
+                }
+                @if (_tenants.Count > 0 && _selectedTenantId.Length == 0)
+                {
+                    <a class="button primary small" href="/select-tenant">选择工作空间</a>
+                }
+                @if (_organizations.Count > 0)
+                {
+                    <select class="context-select" value="@_selectedOrganizationId" @onchange="OnOrganizationChanged" aria-label="当前组织">
+                        <option value="">全部组织</option>
+                        @foreach (var organization in _organizations)
+                        {
+                            <option value="@organization.Id">@organization.Name</option>
+                        }
+                    </select>
+                }
+                <span class="user-name">@authState.User.Identity?.Name</span>
+                <button class="button subtle small" @onclick="LogoutAsync">退出</button>
+            </Authorized>
+            <NotAuthorized>
+                <a class="button primary small" href="/login">登录</a>
+            </NotAuthorized>
+        </AuthorizeView>
+    </header>
+
+    <div class="app-body">
+        <aside class="sidebar">
+            <div class="nav-caption">WORKSPACE</div>
+            <NavLink href="/" Match="NavLinkMatch.All" class="nav-link">
+                <span class="material-symbols-outlined">dashboard</span>工作概览
+            </NavLink>
+            <AuthorizeView>
+                <Authorized>
+                    <NavLink href="/customers" class="nav-link">
+                        <span class="material-symbols-outlined">groups</span>客户管理
+                    </NavLink>
+                </Authorized>
+            </AuthorizeView>
+            <div class="sidebar-bottom">
+                <div class="tenant-label">当前工作空间</div>
+                <div class="tenant-value">@CurrentTenantName</div>
+                @if (!string.IsNullOrWhiteSpace(_selectedOrganizationName))
+                {
+                    <div class="tenant-label" style="margin-top:12px">当前组织</div>
+                    <div class="tenant-value">@_selectedOrganizationName</div>
+                }
+            </div>
+        </aside>
+        <main class="main-content">@Body</main>
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<TenantOption> _tenants = [];
+    private IReadOnlyList<OrganizationOption> _organizations = [];
+    private string _selectedTenantId = "";
+    private string _selectedOrganizationId = "";
+    private string? _selectedTenantName;
+    private string? _selectedOrganizationName;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationStateTask { get; set; } = default!;
+
+    private string CurrentTenantName =>
+        _selectedTenantName ?? (_selectedTenantId.Length == 0 ? "尚未选择" : "当前租户");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateTask;
+        if (state.User.Identity?.IsAuthenticated != true)
+            return;
+
+        _selectedTenantId = state.User.FindFirst("tenant_id")?.Value ?? "";
+        _selectedOrganizationId = state.User.FindFirst("organization_id")?.Value ?? "";
+        try
+        {
+            _tenants = await Auth.GetTenantsAsync();
+            _selectedTenantName = _tenants.FirstOrDefault(x => x.Id.ToString() == _selectedTenantId)?.Name;
+            if (_selectedTenantId.Length > 0)
+            {
+                _organizations = await Auth.GetOrganizationsAsync();
+                _selectedOrganizationName = _organizations.FirstOrDefault(
+                    x => x.Id.ToString() == _selectedOrganizationId)?.Name;
+            }
+        }
+        catch
+        {
+            _tenants = [];
+            _organizations = [];
+        }
+    }
+
+    private async Task OnTenantChanged(ChangeEventArgs args)
+    {
+        if (!Guid.TryParse(args.Value?.ToString(), out var tenantId))
+            return;
+        await Auth.SwitchTenantAsync(tenantId);
+        Navigation.NavigateTo("/", forceLoad: true);
+    }
+
+    private async Task OnOrganizationChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        await Auth.SwitchOrganizationAsync(
+            Guid.TryParse(value, out var organizationId) ? organizationId : null);
+        Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+    }
+
+    private async Task LogoutAsync()
+    {
+        await Auth.LogoutAsync();
+        Navigation.NavigateTo("/login", forceLoad: true);
+    }
+}

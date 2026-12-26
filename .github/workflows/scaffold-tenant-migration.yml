@@ -1,0 +1,65 @@
+name: Scaffold Tenant Migration
+
+on:
+  push:
+    branches: [ "feature/phase-1-foundation" ]
+    paths:
+      - "tools/scaffold-tenant-migration.request"
+
+permissions:
+  contents: write
+
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/phase-1-foundation
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Restore
+        run: dotnet restore src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj
+      - name: Build CRM contributor
+        run: dotnet build src/Modules/CRM/Aivon.Crm/Aivon.Crm.csproj --configuration Release
+      - name: Build tenant migration project
+        run: dotnet build src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj --configuration Release
+      - name: Install EF tooling
+        run: dotnet tool install --global dotnet-ef --version 11.0.1
+      - name: Scaffold migration from the configured module model
+        env:
+          AIVON_TENANT_DATABASE: Server=localhost;Database=AivonTenantDesignTime;Integrated Security=True;TrustServerCertificate=True
+          AIVON_TENANT_ID: "11111111-1111-4111-8111-111111111111"
+          AIVON_TENANT_MODEL_ASSEMBLIES: ${{ github.workspace }}/src/Modules/CRM/Aivon.Crm/bin/Release/net11.0/Aivon.Crm.dll
+        run: |
+          MIGRATION_NAME="$(grep '^migration=' tools/scaffold-tenant-migration.request | cut -d= -f2)"
+          test -n "$MIGRATION_NAME"
+          dotnet ef migrations add "$MIGRATION_NAME" \
+            --project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj \
+            --startup-project src/Aivon.Migrations.Tenant/Aivon.Migrations.Tenant.csproj \
+            --output-dir Migrations \
+            --configuration Release \
+            --no-build
+      - name: Commit generated migration and snapshot
+        run: |
+          MIGRATION_NAME="$(grep '^migration=' tools/scaffold-tenant-migration.request | cut -d= -f2)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/Aivon.Migrations.Tenant/Migrations
+          if git diff --cached --quiet; then
+            echo "No migration changes were generated."
+            exit 1
+          fi
+          git commit -m "db: scaffold tenant $MIGRATION_NAME migration"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin feature/phase-1-foundation
+            git rebase origin/feature/phase-1-foundation
+            if git push origin HEAD:feature/phase-1-foundation; then
+              exit 0
+            fi
+            echo "Concurrent branch update detected; retrying migration commit push ($attempt/5)."
+            sleep 2
+          done
+          exit 1

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aivon.Crm</AssemblyName>
+    <RootNamespace>Aivon.Crm</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Aivon.Abstractions/Aivon.Abstractions.csproj" />
+    <ProjectReference Include="../../../Aivon.ControlPlane/Aivon.ControlPlane.csproj" />
+    <ProjectReference Include="../../../Aivon.Metadata/Aivon.Metadata.csproj" />
+    <ProjectReference Include="../../../Aivon.Capabilities/Aivon.Capabilities.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

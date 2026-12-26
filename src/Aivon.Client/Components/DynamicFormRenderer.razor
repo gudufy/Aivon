@@ -1,0 +1,178 @@
+@using System.Globalization
+@using Aivon.Client.Services
+@inject AuthApiClient Auth
+
+<div class="editor-grid">
+    @foreach (var field in Definition.Fields.OrderBy(x => x.Order))
+    {
+        <div class="form-field @(field.Type == 2 ? "full-field" : "")">
+            <label for="@FieldId(field.Name)">
+                @field.Label
+                @if (field.Required) { <span class="required">*</span> }
+            </label>
+            @switch (field.Type)
+            {
+                case 1:
+                case 9:
+                case 10:
+                case 11:
+                    <input id="@FieldId(field.Name)" class="form-input" type="@InputType(field.Type)"
+                           value="@GetString(field.Name)" placeholder="@field.Placeholder"
+                           maxlength="@field.MaxLength" required="@field.Required"
+                           disabled="@field.Disabled" @oninput="args => UpdateAsync(field, args.Value)" />
+                    break;
+                case 2:
+                    <textarea id="@FieldId(field.Name)" class="form-input form-textarea"
+                              value="@GetString(field.Name)" placeholder="@field.Placeholder"
+                              maxlength="@field.MaxLength" required="@field.Required"
+                              disabled="@field.Disabled" @oninput="args => UpdateAsync(field, args.Value)"></textarea>
+                    break;
+                case 3:
+                    <input id="@FieldId(field.Name)" class="form-input" type="number" step="1"
+                           value="@GetString(field.Name)" required="@field.Required"
+                           disabled="@field.Disabled" @oninput="args => UpdateAsync(field, args.Value)" />
+                    break;
+                case 4:
+                case 5:
+                    <input id="@FieldId(field.Name)" class="form-input" type="number" step="any"
+                           value="@GetString(field.Name)" required="@field.Required"
+                           disabled="@field.Disabled" @oninput="args => UpdateAsync(field, args.Value)" />
+                    break;
+                case 6:
+                    <label class="checkbox-field">
+                        <input type="checkbox" checked="@GetBoolean(field.Name)" disabled="@field.Disabled"
+                               @onchange="args => UpdateAsync(field, args.Value)" />
+                        <span>@field.Label</span>
+                    </label>
+                    break;
+                case 7:
+                    <input id="@FieldId(field.Name)" class="form-input" type="date"
+                           value="@GetString(field.Name)" required="@field.Required"
+                           disabled="@field.Disabled" @onchange="args => UpdateAsync(field, args.Value)" />
+                    break;
+                case 8:
+                    <input id="@FieldId(field.Name)" class="form-input" type="datetime-local"
+                           value="@GetString(field.Name)" required="@field.Required"
+                           disabled="@field.Disabled" @onchange="args => UpdateAsync(field, args.Value)" />
+                    break;
+                case 12:
+                    <select id="@FieldId(field.Name)" class="form-input" value="@GetString(field.Name)"
+                            required="@field.Required" disabled="@field.Disabled"
+                            @onchange="args => UpdateAsync(field, args.Value)">
+                        <option value="">请选择</option>
+                        @foreach (var option in field.Options ?? [])
+                        {
+                            <option value="@option.Value">@option.Label</option>
+                        }
+                    </select>
+                    break;
+                case 16:
+                    @if (field.DataSource == "identity.user")
+                    {
+                        @if (field.Disabled || field.ReadOnly)
+                        {
+                            <input id="@FieldId(field.Name)" class="form-input" value="@GetReferenceLabel(field.Name)" disabled />
+                        }
+                        else
+                        {
+                            <select id="@FieldId(field.Name)" class="form-input" value="@GetString(field.Name)"
+                                    @onchange="args => UpdateAsync(field, args.Value)">
+                                <option value="">未分配</option>
+                                @foreach (var member in _tenantMembers)
+                                {
+                                    <option value="@member.Id">@member.DisplayName</option>
+                                }
+                            </select>
+                        }
+                    }
+                    else if (!field.ReadOnly)
+                    {
+                        <select id="@FieldId(field.Name)" class="form-input" disabled>
+                            <option>选择器数据源：@field.DataSource（尚未配置数据提供器）</option>
+                        </select>
+                    }
+                    break;
+                default:
+                    <input id="@FieldId(field.Name)" class="form-input" value="@GetString(field.Name)"
+                           placeholder="@field.Placeholder" disabled />
+                    break;
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public FormDefinitionDto Definition { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<string, object?> Values { get; set; } =
+        new Dictionary<string, object?>();
+
+    [Parameter]
+    public EventCallback<FormFieldValueChanged> ValueChanged { get; set; }
+
+    private IReadOnlyList<TenantMemberOption> _tenantMembers = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Definition.Fields.Any(field => field.Type == 16 && field.DataSource == "identity.user"))
+            return;
+        try
+        {
+            _tenantMembers = await Auth.GetTenantMembersAsync();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or AivonApiException)
+        {
+            _ = exception;
+            _tenantMembers = [];
+        }
+    }
+
+    private string GetReferenceLabel(string name)
+    {
+        var value = GetString(name);
+        return Guid.TryParse(value, out var userId)
+            ? _tenantMembers.FirstOrDefault(member => member.Id == userId)?.DisplayName ?? "租户成员"
+            : "未分配";
+    }
+
+    private string FieldId(string name) => $"form-{Definition.Id.Replace('.', '-')}-{name}";
+
+    private string GetString(string name)
+    {
+        if (!Values.TryGetValue(name, out var value) || value is null)
+            return string.Empty;
+        return value switch
+        {
+            DateTime date => date.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture),
+            DateTimeOffset date => date.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture),
+            _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty
+        };
+    }
+
+    private bool GetBoolean(string name) =>
+        Values.TryGetValue(name, out var value) && value is bool boolean && boolean;
+
+    private async Task UpdateAsync(FormFieldDefinitionDto field, object? rawValue)
+    {
+        var text = rawValue?.ToString();
+        object? value = field.Type switch
+        {
+            3 when int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) => number,
+            4 or 5 when decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var decimalValue) => decimalValue,
+            6 when bool.TryParse(text, out var boolean) => boolean,
+            12 when int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var option) => option,
+            _ => text
+        };
+        await ValueChanged.InvokeAsync(new FormFieldValueChanged(field.Name, value));
+    }
+
+    private static string InputType(int type) => type switch
+    {
+        9 => "email",
+        10 => "tel",
+        11 => "password",
+        _ => "text"
+    };
+}
