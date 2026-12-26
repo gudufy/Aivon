@@ -554,7 +554,7 @@ internal static class BffEndpoints
 
             var invocation = new CapabilityInvocation(
                 searchCapabilityId!,
-                1,
+                searchCapability.Descriptor.Version,
                 JsonSerializer.SerializeToElement(arguments),
                 httpContext.Request.Headers["Idempotency-Key"].FirstOrDefault());
             var result = await executor.ExecuteAsync(invocation, new CapabilityExecutionContext(
