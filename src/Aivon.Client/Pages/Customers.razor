@@ -154,21 +154,6 @@
                 <RadzenButton Text="分配负责人" Icon="person" Size="ButtonSize.Small"
                               Click="@OpenOwnerEditorAsync" />
             }
-            @if (Can("crm.customer-contact.create"))
-            {
-                <RadzenButton Text="添加联系人" Icon="person_add" Size="ButtonSize.Small"
-                              Click="@(() => _showContactEditor = !_showContactEditor)" />
-            }
-            @if (Can("crm.customer.follow-up.add"))
-            {
-                <RadzenButton Text="记录跟进" Icon="edit_note" Size="ButtonSize.Small"
-                              Click="@(() => _showFollowUpEditor = !_showFollowUpEditor)" />
-            }
-            @if (Can("crm.customer-tag.create") && Can("crm.customer-tag.change"))
-            {
-                <RadzenButton Text="新增标签" Icon="sell" Size="ButtonSize.Small"
-                              Click="@(() => _showTagEditor = !_showTagEditor)" />
-            }
         </div>
 
         @if (_showOwnerEditor)
