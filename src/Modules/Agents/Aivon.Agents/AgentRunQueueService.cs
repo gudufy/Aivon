@@ -471,10 +471,11 @@ public sealed class AgentRunQueueService(
             .Where(x => x.ConversationId == run.ConversationId)
             .Select(x => (long?)x.Sequence)
             .MaxAsync(cancellationToken) ?? 0;
+        using var payloadDocument = JsonDocument.Parse(payloadJson);
         var eventMessage = JsonSerializer.Serialize(new
         {
             source = eventSource,
-            payload = JsonDocument.Parse(payloadJson).RootElement
+            payload = payloadDocument.RootElement
         });
         db.AIConversationMessages.Add(new AIConversationMessage
         {
