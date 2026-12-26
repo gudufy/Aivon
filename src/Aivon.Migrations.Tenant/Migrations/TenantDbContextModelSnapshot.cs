@@ -73,6 +73,9 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("InitiatorUserId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<Guid?>("OrganizationId")
+                    .HasColumnType("uniqueidentifier");
+
                 b.Property<long>("LastEventSequence")
                     .HasColumnType("bigint");
 
@@ -81,6 +84,10 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset?>("LeaseExpiresAt")
                     .HasColumnType("datetimeoffset");
+
+                b.Property<long>("LeaseGeneration")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
 
                 b.Property<string>("LeaseOwner")
                     .HasMaxLength(200)
