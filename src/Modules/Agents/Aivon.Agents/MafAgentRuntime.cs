@@ -14,7 +14,8 @@ public sealed class MafAgentRuntime(
     IAgentModelClientResolver modelClientResolver,
     AgentCapabilityToolFactory capabilityToolFactory,
     ILoggerFactory loggerFactory,
-    IServiceProvider services) : IAgentRuntime
+    IServiceProvider services,
+    AgentRunExecutionSignals? executionSignals = null) : IAgentRuntime
 {
     public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
         AgentRunRequest request,
@@ -95,6 +96,16 @@ public sealed class MafAgentRuntime(
             session, cancellationToken: cancellationToken);
         var finalText = text.ToString();
         yield return new AgentRuntimeEvent(AgentRuntimeEventType.MessageCompleted, Text: finalText);
+        if (executionSignals?.PendingApprovalId is Guid approvalId)
+        {
+            yield return new AgentRuntimeEvent(
+                AgentRuntimeEventType.RunWaitingForApproval,
+                Text: executionSignals.PendingApprovalPrompt ??
+                      $"Approval {approvalId:D} is required before this AgentRun can continue.",
+                SessionStateJson: serializedSession.GetRawText());
+            yield break;
+        }
+
         yield return new AgentRuntimeEvent(
             AgentRuntimeEventType.RunCompleted,
             SessionStateJson: serializedSession.GetRawText());
