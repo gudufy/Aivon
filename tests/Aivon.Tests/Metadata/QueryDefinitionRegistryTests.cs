@@ -77,6 +77,45 @@ public sealed class QueryDefinitionRegistryTests
         Assert.Equal(new[] { "Name" }, filtered.DefaultSorting.Select(x => x.FieldName));
     }
 
+    [Fact]
+    public void Permission_filter_hides_list_disabled_columns_and_sorting_but_keeps_allowed_filters()
+    {
+        var query = Query() with
+        {
+            Columns =
+            [
+                new QueryColumnDefinition("Name", 0),
+                new QueryColumnDefinition("Phone", 1)
+            ],
+            Filters =
+            [
+                new QueryFilterDefinition("Name", [QueryFilterOperator.Contains]),
+                new QueryFilterDefinition("Phone", [QueryFilterOperator.Equals])
+            ],
+            DefaultSorting = [new QuerySortDefinition("Name"), new QuerySortDefinition("Phone")]
+        };
+        var filteredEntity = Entity() with
+        {
+            Fields =
+            [
+                new EntityFieldDefinition("Name", "Name", MetadataFieldKind.String,
+                    IsFilterable: true, IsSortable: true),
+                new EntityFieldDefinition("Phone", "Phone", MetadataFieldKind.String,
+                    IsFilterable: true, IsSortable: true)
+                {
+                    IsListVisible = false
+                }
+            ]
+        };
+
+        var filtered = new QueryDefinitionPermissionFilter().Filter(query, filteredEntity);
+
+        Assert.NotNull(filtered);
+        Assert.Equal(new[] { "Name" }, filtered.Columns.Select(x => x.FieldName));
+        Assert.Equal(new[] { "Name", "Phone" }, filtered.Filters.Select(x => x.FieldName));
+        Assert.Equal(new[] { "Name" }, filtered.DefaultSorting.Select(x => x.FieldName));
+    }
+
     private static EntityDefinition Entity() =>
         new(
             "crm.customer",
