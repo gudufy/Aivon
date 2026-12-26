@@ -42,6 +42,48 @@ public sealed class EntityMetadataRegistry(IEnumerable<EntityDefinition> definit
                 .FirstOrDefault(group => group.Count() > 1);
             if (duplicateField is not null)
                 throw new InvalidOperationException($"Entity metadata '{definition.Name}' contains duplicate field '{duplicateField.Key}'.");
+            var duplicateRelationship = definition.Relationships
+                .GroupBy(relationship => relationship.Name, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault(group => group.Count() > 1);
+            if (duplicateRelationship is not null)
+                throw new InvalidOperationException(
+                    $"Entity metadata '{definition.Name}' contains duplicate relationship '{duplicateRelationship.Key}'.");
+
+            foreach (var relationship in definition.Relationships)
+            {
+                if (string.IsNullOrWhiteSpace(relationship.Name) ||
+                    string.IsNullOrWhiteSpace(relationship.DisplayName) ||
+                    string.IsNullOrWhiteSpace(relationship.TargetEntityId) ||
+                    string.IsNullOrWhiteSpace(relationship.ListQueryId))
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{definition.Name}' contains a relationship with missing identity, target or list query.");
+
+                if (!Enum.IsDefined(relationship.Kind))
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has an invalid kind.");
+
+                var validKeys = relationship.Kind switch
+                {
+                    EntityRelationshipKind.OneToMany =>
+                        !string.IsNullOrWhiteSpace(relationship.ParentKeyField) &&
+                        !string.IsNullOrWhiteSpace(relationship.ChildKeyField) &&
+                        relationship.JoinEntityId is null &&
+                        relationship.AssociateCapabilityId is null &&
+                        relationship.DisassociateCapabilityId is null,
+                    EntityRelationshipKind.ManyToMany =>
+                        !string.IsNullOrWhiteSpace(relationship.JoinEntityId) &&
+                        relationship.ParentKeyField is null &&
+                        relationship.ChildKeyField is null,
+                    _ => false
+                };
+                if (!validKeys)
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has an invalid key/join configuration.");
+
+                if (relationship.Order < 0)
+                    throw new InvalidOperationException(
+                        $"Entity metadata '{definition.Name}' relationship '{relationship.Name}' has a negative order.");
+            }
             if (!result.TryAdd(normalized.Name, normalized))
                 throw new InvalidOperationException($"Entity metadata '{definition.Name}' is registered more than once.");
         }
