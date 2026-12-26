@@ -1,6 +1,7 @@
 @using System.Globalization
 @using System.Text.Json
 @using Aivon.Client.Services
+@inject AivonApiClient Api
 
 <section class="relationship-card">
     <div class="section-heading">
@@ -15,10 +16,41 @@
             }
             @if (CanAssociate)
             {
-                <button type="button" class="button subtle small" @onclick="OnAssociate">关联</button>
+                <button type="button" class="button subtle small" @onclick="OpenAssociationPicker">关联</button>
             }
         </div>
     </div>
+
+    @if (_showAssociationPicker)
+    {
+        <div class="relationship-picker">
+            <div class="picker-toolbar">
+                <input class="form-input" @bind="_searchKeyword" placeholder="搜索可关联记录" />
+                <button type="button" class="button subtle small" @onclick="SearchTargetsAsync" disabled="@_searching">
+                    @(_searching ? "搜索中…" : "搜索")
+                </button>
+                <button type="button" class="button subtle small" @onclick="CloseAssociationPicker">关闭</button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_associationError))
+            {
+                <div class="form-error">@_associationError</div>
+            }
+            @if (_searchResults.Count > 0)
+            {
+                @foreach (var target in _searchResults)
+                {
+                    <div class="picker-row" @key="GetKey(target)">
+                        <span>@TargetLabel(target)</span>
+                        <button type="button" class="text-link"
+                                disabled="@IsAlreadyAssociated(target)"
+                                @onclick="() => AssociateTargetAsync(target)">
+                            @(IsAlreadyAssociated(target) ? "已关联" : "关联")
+                        </button>
+                    </div>
+                }
+            }
+        </div>
+    }
 
     @if (ItemCount == 0)
     {
@@ -85,6 +117,12 @@
     [Parameter]
     public JsonElement ParentRecord { get; set; }
 
+    [Parameter, EditorRequired]
+    public Guid ParentId { get; set; }
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
     private JsonElement Items =>
         TryGetProperty(ParentRecord, Relationship.ResultCollectionProperty, out var collection) &&
         collection.ValueKind == JsonValueKind.Array
@@ -101,10 +139,121 @@
     [Parameter] public bool CanDisassociate { get; set; }
 
     [Parameter] public EventCallback OnCreate { get; set; }
-    [Parameter] public EventCallback OnAssociate { get; set; }
+    private bool _showAssociationPicker;
+    private bool _searching;
+    private bool _associating;
+    private string _searchKeyword = string.Empty;
+    private string? _associationError;
+    private List<JsonElement> _searchResults = [];
     [Parameter] public EventCallback<JsonElement> OnEdit { get; set; }
     [Parameter] public EventCallback<JsonElement> OnDelete { get; set; }
     [Parameter] public EventCallback<JsonElement> OnDisassociate { get; set; }
+
+    private void OpenAssociationPicker()
+    {
+        _associationError = null;
+        _searchKeyword = string.Empty;
+        _searchResults = [];
+        _showAssociationPicker = true;
+    }
+
+    private void CloseAssociationPicker() => _showAssociationPicker = false;
+
+    private async Task SearchTargetsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Relationship.TargetSearchCapabilityId))
+            return;
+
+        _searching = true;
+        _associationError = null;
+        try
+        {
+            var result = await Api.ExecuteCapabilityAsync<JsonElement>(
+                Relationship.TargetSearchCapabilityId,
+                new
+                {
+                    keyword = string.IsNullOrWhiteSpace(_searchKeyword) ? null : _searchKeyword.Trim(),
+                    pageNumber = 1,
+                    pageSize = 20
+                });
+            _searchResults = [];
+            if (result.ValueKind == JsonValueKind.Array)
+            {
+                _searchResults.AddRange(result.EnumerateArray().Select(item => item.Clone()));
+            }
+            else if (TryGetProperty(result, "items", out var items) && items.ValueKind == JsonValueKind.Array)
+            {
+                _searchResults.AddRange(items.EnumerateArray().Select(item => item.Clone()));
+            }
+        }
+        catch (AivonApiException exception)
+        {
+            _associationError = exception.Message;
+        }
+        finally
+        {
+            _searching = false;
+        }
+    }
+
+    private async Task AssociateTargetAsync(JsonElement target)
+    {
+        if (_associating ||
+            string.IsNullOrWhiteSpace(Relationship.AssociateCapabilityId) ||
+            string.IsNullOrWhiteSpace(Relationship.JoinParentKeyField) ||
+            string.IsNullOrWhiteSpace(Relationship.JoinChildKeyField))
+            return;
+
+        if (!Guid.TryParse(GetKey(target), out var targetId))
+        {
+            _associationError = "目标记录缺少有效 ID。";
+            return;
+        }
+
+        _associating = true;
+        _associationError = null;
+        try
+        {
+            var arguments = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                [Relationship.JoinParentKeyField] = ParentId,
+                [Relationship.JoinChildKeyField] = targetId,
+                [Relationship.AssociationFlagArgumentName] = true
+            };
+            await Api.ExecuteCapabilityAsync<JsonElement>(
+                Relationship.AssociateCapabilityId, arguments, requiresIdempotencyKey: true);
+            await OnChanged.InvokeAsync();
+            _searchResults.RemoveAll(item => string.Equals(GetKey(item), targetId.ToString(), StringComparison.OrdinalIgnoreCase));
+        }
+        catch (AivonApiException exception)
+        {
+            _associationError = exception.Message;
+        }
+        finally
+        {
+            _associating = false;
+        }
+    }
+
+    private bool IsAlreadyAssociated(JsonElement target)
+    {
+        if (Items.ValueKind != JsonValueKind.Array)
+            return false;
+        var key = GetKey(target);
+        return Items.EnumerateArray().Any(item =>
+            string.Equals(GetKey(item), key, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string TargetLabel(JsonElement target)
+    {
+        var nameField = TargetEntity.Fields.FirstOrDefault(field =>
+            field.Name.Equals("Name", StringComparison.OrdinalIgnoreCase)) ??
+            TargetEntity.Fields.FirstOrDefault(field =>
+                field.Name.Equals("Code", StringComparison.OrdinalIgnoreCase));
+        return nameField is not null && TryGetProperty(target, nameField.Name, out var value)
+            ? value.ToString()
+            : GetKey(target);
+    }
 
     private IReadOnlyList<EntityFieldDto> VisibleFields =>
         TargetEntity.Fields.Where(metadataField => metadataField.IsVisible &&
