@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Aivon.Agents;
 using Aivon.ControlPlane.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,24 @@ public sealed class AgentContextSnapshotWriter(
             update.AgentRunId == Guid.Empty ||
             update.LastSummarizedSequence < 0)
             throw new ArgumentException("Context snapshot identifiers and sequence are invalid.", nameof(update));
+
+        if (update.ConversationSummary?.Length > 32_000)
+            throw new ArgumentException("The conversation summary exceeds the supported size.", nameof(update));
+        if (update.CurrentTaskContextJson is { Length: > 64_000 })
+            throw new ArgumentException("The structured task context exceeds the supported size.", nameof(update));
+        if (!string.IsNullOrWhiteSpace(update.CurrentTaskContextJson))
+        {
+            try
+            {
+                using var taskDocument = JsonDocument.Parse(update.CurrentTaskContextJson);
+                if (taskDocument.RootElement.ValueKind != JsonValueKind.Object)
+                    throw new ArgumentException("The structured task context must be a JSON object.", nameof(update));
+            }
+            catch (JsonException exception)
+            {
+                throw new ArgumentException("The structured task context must be valid JSON.", nameof(update), exception);
+            }
+        }
 
         var db = await tenantDbContextFactory.CreateAsync(update.TenantId, cancellationToken);
         if (db.CurrentTenantId != update.TenantId)
