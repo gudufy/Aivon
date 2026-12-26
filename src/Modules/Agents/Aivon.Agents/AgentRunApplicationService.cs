@@ -203,6 +203,7 @@ public sealed class AgentRunApplicationService(
         AddRunEvent(db, run, "RunStarted", new { runId, conversationId, turnId }, now);
         await db.SaveChangesAsync(cancellationToken);
 
+        using var cancellationRegistration = cancellationRegistry.Register(runId);
         yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunStarted);
 
         var request = new AgentRunRequest(
@@ -227,7 +228,6 @@ public sealed class AgentRunApplicationService(
         var cancelled = false;
         string? failureMessage = null;
 
-        using var cancellationRegistration = cancellationRegistry.Register(runId);
         using var timeout = new CancellationTokenSource(
             TimeSpan.FromSeconds(Math.Clamp(definition.ExecutionPolicy.MaxDurationSeconds, 1, 3600)));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(
