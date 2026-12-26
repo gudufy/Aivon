@@ -147,6 +147,28 @@ public sealed class FormDefinitionGeneratorTests
     }
 
     [Fact]
+    public void Form_registry_generates_only_view_form_for_read_only_entity()
+    {
+        var entity = new EntityDefinition(
+            "audit.record",
+            "审计记录",
+            1,
+            [new EntityFieldDefinition("Action", "操作", MetadataFieldKind.String)])
+        {
+            CrudStrategy = EntityCrudStrategy.ReadOnly
+        };
+        var services = new ServiceCollection();
+        services.AddEntityMetadata(entity);
+        using var provider = services.BuildServiceProvider();
+
+        var registry = provider.GetRequiredService<IFormDefinitionRegistry>();
+
+        Assert.Null(registry.Get("audit.record.create"));
+        Assert.Null(registry.Get("audit.record.edit"));
+        Assert.NotNull(registry.Get("audit.record.view"));
+    }
+
+    [Fact]
     public void Permission_filter_removes_hidden_fields_and_marks_non_writable_fields_read_only()
     {
         var form = new FormDefinition(
