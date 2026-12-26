@@ -28,6 +28,9 @@ public sealed class AgentContextSnapshotWriter(
 
         if (update.ConversationSummary is { Length: > 32_000 })
             throw new ArgumentException("The conversation summary exceeds the supported size.", nameof(update));
+        if (update.LastSummarizedSequence > 0 &&
+            string.IsNullOrWhiteSpace(update.ConversationSummary))
+            throw new ArgumentException("A non-zero summary watermark requires a conversation summary.", nameof(update));
         if (update.CurrentTaskContextJson is { Length: > 64_000 })
             throw new ArgumentException("The structured task context exceeds the supported size.", nameof(update));
         if (!string.IsNullOrWhiteSpace(update.CurrentTaskContextJson))
