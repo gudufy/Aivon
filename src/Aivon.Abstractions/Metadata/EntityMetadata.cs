@@ -81,6 +81,15 @@ public sealed record EntityDefinition(
 {
     public EntityCrudStrategy CrudStrategy { get; init; }
 
+    public string? DefaultSearchCapabilityId { get; init; }
+
+    public IReadOnlyDictionary<string, string> SearchArgumentMappings { get; init; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    public string SearchPageArgumentName { get; init; } = "pageNumber";
+
+    public string SearchPageSizeArgumentName { get; init; } = "pageSize";
+
     public IReadOnlyList<EntityRelationshipDefinition> Relationships { get; init; } = [];
 }
 
