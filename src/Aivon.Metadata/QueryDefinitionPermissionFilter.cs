@@ -27,6 +27,9 @@ public sealed class QueryDefinitionPermissionFilter
         {
             Columns = columns,
             Filters = query.Filters.Where(x => allowedFields.Contains(x.FieldName)).ToArray(),
+            SearchArgumentMappings = query.SearchArgumentMappings
+                .Where(mapping => allowedFields.Contains(mapping.Key))
+                .ToDictionary(mapping => mapping.Key, mapping => mapping.Value, StringComparer.OrdinalIgnoreCase),
             DefaultSorting = query.DefaultSorting.Where(x => allowedListFields.Contains(x.FieldName)).ToArray()
         };
     }
