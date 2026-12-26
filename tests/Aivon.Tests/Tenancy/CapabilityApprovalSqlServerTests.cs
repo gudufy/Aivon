@@ -72,6 +72,14 @@ public sealed class CapabilityApprovalSqlServerTests
             var created = await service.CreateRequestAsync(
                 descriptor, input, initiatorContext, operationId, CancellationToken.None);
 
+            var replayedRequest = await service.CreateRequestAsync(
+                descriptor, input, initiatorContext, operationId, CancellationToken.None);
+            Assert.Equal(created.ApprovalId, replayedRequest.ApprovalId);
+            await Assert.ThrowsAsync<CapabilityIdempotencyConflictException>(async () =>
+                await service.CreateRequestAsync(
+                    descriptor, input with { Amount = input.Amount + 1 },
+                    initiatorContext, operationId, CancellationToken.None));
+
             await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
                 await service.ApproveAsync(created.ApprovalId, null, initiatorContext, CancellationToken.None));
 
