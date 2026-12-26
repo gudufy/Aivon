@@ -90,6 +90,25 @@ public sealed class QueryDefinitionRegistry : IQueryDefinitionRegistry
                         $"Query definition '{definition.Id}' uses non-sortable field '{sort.FieldName}'.");
             }
 
+            var allowedFilterFields = definition.Filters
+                .Select(filter => filter.FieldName)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var mapping in definition.SearchArgumentMappings)
+            {
+                if (!allowedFilterFields.Contains(mapping.Key) ||
+                    string.IsNullOrWhiteSpace(mapping.Value) ||
+                    !IsSafeArgumentName(mapping.Value))
+                    throw new InvalidOperationException(
+                        $"Query definition '{definition.Id}' has an invalid search argument mapping for '{mapping.Key}'.");
+            }
+            if (string.IsNullOrWhiteSpace(definition.PageArgumentName) ||
+                string.IsNullOrWhiteSpace(definition.PageSizeArgumentName) ||
+                !IsSafeArgumentName(definition.PageArgumentName) ||
+                !IsSafeArgumentName(definition.PageSizeArgumentName) ||
+                string.Equals(definition.PageArgumentName, definition.PageSizeArgumentName, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    $"Query definition '{definition.Id}' has invalid paging argument names.");
+
             var normalized = definition with
             {
                 EntityId = entity.Name,
@@ -126,6 +145,9 @@ public sealed class QueryDefinitionRegistry : IQueryDefinitionRegistry
             throw new InvalidOperationException(
                 $"Query definition '{queryId}' contains duplicate {kind} field '{duplicate.Key}'.");
     }
+
+    private static bool IsSafeArgumentName(string name) =>
+        name.All(character => char.IsLetterOrDigit(character) || character == '_');
 
     private static bool IsOperatorSupported(MetadataFieldKind kind, QueryFilterOperator op) =>
         kind switch
