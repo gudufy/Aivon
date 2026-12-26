@@ -13,7 +13,7 @@ public sealed class QueryDefinitionPermissionFilter
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var columns = query.Columns
-            .Where(x => allowedFields.Contains(x.FieldName))
+            .Where(x => x.IsVisible && allowedFields.Contains(x.FieldName))
             .OrderBy(x => x.Order)
             .ToArray();
         if (columns.Length == 0)
