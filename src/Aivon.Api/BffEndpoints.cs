@@ -699,7 +699,7 @@ internal static class BffEndpoints
             HttpContext httpContext,
             IAntiforgery antiforgery,
             ITenantResolver tenantResolver,
-            AgentRunApplicationService agentRuns,
+            AgentRunQueueService agentRuns,
             CancellationToken cancellationToken) =>
         {
             if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
@@ -723,13 +723,32 @@ internal static class BffEndpoints
                 ConversationId = conversationId
             };
 
+            AgentRunSummary queued;
+            try
+            {
+                queued = await agentRuns.EnqueueAsync(
+                    resolution.Tenant.TenantId, userId, conversationId,
+                    request.Content, context, cancellationToken);
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (InvalidOperationException)
+            {
+                return Results.Conflict(new { error = "AGENT_NOT_AVAILABLE" });
+            }
+
             httpContext.Response.StatusCode = StatusCodes.Status200OK;
             httpContext.Response.ContentType = "application/x-ndjson; charset=utf-8";
             httpContext.Response.Headers.CacheControl = "no-cache";
+            httpContext.Response.Headers["X-Agent-Run-Id"] = queued.Id.ToString();
 
-            await foreach (var runEvent in agentRuns.RunStreamingAsync(
-                               resolution.Tenant.TenantId, userId, conversationId,
-                               request.Content, context, cancellationToken))
+            // The HTTP request only tails persisted events. Disconnecting stops this
+            // reader; the hosted worker continues the AgentRun independently.
+            await foreach (var runEvent in agentRuns.StreamEventsAsync(
+                               resolution.Tenant.TenantId, userId, queued.Id,
+                               cancellationToken: cancellationToken))
             {
                 await JsonSerializer.SerializeAsync(
                     httpContext.Response.Body, runEvent, cancellationToken: cancellationToken);
