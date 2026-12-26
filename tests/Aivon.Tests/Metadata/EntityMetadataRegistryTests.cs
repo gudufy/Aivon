@@ -53,6 +53,45 @@ public sealed class EntityMetadataRegistryTests
     }
 
     [Fact]
+    public void Registry_rejects_many_to_many_relationship_without_both_join_keys()
+    {
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Tags", "Tags", EntityRelationshipKind.ManyToMany,
+                    "crm.tag", "crm.tag.by-customer",
+                    JoinEntityId: "crm.customer-tag",
+                    JoinParentKeyField: "CustomerId")
+            ]
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new EntityMetadataRegistry([definition]));
+
+        Assert.Contains("invalid key/join configuration", exception.Message);
+    }
+
+    [Fact]
+    public void Registry_rejects_duplicate_relationship_names()
+    {
+        var relationship = new EntityRelationshipDefinition(
+            "Contacts", "Contacts", EntityRelationshipKind.OneToMany,
+            "crm.contact", "crm.contact.by-customer",
+            ParentKeyField: "Id", ChildKeyField: "CustomerId");
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            Relationships = [relationship, relationship]
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new EntityMetadataRegistry([definition]));
+
+        Assert.Contains("duplicate relationship 'Contacts'", exception.Message);
+    }
+
+    [Fact]
     public void Duplicate_entity_metadata_ids_fail_fast()
     {
         var definition = new EntityDefinition("test.entity", "Test", 1, []);
