@@ -351,7 +351,7 @@
         <span class="data-source">服务端分页 · 权限过滤</span>
     </div>
     <RadzenDataGrid @ref="_grid" TItem="CustomerListItemDto" Data="@_items" Count="@_count"
-                    LoadData="@LoadDataAsync" AllowPaging="true" PageSize="20"
+                    LoadData="@LoadDataAsync" AllowPaging="true" PageSize="@(_queryDefinition?.PageSize ?? 20)"
                     ShowPagingSummary="true" PagingSummaryFormat="第 {0} 页，共 {1} 页（{2} 条）"
                     AllowSorting="false" IsLoading="@_loading" EmptyText="暂无客户数据">
         <Columns>
