@@ -14,7 +14,7 @@ public static class CustomerRelatedMetadata
             [
                 new("Name", "姓名", MetadataFieldKind.String, IsRequired: true, IsSearchable: true, IsFilterable: true, IsSortable: true, MaxLength: 160,
                     DataClassification: MetadataDataClassification.PersonalInformation) { IsListVisible = true },
-                new("CustomerId", "所属客户", MetadataFieldKind.Reference, IsFilterable: true, IsReadOnly: true, IsListVisible: false, ReferenceEntityId: "crm.customer"),
+                new("CustomerId", "所属客户", MetadataFieldKind.Reference, IsFilterable: true, IsReadOnly: true, ReferenceEntityId: "crm.customer") { IsListVisible = false },
                 new("Position", "职位", MetadataFieldKind.String, MaxLength: 100),
                 new("Phone", "电话", MetadataFieldKind.String, MaxLength: 50, DataClassification: MetadataDataClassification.PersonalInformation) { IsListVisible = true },
                 new("Email", "邮箱", MetadataFieldKind.String, MaxLength: 254, DataClassification: MetadataDataClassification.PersonalInformation) { IsListVisible = true },
@@ -41,7 +41,7 @@ public static class CustomerRelatedMetadata
             "客户跟进记录",
             1,
             [
-                new("CustomerId", "所属客户", MetadataFieldKind.Reference, IsFilterable: true, IsReadOnly: true, IsListVisible: false, ReferenceEntityId: "crm.customer"),
+                new("CustomerId", "所属客户", MetadataFieldKind.Reference, IsFilterable: true, IsReadOnly: true, ReferenceEntityId: "crm.customer") { IsListVisible = false },
                 new("FollowUpType", "跟进类型", MetadataFieldKind.String, IsRequired: true, IsFilterable: true, IsSortable: true, MaxLength: 40,
                     Options:
                     [
@@ -74,7 +74,7 @@ public static class CustomerRelatedMetadata
             "客户标签",
             1,
             [
-                new("CustomerId", "所属客户", MetadataFieldKind.Reference, IsFilterable: true, IsReadOnly: true, IsListVisible: false, ReferenceEntityId: "crm.customer"),
+                new("CustomerId", "所属客户", MetadataFieldKind.Reference, IsFilterable: true, IsReadOnly: true, ReferenceEntityId: "crm.customer") { IsListVisible = false },
                 new("Code", "标签编码", MetadataFieldKind.String, IsRequired: true, IsSearchable: true, IsFilterable: true, IsSortable: true, MaxLength: 50),
                 new("Name", "标签名称", MetadataFieldKind.String, IsRequired: true, IsSearchable: true, IsFilterable: true, IsSortable: true, MaxLength: 100)
             ],
@@ -95,7 +95,7 @@ public static class CustomerRelatedMetadata
             "客户标签关联",
             1,
             [
-                new("CustomerId", "客户", MetadataFieldKind.Reference, ReferenceEntityId: "crm.customer"),
+                new("CustomerId", "客户", MetadataFieldKind.Reference, ReferenceEntityId: "crm.customer") { IsListVisible = false },
                 new("TagId", "标签", MetadataFieldKind.Reference, ReferenceEntityId: "crm.customer-tag")
             ],
             RequiredPermission: "crm.customer.view",

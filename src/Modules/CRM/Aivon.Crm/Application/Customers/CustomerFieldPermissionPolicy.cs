@@ -39,6 +39,24 @@ public sealed class CustomerFieldPermissionPolicy(IFieldPermissionResolver resol
         }
     }
 
+    public async ValueTask<CustomerFollowUpDetail> FilterReadableFollowUpAsync(
+        CapabilityExecutionContext context,
+        CustomerFollowUpDetail detail,
+        CancellationToken cancellationToken)
+    {
+        if (context.Actor.UserId is not Guid userId || userId == Guid.Empty)
+            throw new UnauthorizedAccessException("An authenticated user actor is required.");
+
+        var permissions = await resolver.ResolveAsync(
+            context.TenantId, userId, context.OrganizationId, EntityId, cancellationToken);
+        return detail with
+        {
+            Content = permissions.CanRead("FollowUps.Content", sensitive: true)
+                ? detail.Content
+                : "[Restricted]"
+        };
+    }
+
     public async ValueTask<bool> CanReadNestedFieldAsync(
         CapabilityExecutionContext context,
         string fieldName,

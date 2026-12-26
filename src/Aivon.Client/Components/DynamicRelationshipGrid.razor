@@ -30,19 +30,19 @@
                        @oninput="args => _keyword = args.Value?.ToString() ?? string.Empty"
                        @onkeydown="HandleSearchKeyDown" />
             }
-            @foreach (var field in FilterFields)
+            @foreach (var candidate in FilterFields)
             {
-                <select class="form-input" value="@GetFilterValue(field.Name)"
-                        @onchange="args => SetFilterValue(field.Name, args.Value?.ToString())">
-                    <option value="">全部@field.DisplayName</option>
-                    @if (field.Options is { Count: > 0 })
+                <select class="form-input" value="@GetFilterValue(candidate.Name)"
+                        @onchange="args => SetFilterValue(candidate.Name, args.Value?.ToString())">
+                    <option value="">全部@candidate.DisplayName</option>
+                    @if (candidate.Options is { Count: > 0 })
                     {
-                        @foreach (var option in field.Options)
+                        @foreach (var option in candidate.Options)
                         {
                             <option value="@option.Value">@option.Label</option>
                         }
                     }
-                    else if (field.Kind == 3)
+                    else if (candidate.Kind == 3)
                     {
                         <option value="true">是</option>
                         <option value="false">否</option>
@@ -76,9 +76,9 @@
             <table class="data-table relationship-table">
                 <thead>
                     <tr>
-                        @foreach (var field in VisibleFields)
+                        @foreach (var candidate in VisibleFields)
                         {
-                            <th>@field.DisplayName</th>
+                            <th>@candidate.DisplayName</th>
                         }
                         @if (CanUpdate || CanDelete || CanDisassociate)
                         {
@@ -90,9 +90,9 @@
                     @foreach (var item in DisplayItems)
                     {
                         <tr @key="GetKey(item)">
-                            @foreach (var field in VisibleFields)
+                            @foreach (var candidate in VisibleFields)
                             {
-                                <td>@FormatValue(item, field)</td>
+                                <td>@FormatValue(item, candidate)</td>
                             }
                             @if (CanUpdate || CanDelete || CanDisassociate)
                             {
@@ -220,28 +220,28 @@
         get
         {
             if (_query is null)
-                return TargetEntity.Fields.Where(field => field.IsVisible &&
-                    field.Name is not "Id" and not "TenantId" and not "RowVersion")
-                    .OrderBy(field => field.Name == "Name" ? 0 : 1).ToArray();
+                return TargetEntity.Fields.Where(candidate => candidate.IsVisible &&
+                    candidate.Name is not "Id" and not "TenantId" and not "RowVersion")
+                    .OrderBy(candidate => candidate.Name == "Name" ? 0 : 1).ToArray();
 
             return _query.Columns.Where(column => column.IsVisible)
                 .OrderBy(column => column.Order)
-                .Select(column => TargetEntity.Fields.FirstOrDefault(field =>
-                    string.Equals(field.Name, column.FieldName, StringComparison.OrdinalIgnoreCase)))
-                .Where(field => field is not null)
+                .Select(column => TargetEntity.Fields.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, column.FieldName, StringComparison.OrdinalIgnoreCase)))
+                .Where(candidate => candidate is not null)
                 .Cast<EntityFieldDto>().ToArray();
         }
     }
 
     private EntityFieldDto? SearchField => _query is null ? null :
-        TargetEntity.Fields.FirstOrDefault(field => field.IsVisible && field.IsSearchable &&
-            _query.Filters.Any(filter => filter.FieldName == field.Name && filter.Operators.Contains(2)));
+        TargetEntity.Fields.FirstOrDefault(candidate => candidate.IsVisible && candidate.IsSearchable &&
+            _query.Filters.Any(filter => filter.FieldName == candidate.Name && filter.Operators.Contains(2)));
 
     private IReadOnlyList<EntityFieldDto> FilterFields => _query is null ? [] :
-        TargetEntity.Fields.Where(field => field.IsVisible && field.IsFilterable &&
-            field.Name != Relationship.ParentFilterFieldName &&
-            _query.Filters.Any(filter => filter.FieldName == field.Name && filter.Operators.Contains(1)) &&
-            (field.Kind == 7 || field.Kind == 3 || field.Kind == 8 || field.Options is { Count: > 0 }))
+        TargetEntity.Fields.Where(candidate => candidate.IsVisible && candidate.IsFilterable &&
+            candidate.Name != Relationship.ParentFilterFieldName &&
+            _query.Filters.Any(filter => filter.FieldName == candidate.Name && filter.Operators.Contains(1)) &&
+            (candidate.Kind == 7 || candidate.Kind == 3 || candidate.Kind == 8 || candidate.Options is { Count: > 0 }))
             .ToArray();
 
     protected override async Task OnParametersSetAsync()
@@ -297,17 +297,17 @@
                 filters.Add(new QueryFilterRequestDto(searchField.Name, 2,
                     JsonSerializer.SerializeToElement(_keyword.Trim())));
 
-            foreach (var field in FilterFields)
+            foreach (var candidate in FilterFields)
             {
-                if (!_filterValues.TryGetValue(field.Name, out var value) || string.IsNullOrWhiteSpace(value))
+                if (!_filterValues.TryGetValue(candidate.Name, out var value) || string.IsNullOrWhiteSpace(value))
                     continue;
-                object filterValue = field.Kind switch
+                object filterValue = candidate.Kind switch
                 {
                     3 => bool.Parse(value),
                     8 => Guid.Parse(value),
                     _ => value
                 };
-                filters.Add(new QueryFilterRequestDto(field.Name, 1,
+                filters.Add(new QueryFilterRequestDto(candidate.Name, 1,
                     JsonSerializer.SerializeToElement(filterValue)));
             }
 
@@ -453,10 +453,10 @@
 
     private string TargetLabel(JsonElement target)
     {
-        var nameField = TargetEntity.Fields.FirstOrDefault(field =>
-            field.Name.Equals("Name", StringComparison.OrdinalIgnoreCase)) ??
-            TargetEntity.Fields.FirstOrDefault(field =>
-                field.Name.Equals("Code", StringComparison.OrdinalIgnoreCase));
+        var nameField = TargetEntity.Fields.FirstOrDefault(candidate =>
+            candidate.Name.Equals("Name", StringComparison.OrdinalIgnoreCase)) ??
+            TargetEntity.Fields.FirstOrDefault(candidate =>
+                candidate.Name.Equals("Code", StringComparison.OrdinalIgnoreCase));
         return nameField is not null && TryGetProperty(target, nameField.Name, out var value)
             ? value.ToString() : GetKey(target);
     }
@@ -465,16 +465,16 @@
         TryGetProperty(item, "id", out var id) || TryGetProperty(item, "Id", out id)
             ? id.ToString() : item.GetRawText();
 
-    private static string FormatValue(JsonElement item, EntityFieldDto field)
+    private static string FormatValue(JsonElement item, EntityFieldDto candidate)
     {
-        if (!TryGetProperty(item, field.Name, out var value) ||
+        if (!TryGetProperty(item, candidate.Name, out var value) ||
             value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             return "—";
         if (value.ValueKind == JsonValueKind.True) return "是";
         if (value.ValueKind == JsonValueKind.False) return "否";
-        if (field.Options is { Count: > 0 })
+        if (candidate.Options is { Count: > 0 })
         {
-            var option = field.Options.FirstOrDefault(item =>
+            var option = candidate.Options.FirstOrDefault(item =>
                 string.Equals(item.Value, value.ToString(), StringComparison.OrdinalIgnoreCase));
             if (option is not null) return option.Label;
         }
