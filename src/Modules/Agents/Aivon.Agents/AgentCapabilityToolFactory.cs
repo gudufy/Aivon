@@ -5,6 +5,7 @@ using Aivon.Capabilities;
 using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Persistence;
 using Microsoft.Extensions.AI;
+using Microsoft.EntityFrameworkCore;
 
 namespace Aivon.Agents.Runtime;
 
@@ -38,7 +39,6 @@ public sealed class AgentCapabilityToolFactory(
 
             var session = new AgentCapabilityToolSession(
                 descriptor,
-                binding,
                 request,
                 capabilityExecutor,
                 tenantDbContextFactory,
@@ -71,7 +71,6 @@ public sealed class AgentCapabilityToolFactory(
 
     private sealed class AgentCapabilityToolSession(
         CapabilityDescriptor descriptor,
-        AgentCapabilityBinding binding,
         AgentRunRequest request,
         ICapabilityExecutor capabilityExecutor,
         ITenantDbContextFactory tenantDbContextFactory,
@@ -170,9 +169,7 @@ public sealed class AgentCapabilityToolFactory(
                 {
                     toolCall.Status = AIAgentToolCallStatus.Failed;
                     toolCall.ErrorCode = "agent.tool.failed";
-                    toolCall.ErrorMessage = exception.Message.Length > 2000
-                        ? exception.Message[..2000]
-                        : exception.Message;
+                    toolCall.ErrorMessage = "The capability tool invocation failed.";
                     toolCall.CompletedAt = timeProvider.GetUtcNow();
                     await db.SaveChangesAsync(cancellationToken);
                     throw;
