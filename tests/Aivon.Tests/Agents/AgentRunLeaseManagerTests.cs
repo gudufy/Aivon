@@ -55,7 +55,7 @@ public sealed class AgentRunLeaseManagerTests
     }
 
     [Fact]
-    public async Task Heartbeat_advances_fencing_token_and_invalidates_previous_lease()
+    public async Task Heartbeat_extends_lease_without_changing_fencing_token()
     {
         using var factory = new InMemoryTenantDbContextFactory();
         var tenantId = Guid.CreateVersion7();
@@ -71,8 +71,37 @@ public sealed class AgentRunLeaseManagerTests
             lease!, now.AddSeconds(11), TimeSpan.FromSeconds(30));
 
         Assert.NotNull(renewed);
-        Assert.Equal(lease!.Generation + 1, renewed.Generation);
+        Assert.Equal(lease!.Generation, renewed.Generation);
         Assert.Equal(now.AddSeconds(40), renewed.ExpiresAt);
+        Assert.NotNull(staleRenewal);
+    }
+
+    [Fact]
+    public async Task New_claim_after_explicit_requeue_invalidates_the_previous_worker_token()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var run = NewRun(tenantId, AIAgentRunStatus.Queued);
+        await SeedAsync(factory, tenantId, run);
+        var manager = CreateManager(factory, CreateProtector());
+        var now = DateTimeOffset.UtcNow;
+        var firstLease = await manager.ClaimNextAsync(
+            tenantId, "worker-a", now, TimeSpan.FromSeconds(30));
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var persisted = await db.AIAgentRuns.SingleAsync(x => x.Id == run.Id);
+        var stateMachine = new AgentRunStateMachine();
+        stateMachine.Transition(persisted, AIAgentRunStatus.RequiresIntervention, now.AddSeconds(1));
+        stateMachine.Transition(persisted, AIAgentRunStatus.Queued, now.AddSeconds(2));
+        await db.SaveChangesAsync();
+
+        var secondLease = await manager.ClaimNextAsync(
+            tenantId, "worker-b", now.AddSeconds(3), TimeSpan.FromSeconds(30));
+        var staleRenewal = await manager.RenewAsync(
+            firstLease!, now.AddSeconds(4), TimeSpan.FromSeconds(30));
+
+        Assert.NotNull(secondLease);
+        Assert.Equal(firstLease!.Generation + 1, secondLease.Generation);
         Assert.Null(staleRenewal);
     }
 
