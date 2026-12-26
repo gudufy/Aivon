@@ -64,6 +64,48 @@ public sealed class EntityMetadataRegistryTests
     }
 
     [Fact]
+    public void Registry_rejects_unsafe_detail_and_update_argument_names()
+    {
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            DetailIdArgumentName = "customerId;drop",
+            UpdateIdArgumentName = "customerId"
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new EntityMetadataRegistry([definition]));
+
+        Assert.Contains("invalid detail, update or concurrency field mapping", exception.Message);
+    }
+
+    [Fact]
+    public void Registry_rejects_unsafe_child_relationship_identifier_mapping()
+    {
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Contacts", "Contacts", EntityRelationshipKind.OneToMany,
+                    "crm.contact", "crm.customer.get",
+                    ParentKeyField: "Id", ChildKeyField: "CustomerId")
+                {
+                    ResultCollectionProperty = "Contacts",
+                    ChildIdArgumentName = "contactId;drop"
+                }
+            ]
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new EntityMetadataRegistry([
+                definition,
+                new EntityDefinition("crm.contact", "Contact", 1, [])
+            ]));
+
+        Assert.Contains("invalid child key/identifier mapping", exception.Message);
+    }
+
+    [Fact]
     public void Registry_rejects_many_to_many_relationship_without_both_join_keys()
     {
         var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
