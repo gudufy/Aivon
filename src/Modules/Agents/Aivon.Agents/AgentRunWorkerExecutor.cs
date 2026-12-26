@@ -17,7 +17,8 @@ public sealed class AgentRunWorkerExecutor(
     AgentDataProtector dataProtector,
     AgentRunStateMachine stateMachine,
     TimeProvider timeProvider,
-    AgentRunExecutionSignals? executionSignals = null)
+    AgentRunExecutionSignals? executionSignals = null,
+    IAgentContextManager? contextManager = null)
 {
     public async Task ExecuteAsync(
         AgentRunLease lease,
@@ -175,6 +176,33 @@ public sealed class AgentRunWorkerExecutor(
             return;
         }
 
+        AgentContext? agentContext = null;
+        if (contextManager is not null)
+        {
+            try
+            {
+                agentContext = await contextManager.BuildAsync(
+                    new AgentContextRequest(
+                        lease.TenantId,
+                        run.ConversationId,
+                        run.InitiatorUserId,
+                        run.Id,
+                        run.TurnId,
+                        definition.ExecutionPolicy.MaxContextWindowTokens,
+                        definition.ExecutionPolicy.MaxOutputTokens),
+                    cancellationToken);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or
+                                               Microsoft.EntityFrameworkCore.DbUpdateException)
+            {
+                await FinalizeInterventionAsync(
+                    db, run, lease, "agent.run.context-build-failed",
+                    "The persisted conversation context could not be safely assembled.",
+                    CancellationToken.None);
+                return;
+            }
+        }
+
         var executionContext = new CapabilityExecutionContext(
             lease.TenantId,
             new ActorContext(run.InitiatorUserId, null, actor.DisplayName, true),
@@ -196,7 +224,8 @@ public sealed class AgentRunWorkerExecutor(
             sessionState,
             executionContext,
             lease.WorkerId,
-            lease.Generation);
+            lease.Generation,
+            agentContext);
 
         using var timeout = new CancellationTokenSource(
             TimeSpan.FromSeconds(Math.Clamp(definition.ExecutionPolicy.MaxDurationSeconds, 1, 3600)));
