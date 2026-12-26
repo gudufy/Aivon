@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Aivon.Capabilities;
+using Aivon.Agents;
 using Aivon.Agents.Runtime;
 using Aivon.ControlPlane.Entities;
 using Aivon.ControlPlane.Organizations;
@@ -621,6 +622,92 @@ internal static class BffEndpoints
             return archived ? Results.NoContent() : Results.NotFound();
         });
 
+        group.MapPost("/conversations/{conversationId:guid}/messages", async (
+            Guid conversationId,
+            AgentRunMessageRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            AgentRunApplicationService agentRuns,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            if (string.IsNullOrWhiteSpace(request.Content) || request.Content.Length > 16000)
+                return Results.BadRequest(new { error = "INVALID_AGENT_MESSAGE" });
+
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var context = new CapabilityExecutionContext(
+                resolution.Tenant.TenantId,
+                new ActorContext(userId, null, httpContext.User.Identity?.Name, true),
+                new CallerContext(CapabilityCallerType.UI),
+                Guid.CreateVersion7())
+            {
+                OrganizationId = GetOrganizationId(httpContext.User),
+                ConversationId = conversationId
+            };
+
+            httpContext.Response.StatusCode = StatusCodes.Status200OK;
+            httpContext.Response.ContentType = "application/x-ndjson; charset=utf-8";
+            httpContext.Response.Headers.CacheControl = "no-cache";
+
+            await foreach (var runEvent in agentRuns.RunStreamingAsync(
+                               resolution.Tenant.TenantId, userId, conversationId,
+                               request.Content, context, cancellationToken))
+            {
+                await JsonSerializer.SerializeAsync(
+                    httpContext.Response.Body, runEvent, cancellationToken: cancellationToken);
+                await httpContext.Response.WriteAsync("\n", cancellationToken);
+                await httpContext.Response.Body.FlushAsync(cancellationToken);
+            }
+
+            return Results.Empty;
+        });
+
+        group.MapGet("/agent-runs/{runId:guid}", async (
+            Guid runId,
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            AgentRunApplicationService agentRuns,
+            CancellationToken cancellationToken) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var run = await agentRuns.GetRunAsync(
+                resolution.Tenant.TenantId, userId, runId, cancellationToken);
+            return run is null ? Results.NotFound() : Results.Ok(run);
+        });
+
+        group.MapGet("/agent-runs/{runId:guid}/events", async (
+            Guid runId,
+            HttpContext httpContext,
+            ITenantResolver tenantResolver,
+            AgentRunApplicationService agentRuns,
+            CancellationToken cancellationToken,
+            long afterSequence = 0,
+            int pageSize = 100) =>
+        {
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var events = await agentRuns.GetEventsAsync(
+                resolution.Tenant.TenantId, userId, runId,
+                afterSequence, pageSize, cancellationToken);
+            return events is null ? Results.NotFound() : Results.Ok(events);
+        });
+
         return endpoints;
     }
 
@@ -746,6 +833,7 @@ internal static class BffEndpoints
             : null;
 
     private sealed record CreateAgentConversationRequest(string? Title);
+    private sealed record AgentRunMessageRequest(string Content);
     private sealed record SwitchTenantRequest(Guid TenantId);
     private sealed record SwitchOrganizationRequest(Guid? OrganizationId);
     private sealed record CapabilityExecuteRequest(int ContractVersion, JsonElement Arguments);
