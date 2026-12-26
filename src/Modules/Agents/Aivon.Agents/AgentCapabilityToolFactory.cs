@@ -21,7 +21,15 @@ public sealed class AgentCapabilityToolFactory(
     public IReadOnlyList<AITool> CreateTools(AgentDefinition definition, AgentRunRequest request, AgentExecutionBudget budget)
     {
         ArgumentNullException.ThrowIfNull(budget);
-        var maxConcurrentTools = Math.Clamp(definition.ExecutionPolicy.MaxConcurrentTools, 1, 32);
+        var hasApprovalCapableTool = definition.CapabilityBindings.Any(binding =>
+            capabilityRegistry.TryGet(binding.CapabilityId, out var registration) &&
+            (registration.Descriptor.RequiresApproval ||
+             registration.Descriptor.ApprovalPolicy != ApprovalPolicyType.None));
+        // Serialize tool execution whenever approval can suspend the run. This ensures
+        // queued tools observe the pending approval signal before invoking side effects.
+        var maxConcurrentTools = hasApprovalCapableTool
+            ? 1
+            : Math.Clamp(definition.ExecutionPolicy.MaxConcurrentTools, 1, 32);
         var gate = new SemaphoreSlim(maxConcurrentTools, maxConcurrentTools);
         var tools = new List<AITool>();
         foreach (var binding in definition.CapabilityBindings)
@@ -103,6 +111,16 @@ public sealed class AgentCapabilityToolFactory(
                     {
                         status = "Rejected",
                         errorCode = budgetErrorCode
+                    });
+                }
+
+                if (executionSignals?.PendingApprovalId is not null)
+                {
+                    return JsonSerializer.Serialize(new
+                    {
+                        status = "Rejected",
+                        errorCode = "agent.approval.already_pending",
+                        message = "The AgentRun is suspended while an approval request is pending."
                     });
                 }
 
