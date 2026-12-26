@@ -61,7 +61,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 - Agent tools are filtered to explicitly bound, enabled, low-risk Query capabilities with Agent exposure; all calls pass through Capability Executor.
 - Per-run model-call, tool-call, combined-step, duration and output-token budgets are enforced; tool concurrency is bounded.
 - Conversation create/list/detail/archive and owner-scoped message history.
-- Conversation turns, AgentRun, AgentSession, AgentRunEvent and ToolCall persistence in Tenant DB.
+- Conversation turns, AgentRun, AgentSession, AgentRunEvent and ToolCall persistence in Tenant DB; an explicit AgentRunStateMachine enforces allowed lifecycle transitions.
 - Agent session state, run-event payloads and tool input/result payloads are protected with tenant/resource-specific Data Protection purposes.
 - BFF endpoints stream Agent runtime events and expose owner-scoped run/event history and cooperative cancellation.
 - Run cancellation is persisted and signalled to an active in-process run; abandoned streaming runs are marked for cancellation.
