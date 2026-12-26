@@ -1,0 +1,146 @@
+using Aivon.Agents;
+using Aivon.Agents.Runtime;
+using Aivon.Capabilities;
+using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Persistence;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Aivon.Tests.Agents;
+
+public sealed class AgentRunQueueServiceTests
+{
+    [Fact]
+    public async Task Enqueue_persists_user_turn_and_queued_run_without_starting_execution()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        await SeedConversationAsync(factory, tenantId, userId, conversationId);
+        var protector = CreateProtector();
+        var service = CreateService(factory, protector);
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+
+        var queued = await service.EnqueueAsync(
+            tenantId, userId, conversationId, "Hello agent", context);
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var run = await db.AIAgentRuns.SingleAsync(x => x.Id == queued.Id);
+        var message = await db.AIConversationMessages.SingleAsync(x => x.TurnId == queued.TurnId);
+        var runEvent = await db.AIAgentRunEvents.SingleAsync(x => x.AgentRunId == queued.Id);
+
+        Assert.Equal(AIAgentRunStatus.Queued, queued.Status);
+        Assert.Equal(AIAgentRunStatus.Queued, run.Status);
+        Assert.Null(run.StartedAt);
+        Assert.Equal(AIConversationMessageRole.User, message.Role);
+        Assert.Equal("Hello agent", message.Content);
+        Assert.Equal("RunQueued", runEvent.EventType);
+        Assert.Contains(queued.Id.ToString(),
+            protector.Unprotect(tenantId, "run-event", runEvent.Id, runEvent.PayloadJson));
+    }
+
+    [Fact]
+    public async Task Disconnecting_event_reader_does_not_cancel_or_change_queued_run()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var conversationId = Guid.CreateVersion7();
+        await SeedConversationAsync(factory, tenantId, userId, conversationId);
+        var service = CreateService(factory, CreateProtector());
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+        var queued = await service.EnqueueAsync(
+            tenantId, userId, conversationId, "Keep running", context);
+        using var cancellation = new CancellationTokenSource();
+
+        await using var events = service.StreamEventsAsync(
+            tenantId, userId, queued.Id, cancellationToken: cancellation.Token)
+            .GetAsyncEnumerator();
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(AgentRuntimeEventType.RunStarted, events.Current.Type);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await events.MoveNextAsync());
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var run = await db.AIAgentRuns.SingleAsync(x => x.Id == queued.Id);
+        Assert.Equal(AIAgentRunStatus.Queued, run.Status);
+        Assert.Null(run.CancellationRequestedAt);
+    }
+
+    private static AgentRunQueueService CreateService(
+        ITenantDbContextFactory factory,
+        AgentDataProtector protector)
+    {
+        var definition = new AgentDefinition(
+            "crm-assistant", "CRM Assistant", "Test agent", "1.0", "default",
+            "You are a test assistant.", [],
+            new AgentExecutionPolicy());
+        return new AgentRunQueueService(
+            factory,
+            new AgentDefinitionRegistry([definition]),
+            protector,
+            new AgentRunStateMachine(),
+            TimeProvider.System);
+    }
+
+    private static AgentDataProtector CreateProtector() =>
+        new(new EphemeralDataProtectionProvider());
+
+    private static async Task SeedConversationAsync(
+        ITenantDbContextFactory factory,
+        Guid tenantId,
+        Guid userId,
+        Guid conversationId)
+    {
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        db.AIConversations.Add(new AIConversation
+        {
+            Id = conversationId,
+            TenantId = tenantId,
+            OwnerUserId = userId,
+            AgentId = "crm-assistant",
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private sealed class InMemoryTenantDbContextFactory : ITenantDbContextFactory, IDisposable
+    {
+        private readonly string _databaseName = Guid.CreateVersion7().ToString("N");
+        private readonly List<TenantDbContext> _contexts = [];
+
+        public Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var options = new DbContextOptionsBuilder<TenantDbContext>()
+                .UseInMemoryDatabase(_databaseName)
+                .Options;
+            var db = new TenantDbContext(options, tenantId, Array.Empty<ITenantModelContributor>());
+            lock (_contexts)
+                _contexts.Add(db);
+            return Task.FromResult(db);
+        }
+
+        public void Dispose()
+        {
+            lock (_contexts)
+            {
+                foreach (var context in _contexts)
+                    context.Dispose();
+                _contexts.Clear();
+            }
+        }
+    }
+}
