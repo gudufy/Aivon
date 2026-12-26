@@ -59,7 +59,7 @@ This file tracks repository implementation against the approved 21 revised AI Na
 - Microsoft Agent Framework 1.29.0 adapter behind the provider-neutral IAgentRuntime contract.
 - Versioned Agent definition registry and keyed IChatClient resolver.
 - Agent tools are filtered to explicitly bound, enabled, low-risk Query capabilities with Agent exposure; all calls pass through Capability Executor.
-- Per-run tool concurrency and tool-call budgets are enforced.
+- Per-run model-call, tool-call, combined-step, duration and output-token budgets are enforced; tool concurrency is bounded.
 - Conversation create/list/detail/archive and owner-scoped message history.
 - Conversation turns, AgentRun, AgentSession, AgentRunEvent and ToolCall persistence in Tenant DB.
 - Agent session state, run-event payloads and tool input/result payloads are protected with tenant/resource-specific Data Protection purposes.
