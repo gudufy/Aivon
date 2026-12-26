@@ -63,3 +63,13 @@
 .form-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #edf0f5}
 .section-heading{padding:16px 18px;border-bottom:1px solid #edf0f5}
 .section-heading h2{margin:0;font-size:16px;font-weight:600}
+
+.relationship-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.relationship-stack{display:flex;flex-direction:column;gap:16px}
+.modal-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.42);display:flex;align-items:center;justify-content:center;padding:24px}
+.modal-card{width:min(760px,100%);max-height:90vh;overflow:auto;background:var(--surface,#fff);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.modal-heading{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;border-bottom:1px solid #edf0f5}
+.modal-heading h2{margin:0;font-size:18px}
+.icon-button{border:0;background:transparent;font-size:24px;cursor:pointer;color:inherit}
+.association-option{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #edf0f5}
+.button.danger{color:#b42318}
