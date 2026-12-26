@@ -33,48 +33,8 @@ else if (_entity is not null && _form is not null)
         <DynamicFormRenderer Definition="_form" Values="_values" />
     </section>
 
-    @foreach (var relationship in _form.Relationships.OrderBy(x => x.Order))
-    {
-        <section class="grid-card relationship-card">
-            <div class="section-heading"><h2>@relationship.DisplayName</h2></div>
-            @if (TryGet(_record, relationship.ResultCollectionProperty ?? relationship.Name, out var collection) &&
-                 collection.ValueKind == JsonValueKind.Array)
-            {
-                @if (collection.GetArrayLength() == 0)
-                {
-                    <div class="page-state compact-state">暂无数据</div>
-                }
-                else
-                {
-                    <div class="table-responsive">
-                        <table class="data-table">
-                            <thead><tr>
-                                @foreach (var property in collection[0].EnumerateObject())
-                                {
-                                    <th>@property.Name</th>
-                                }
-                            </tr></thead>
-                            <tbody>
-                                @foreach (var item in collection.EnumerateArray())
-                                {
-                                    <tr>
-                                        @foreach (var property in item.EnumerateObject())
-                                        {
-                                            <td>@Display(property.Value)</td>
-                                        }
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            }
-            else
-            {
-                <div class="page-state compact-state">该关系暂未返回集合数据。</div>
-            }
-        </section>
-    }
+    <DynamicRelationshipRenderer Relationships="_form.Relationships" Record="_record"
+                                 ParentId="RecordId" OnChanged="ReloadAsync" />
 }
 
 @code {
@@ -135,6 +95,8 @@ else if (_entity is not null && _form is not null)
             _loading = false;
         }
     }
+
+    private Task ReloadAsync() => OnParametersSetAsync();
 
     private void Edit() => Navigation.NavigateTo($"/entities/{Uri.EscapeDataString(EntityId)}/{RecordId:D}/edit");
 
