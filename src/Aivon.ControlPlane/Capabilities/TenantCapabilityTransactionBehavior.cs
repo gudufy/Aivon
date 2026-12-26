@@ -75,15 +75,8 @@ public sealed class TenantCapabilityTransactionBehavior(
                     }
                     catch (DbUpdateException)
                     {
-                        try
-                        {
-                            await transaction.RollbackAsync(CancellationToken.None);
-                        }
-                        finally
-                        {
-                            transactionDisposed = true;
-                            await transaction.DisposeAsync();
-                        }
+                        await RollbackAndDisposePreservingFailureAsync(transaction);
+                        transactionDisposed = true;
 
                         db.Entry(idempotencyRecord).State = EntityState.Detached;
                         var existing = await FindIdempotencyRecordAsync(
@@ -112,19 +105,8 @@ public sealed class TenantCapabilityTransactionBehavior(
             {
                 if (!transactionDisposed)
                 {
-                    try
-                    {
-                        await transaction.RollbackAsync(CancellationToken.None);
-                    }
-                    catch
-                    {
-                        // Preserve the original exception; disposal is still mandatory.
-                    }
-                    finally
-                    {
-                        transactionDisposed = true;
-                        await transaction.DisposeAsync();
-                    }
+                    await RollbackAndDisposePreservingFailureAsync(transaction);
+                    transactionDisposed = true;
                 }
 
                 if (idempotencyRecord is not null &&
@@ -139,6 +121,27 @@ public sealed class TenantCapabilityTransactionBehavior(
         {
             // The scoped tenant factory owns this context and disposes it with the DI scope.
             throw;
+        }
+    }
+
+    private static async Task RollbackAndDisposePreservingFailureAsync(IDbContextTransaction transaction)
+    {
+        try
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+        }
+        catch
+        {
+            // Preserve the exception that caused initialization to fail.
+        }
+
+        try
+        {
+            await transaction.DisposeAsync();
+        }
+        catch
+        {
+            // Preserve the exception that caused initialization to fail.
         }
     }
 
@@ -310,10 +313,16 @@ public sealed class TenantCapabilityTransactionBehavior(
             }
             finally
             {
-                db.ClearAuditContext();
-                db.ChangeTracker.Clear();
-                await transaction.DisposeAsync();
-                // TenantDbContextFactory owns the context for the DI scope.
+                try
+                {
+                    db.ClearAuditContext();
+                    db.ChangeTracker.Clear();
+                }
+                finally
+                {
+                    await transaction.DisposeAsync();
+                    // TenantDbContextFactory owns the context for the DI scope.
+                }
             }
         }
     }
