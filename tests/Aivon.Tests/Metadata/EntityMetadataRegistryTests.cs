@@ -8,6 +8,64 @@ namespace Aivon.Tests.Metadata;
 
 public sealed class EntityMetadataRegistryTests
 {
+
+    [Fact]
+    public void Registry_requires_independent_query_id_and_parent_filter_field_together()
+    {
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Contacts", "Contacts", EntityRelationshipKind.OneToMany,
+                    "crm.contact", "crm.customer.get",
+                    ParentKeyField: "Id", ChildKeyField: "CustomerId")
+                {
+                    ResultCollectionProperty = "Contacts",
+                    QueryDefinitionId = "crm.contact.by-customer"
+                }
+            ]
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            new EntityMetadataRegistry([
+                definition,
+                new EntityDefinition("crm.contact", "Contact", 1,
+                    [new EntityFieldDefinition("CustomerId", "Customer", MetadataFieldKind.Guid)])
+            ]));
+
+        Assert.Contains("must configure both", exception.Message);
+    }
+
+    [Fact]
+    public void Registry_requires_relationship_parent_filter_to_be_a_guid_reference_field()
+    {
+        var definition = new EntityDefinition("crm.customer", "Customer", 1, [])
+        {
+            Relationships =
+            [
+                new EntityRelationshipDefinition(
+                    "Contacts", "Contacts", EntityRelationshipKind.OneToMany,
+                    "crm.contact", "crm.customer.get",
+                    ParentKeyField: "Id", ChildKeyField: "CustomerId")
+                {
+                    ResultCollectionProperty = "Contacts",
+                    QueryDefinitionId = "crm.contact.by-customer",
+                    ParentFilterFieldName = "CustomerName"
+                }
+            ]
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            new EntityMetadataRegistry([
+                definition,
+                new EntityDefinition("crm.contact", "Contact", 1,
+                    [new EntityFieldDefinition("CustomerName", "Customer", MetadataFieldKind.String)])
+            ]));
+
+        Assert.Contains("parent filter field must reference a GUID field", exception.Message);
+    }
+
     [Fact]
     public void Crm_module_registers_customer_metadata()
     {
