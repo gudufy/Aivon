@@ -201,6 +201,36 @@ public sealed class AgentRunWorkerExecutor(
             catch (Exception exception) when (exception is InvalidOperationException or
                                                Microsoft.EntityFrameworkCore.DbUpdateException)
             {
+                // A reducer call may have completed before snapshot persistence failed.
+                // Persist its provider usage together with the intervention event.
+                var contextUsage = executionSignals?.DrainModelUsage() ?? [];
+                if (contextUsage.Count > 0)
+                {
+                    var lastUsageSequence = await db.AIAgentRunUsages
+                        .Where(x => x.AgentRunId == run.Id)
+                        .Select(x => (long?)x.Sequence)
+                        .MaxAsync(CancellationToken.None) ?? 0;
+                    var usageRecordedAt = timeProvider.GetUtcNow();
+                    foreach (var usage in contextUsage)
+                    {
+                        db.AIAgentRunUsages.Add(new AIAgentRunUsage
+                        {
+                            TenantId = lease.TenantId,
+                            AgentRunId = run.Id,
+                            Sequence = ++lastUsageSequence,
+                            ModelKey = run.ModelKey,
+                            ProviderModelId = usage.ProviderModelId,
+                            InputTokenCount = usage.InputTokenCount,
+                            OutputTokenCount = usage.OutputTokenCount,
+                            TotalTokenCount = usage.TotalTokenCount,
+                            CachedInputTokenCount = usage.CachedInputTokenCount,
+                            ReasoningTokenCount = usage.ReasoningTokenCount,
+                            AdditionalCountsJson = usage.AdditionalCountsJson,
+                            CreatedAt = usageRecordedAt
+                        });
+                    }
+                }
+
                 await FinalizeInterventionAsync(
                     db, run, lease, "agent.run.context-build-failed",
                     "The persisted conversation context could not be safely assembled.",
