@@ -37,7 +37,10 @@ public static class CustomerMetadata
                 ParentKeyField: "Id",
                 ChildKeyField: "CustomerId",
                 CreateCapabilityId: "crm.customer-contact.create",
-                Order: 0),
+                Order: 0)
+            {
+                ResultCollectionProperty = "Contacts"
+            },
             new(
                 Name: "FollowUps",
                 DisplayName: "跟进记录",
@@ -48,7 +51,10 @@ public static class CustomerMetadata
                 ChildKeyField: "CustomerId",
                 CreateCapabilityId: "crm.customer.follow-up.add",
                 IsVisible: true,
-                Order: 1),
+                Order: 1)
+            {
+                ResultCollectionProperty = "FollowUps"
+            },
             new(
                 Name: "Tags",
                 DisplayName: "客户标签",
@@ -62,6 +68,9 @@ public static class CustomerMetadata
                 AssociateCapabilityId: "crm.customer-tag.change",
                 DisassociateCapabilityId: "crm.customer-tag.change",
                 Order: 2)
+            {
+                ResultCollectionProperty = "Tags"
+            }
         ]
     };
 }
