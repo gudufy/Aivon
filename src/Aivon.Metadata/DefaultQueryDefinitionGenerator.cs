@@ -93,7 +93,7 @@ public sealed class DefaultQueryDefinitionGenerator : IQueryDefinitionGenerator
     {
         if (!field.IsVisible || !field.IsFilterable ||
             IsFrameworkField(field.Name) ||
-            field.Name.Contains('.', StringComparison.Ordinal))
+            field.Name.Contains('.'))
             return false;
 
         return field.DataClassification == MetadataDataClassification.Normal ||
