@@ -45,6 +45,31 @@ public sealed class AgentRunLeaseManagerTests
     }
 
     [Fact]
+    public async Task Claim_waits_until_the_persisted_retry_time_and_clears_the_delay()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var run = NewRun(tenantId, AIAgentRunStatus.Queued);
+        run.RetryCount = 1;
+        run.NextAttemptAt = now.AddSeconds(5);
+        await SeedAsync(factory, tenantId, run);
+        var manager = CreateManager(factory, CreateProtector());
+
+        var early = await manager.ClaimNextAsync(
+            tenantId, "worker-a", now, TimeSpan.FromSeconds(30));
+        var due = await manager.ClaimNextAsync(
+            tenantId, "worker-a", now.AddSeconds(5), TimeSpan.FromSeconds(30));
+
+        Assert.Null(early);
+        Assert.NotNull(due);
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var persisted = await db.AIAgentRuns.SingleAsync(x => x.Id == run.Id);
+        Assert.Equal(1, persisted.RetryCount);
+        Assert.Null(persisted.NextAttemptAt);
+    }
+
+    [Fact]
     public async Task Competing_worker_cannot_claim_a_run_already_leased()
     {
         using var factory = new InMemoryTenantDbContextFactory();
