@@ -200,8 +200,8 @@
     {
         if (_associating ||
             string.IsNullOrWhiteSpace(Relationship.AssociateCapabilityId) ||
-            string.IsNullOrWhiteSpace(Relationship.JoinParentKeyField) ||
-            string.IsNullOrWhiteSpace(Relationship.JoinChildKeyField))
+            string.IsNullOrWhiteSpace(Relationship.ParentIdArgumentName) ||
+            string.IsNullOrWhiteSpace(Relationship.TargetIdArgumentName))
             return;
 
         if (!Guid.TryParse(GetKey(target), out var targetId))
@@ -216,8 +216,8 @@
         {
             var arguments = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
-                [Relationship.JoinParentKeyField] = ParentId,
-                [Relationship.JoinChildKeyField] = targetId,
+                [Relationship.ParentIdArgumentName] = ParentId,
+                [Relationship.TargetIdArgumentName] = targetId,
                 [Relationship.AssociationFlagArgumentName] = true
             };
             await Api.ExecuteCapabilityAsync<JsonElement>(
