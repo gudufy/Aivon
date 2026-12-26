@@ -26,7 +26,14 @@ public static class CustomerMetadata
         Description: "CRM 客户基础资料",
         RequiredPermission: "crm.customer.view")
     {
+        CrudStrategy = EntityCrudStrategy.CustomCapabilities,
         DefaultSearchCapabilityId = "crm.customer.search",
+        DefaultDetailCapabilityId = "crm.customer.get",
+        DetailIdArgumentName = "customerId",
+        CreateCapabilityId = "crm.customer.create",
+        UpdateCapabilityId = "crm.customer.update",
+        UpdateIdArgumentName = "customerId",
+        ConcurrencyFieldName = "RowVersion",
         SearchArgumentMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["Name"] = "keyword",
