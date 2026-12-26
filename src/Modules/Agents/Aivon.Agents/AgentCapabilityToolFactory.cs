@@ -191,7 +191,8 @@ public sealed class AgentCapabilityToolFactory(
                         status = result.Status.ToString(),
                         data = result.Data,
                         errors = result.Errors,
-                        operationId = result.OperationId
+                        operationId = result.OperationId,
+                        approvalId = result.ApprovalId
                     });
                     toolCall.Status = result.Status switch
                     {
