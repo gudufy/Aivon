@@ -14,6 +14,7 @@ public sealed class QueryDefinitionRegistryTests
         var query = Assert.Single(registry.GetForEntity("CRM.CUSTOMER"));
         Assert.Equal("crm.customer", query.EntityId);
         Assert.Equal("crm.customer.view", query.RequiredPermission);
+        Assert.Equal("crm.customer.search", query.SearchCapabilityId);
         Assert.Equal(100, query.MaximumPageSize);
     }
 
@@ -145,7 +146,8 @@ public sealed class QueryDefinitionRegistryTests
             ],
             [new QuerySortDefinition("Name")],
             PageSize: 20,
-            MaximumPageSize: 100);
+            MaximumPageSize: 100,
+            SearchCapabilityId: "crm.customer.search");
 
     private sealed class SingleEntityRegistry(EntityDefinition entity) : IEntityMetadataRegistry
     {
