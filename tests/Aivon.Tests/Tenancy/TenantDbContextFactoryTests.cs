@@ -13,7 +13,7 @@ public sealed class TenantDbContextFactoryTests
     public async Task Concurrent_creation_in_one_scope_returns_one_context_and_rejects_second_tenant()
     {
         var tenantId = Guid.CreateVersion7();
-        var resolver = new CountingStorageResolver(tenantId);
+        var resolver = new CountingStorageResolver();
         var services = CreateServices(resolver);
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -32,7 +32,7 @@ public sealed class TenantDbContextFactoryTests
     public async Task Scoped_factory_disposes_its_context_when_scope_ends()
     {
         var tenantId = Guid.CreateVersion7();
-        var services = CreateServices(new CountingStorageResolver(tenantId));
+        var services = CreateServices(new CountingStorageResolver());
         await using var provider = services.BuildServiceProvider();
         TenantDbContext context;
 
@@ -51,13 +51,13 @@ public sealed class TenantDbContextFactoryTests
         var services = new ServiceCollection();
         services.AddAivonControlPlane(
             "Server=localhost;Database=AivonFactoryLifecycleTests;User Id=sa;Password=NotUsed_123!;TrustServerCertificate=True");
-        services.Replace(ServiceDescriptor.Scoped(_ => resolver));
+        services.Replace(ServiceDescriptor.Scoped<ITenantStorageResolver>(_ => resolver));
         services.Replace(ServiceDescriptor.Singleton<ITenantConnectionStringResolver>(
             new TestConnectionStringResolver()));
         return services;
     }
 
-    private sealed class CountingStorageResolver(Guid tenantId) : ITenantStorageResolver
+    private sealed class CountingStorageResolver : ITenantStorageResolver
     {
         private int _callCount;
         public int CallCount => Volatile.Read(ref _callCount);
