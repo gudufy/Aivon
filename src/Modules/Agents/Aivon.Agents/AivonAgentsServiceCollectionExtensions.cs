@@ -18,15 +18,4 @@ public static class AivonAgentsServiceCollectionExtensions
         services.TryAddScoped<IAgentRuntime, MafAgentRuntime>();
         return services;
     }
-
-    public static IServiceCollection AddAgentDefinition(
-        this IServiceCollection services,
-        AgentDefinition definition)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(definition);
-        services.AddSingleton(definition);
-        services.TryAddSingleton<IAgentRegistry, AgentDefinitionRegistry>();
-        return services;
-    }
 }
