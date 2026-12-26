@@ -212,8 +212,7 @@ public sealed class AgentRunApplicationService(
             OrganizationId = executionContext.OrganizationId,
             Status = AIAgentRunStatus.Pending,
             CreatedAt = now,
-            StartedAt = now,
-            LastHeartbeatAt = now
+            StartedAt = now
         };
         stateMachine.Transition(run, AIAgentRunStatus.Queued, now);
         stateMachine.Transition(run, AIAgentRunStatus.Running, now);
