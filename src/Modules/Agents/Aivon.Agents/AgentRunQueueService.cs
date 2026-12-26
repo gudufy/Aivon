@@ -292,8 +292,10 @@ public sealed class AgentRunQueueService(
                  x.AgentRunId == runId && x.InitiatorId == runOwnerUserId,
             cancellationToken)
             ?? throw new KeyNotFoundException("The approval request does not belong to this AgentRun.");
-        if (approval.Status != expectedStatus)
-            throw new InvalidOperationException("The approval outcome has not been durably completed.");
+        if (approval.Status != expectedStatus || approval.ApproverId != approverUserId)
+            throw new InvalidOperationException("The approval outcome has not been durably completed by this approver.");
+        if (run.OrganizationId != executionContext.OrganizationId)
+            throw new UnauthorizedAccessException("Switch to the organization that owns this AgentRun.");
         if (run.Status == AIAgentRunStatus.Queued)
         {
             var alreadyResolved = await db.AIAgentToolCalls.AsNoTracking().AnyAsync(
@@ -308,8 +310,6 @@ public sealed class AgentRunQueueService(
         }
         if (run.Status != AIAgentRunStatus.WaitingForApproval)
             throw new InvalidOperationException("The AgentRun is not waiting for approval.");
-        if (run.OrganizationId != executionContext.OrganizationId)
-            throw new UnauthorizedAccessException("Switch to the organization that owns this AgentRun.");
 
 
         var toolCall = await db.AIAgentToolCalls.SingleOrDefaultAsync(
