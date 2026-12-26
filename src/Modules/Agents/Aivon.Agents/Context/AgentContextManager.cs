@@ -153,6 +153,10 @@ public sealed class AgentContextManager(
                 {
                     try
                     {
+                        // The attempt consumes one model call and one execution step
+                        // even if the provider fails or returns an unusable summary.
+                        modelCallsConsumed = 1;
+                        stepsConsumed = 1;
                         var reducedSummary = await contextReducer.ReduceAsync(
                             new AgentContextReductionRequest(
                                 request.ModelKey,
@@ -180,8 +184,6 @@ public sealed class AgentContextManager(
                             summary = reducedSummary;
                             summaryTokens = reducedSummaryTokens;
                             summaryWatermark = newWatermark;
-                            modelCallsConsumed = 1;
-                            stepsConsumed = 1;
                             remainingTokens = availableTokens - summaryTokens - otherFixedTokens;
 
                             // The persisted summary may be longer than the previous one.
