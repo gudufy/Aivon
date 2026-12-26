@@ -95,7 +95,6 @@ public sealed class FormDefinitionGeneratorTests
         };
         var services = new ServiceCollection();
         services.AddEntityMetadata(entity);
-        services.AddFormEngine();
         using var provider = services.BuildServiceProvider();
 
         var registry = provider.GetRequiredService<IFormDefinitionRegistry>();
