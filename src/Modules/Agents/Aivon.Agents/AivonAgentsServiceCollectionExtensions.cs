@@ -14,6 +14,7 @@ public static class AivonAgentsServiceCollectionExtensions
         services.TryAddSingleton<IAgentRegistry, AgentDefinitionRegistry>();
         services.TryAddSingleton<AgentRunCancellationRegistry>();
         services.TryAddSingleton<AgentRunStateMachine>();
+        services.TryAddScoped<AgentRunLeaseManager>();
         services.TryAddScoped<IAgentModelClientResolver, KeyedAgentModelClientResolver>();
         services.TryAddSingleton<AgentDataProtector>();
         services.TryAddScoped<AgentCapabilityToolFactory>();
