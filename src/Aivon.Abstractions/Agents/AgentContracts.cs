@@ -79,6 +79,38 @@ public sealed record AgentRuntimeEvent(
     Guid? ConversationId = null,
     long? Sequence = null);
 
+public sealed record AgentContextMessage(
+    string Role,
+    string Content,
+    long Sequence);
+
+/// <summary>
+/// A task-scoped view of persisted conversation context. It is advisory input only;
+/// authorization and business facts must still be resolved by their owning services.
+/// </summary>
+public sealed record AgentContext(
+    string? ConversationSummary,
+    string? CurrentTaskContextJson,
+    IReadOnlyList<AgentContextMessage> RecentMessages,
+    long LastIncludedMessageSequence,
+    int EstimatedTokenCount);
+
+public sealed record AgentContextRequest(
+    Guid TenantId,
+    Guid ConversationId,
+    Guid OwnerUserId,
+    Guid AgentRunId,
+    Guid TurnId,
+    int? MaxContextWindowTokens,
+    int MaxOutputTokens);
+
+public interface IAgentContextManager
+{
+    Task<AgentContext> BuildAsync(
+        AgentContextRequest request,
+        CancellationToken cancellationToken = default);
+}
+
 public interface IAgentRuntime
 {
     IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
