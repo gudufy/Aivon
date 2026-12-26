@@ -66,6 +66,19 @@ public sealed class AgentContextSnapshotWriter(
         if (!runExists)
             throw new InvalidOperationException("The AgentRun does not belong to the requested conversation and user.");
 
+        var currentTurnStartSequence = await db.AIConversationMessages
+            .Where(x => x.ConversationId == update.ConversationId &&
+                        x.TurnId == (await db.AIAgentRuns
+                            .Where(run => run.Id == update.AgentRunId)
+                            .Select(run => run.TurnId)
+                            .SingleAsync(cancellationToken)))
+            .Select(x => (long?)x.Sequence)
+            .MinAsync(cancellationToken);
+        if (currentTurnStartSequence is null)
+            throw new InvalidOperationException("The current AgentRun turn has no persisted conversation message.");
+        if (update.LastSummarizedSequence >= currentTurnStartSequence.Value)
+            throw new InvalidOperationException("The summary watermark cannot overlap the active AgentRun turn.");
+
         var maximumSequence = await db.AIConversationMessages
             .Where(x => x.ConversationId == update.ConversationId)
             .Select(x => (long?)x.Sequence)
