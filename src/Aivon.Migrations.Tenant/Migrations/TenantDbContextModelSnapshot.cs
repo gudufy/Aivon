@@ -79,9 +79,6 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("LastEventSequence")
                     .HasColumnType("bigint");
 
-                b.Property<DateTimeOffset?>("LastHeartbeatAt")
-                    .HasColumnType("datetimeoffset");
-
                 b.Property<string>("ModelKey")
                     .IsRequired()
                     .HasMaxLength(120)
