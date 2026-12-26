@@ -1,0 +1,81 @@
+using Aivon.Agents;
+using Aivon.ControlPlane.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Aivon.Agents.Runtime;
+
+/// <summary>
+/// Persists explicitly produced summaries and structured task state. The service does
+/// not invent business facts: callers must supply data they have validated.
+/// </summary>
+public sealed class AgentContextSnapshotWriter(
+    ITenantDbContextFactory tenantDbContextFactory,
+    AgentDataProtector dataProtector,
+    TimeProvider timeProvider) : IAgentContextSnapshotWriter
+{
+    public async Task SaveAsync(
+        AgentContextSnapshotUpdate update,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        if (update.TenantId == Guid.Empty ||
+            update.ConversationId == Guid.Empty ||
+            update.OwnerUserId == Guid.Empty ||
+            update.AgentRunId == Guid.Empty ||
+            update.LastSummarizedSequence < 0)
+            throw new ArgumentException("Context snapshot identifiers and sequence are invalid.", nameof(update));
+
+        var db = await tenantDbContextFactory.CreateAsync(update.TenantId, cancellationToken);
+        if (db.CurrentTenantId != update.TenantId)
+            throw new InvalidOperationException("The tenant database context does not match the requested tenant.");
+
+        var conversationExists = await db.AIConversations.AnyAsync(
+            x => x.Id == update.ConversationId &&
+                 x.OwnerUserId == update.OwnerUserId,
+            cancellationToken);
+        if (!conversationExists)
+            throw new InvalidOperationException("The conversation is not available to the initiating user.");
+
+        var runExists = await db.AIAgentRuns.AnyAsync(
+            x => x.Id == update.AgentRunId &&
+                 x.ConversationId == update.ConversationId &&
+                 x.InitiatorUserId == update.OwnerUserId,
+            cancellationToken);
+        if (!runExists)
+            throw new InvalidOperationException("The AgentRun does not belong to the requested conversation and user.");
+
+        var maximumSequence = await db.AIConversationMessages
+            .Where(x => x.ConversationId == update.ConversationId)
+            .Select(x => (long?)x.Sequence)
+            .MaxAsync(cancellationToken) ?? 0;
+        if (update.LastSummarizedSequence > maximumSequence)
+            throw new InvalidOperationException("The summary watermark cannot exceed the latest persisted conversation message.");
+
+        var snapshot = await db.AIAgentContextSnapshots.SingleOrDefaultAsync(
+            x => x.ConversationId == update.ConversationId,
+            cancellationToken);
+        if (snapshot is null)
+        {
+            snapshot = new Aivon.ControlPlane.Entities.AIAgentContextSnapshot
+            {
+                TenantId = update.TenantId,
+                ConversationId = update.ConversationId,
+                UpdatedAt = timeProvider.GetUtcNow()
+            };
+            db.AIAgentContextSnapshots.Add(snapshot);
+        }
+
+        snapshot.ConversationSummaryProtected = string.IsNullOrWhiteSpace(update.ConversationSummary)
+            ? null
+            : dataProtector.Protect(
+                update.TenantId, "context-summary", snapshot.Id, update.ConversationSummary);
+        snapshot.CurrentTaskContextProtected = string.IsNullOrWhiteSpace(update.CurrentTaskContextJson)
+            ? null
+            : dataProtector.Protect(
+                update.TenantId, "context-task", snapshot.Id, update.CurrentTaskContextJson);
+        snapshot.LastSummarizedSequence = update.LastSummarizedSequence;
+        snapshot.UpdatedAt = timeProvider.GetUtcNow();
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+}
