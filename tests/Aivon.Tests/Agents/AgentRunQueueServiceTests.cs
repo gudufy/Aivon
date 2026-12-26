@@ -120,6 +120,21 @@ public sealed class AgentRunQueueServiceTests
         Assert.Equal(original.TurnId, messages[1].TurnId);
         Assert.Equal(["RunQueued", "RunInputReceived", "RunResumed", "RunQueued"],
             events.Select(x => x.EventType));
+        var streamed = new List<AgentRuntimeEvent>();
+        await foreach (var item in service.StreamEventsAsync(tenantId, userId, original.Id))
+        {
+            streamed.Add(item);
+            if (streamed.Count == 4)
+                break;
+        }
+        Assert.Equal(
+            [
+                AgentRuntimeEventType.RunQueued,
+                AgentRuntimeEventType.RunInputReceived,
+                AgentRuntimeEventType.RunResumed,
+                AgentRuntimeEventType.RunQueued
+            ],
+            streamed.Select(x => x.Type));
         Assert.Equal(2, outbox.Count);
     }
 
