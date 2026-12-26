@@ -214,3 +214,12 @@ The following are not to be treated as implemented until code and tests exist:
 - BFF form metadata now removes `SubmissionCapability` when the capability is disabled, not UI-exposed or unauthorized. Actual writes still go through the Capability Executor and its tenant, resource, field and concurrency checks.
 - CRM customer metadata maps detail to `crm.customer.get`, create to `crm.customer.create`, and update to `crm.customer.update`; update includes the record ID and RowVersion from the loaded detail.
 - The generic detail view currently renders returned relationship collections read-only. Independent relationship query paging and generic child create/edit/delete and many-to-many association dialogs remain the next implementation phase; the legacy `Customers.razor` is not removed.
+
+
+### Generic relationship CRUD renderer
+
+- Added `DynamicRelationshipRenderer` to the generic entity detail route. It renders the relationship collections projected by the detail Capability and reads operation availability from the permission-filtered relationship metadata.
+- One-to-many collections now support generic child Create/Edit forms and Delete/Deactivate Capability execution. Parent foreign keys and child identifier argument names are injected from relationship metadata; UI code does not access tenant DbContexts.
+- Many-to-many collections support target lookup through the declared target-search Capability, then associate/disassociate through the configured Capability and argument names.
+- CRM Contacts now use generated child forms with `crm.customer-contact.create` / `crm.customer-contact.update`, and the configured deactivate Capability. FollowUps use an append-only generated create form. Tags use the target search and association capabilities.
+- Relationship collection loading still comes from the parent detail Capability and is not independently paged yet. The next data-layer step is a dedicated authorized relationship query contract with server paging/filtering/sorting; do not load unbounded child collections as the long-term design.
