@@ -206,6 +206,7 @@ public sealed class AgentRunWorkerExecutor(
         string? failureCode = null;
         string? failureMessage = null;
         var completed = false;
+        var retryableFailure = false;
         AIAgentRunStatus? waitingStatus = null;
         string? waitingPrompt = null;
         var flushAt = 0;
@@ -290,9 +291,10 @@ public sealed class AgentRunWorkerExecutor(
             // Cancellation can mean host shutdown, user cancellation, or lease loss.
             // The persisted run and fencing token decide whether this worker may finalize.
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            failureCode = "agent.run.failed";
+            retryableFailure = AgentRetryPolicy.IsTransientModelFailure(exception);
+            failureCode = retryableFailure ? "agent.model.transient" : "agent.run.failed";
             failureMessage = "The Agent run failed. Check persisted tool events for diagnostics.";
         }
 
@@ -402,6 +404,65 @@ public sealed class AgentRunWorkerExecutor(
             // Do not finalize a run during graceful host shutdown. Its lease will expire
             // and recovery will require reconciliation rather than replaying side effects.
             return;
+        }
+        else if (retryableFailure && !completed)
+        {
+            var hasNonProposedToolCall = await db.AIAgentToolCalls.AsNoTracking().AnyAsync(
+                x => x.AgentRunId == run.Id && x.Status != AIAgentToolCallStatus.Proposed,
+                CancellationToken.None);
+            if (hasNonProposedToolCall)
+            {
+                // Even a completed tool may have changed business state that is not yet
+                // represented in a durable MAF session. Do not replay the Agent blindly.
+                stateMachine.Transition(
+                    run, AIAgentRunStatus.RequiresIntervention, finishedAt,
+                    "agent.run.retry-blocked-after-tool",
+                    "A transient model failure occurred after a tool invocation. Reconcile the tool outcome before resuming.");
+                AppendEvent(db, run, "RunRequiresIntervention", new
+                {
+                    runId = run.Id,
+                    reason = "transient-model-failure-after-tool",
+                    failureCode
+                }, finishedAt);
+            }
+            else if (run.RetryCount < Math.Clamp(definition.ExecutionPolicy.MaxRetries, 0, 10))
+            {
+                run.RetryCount++;
+                var retryDelay = AgentRetryPolicy.GetBackoff(run.RetryCount);
+                run.NextAttemptAt = finishedAt.Add(retryDelay);
+                stateMachine.Transition(run, AIAgentRunStatus.Queued, finishedAt);
+                AppendEvent(db, run, "RunRetryScheduled", new
+                {
+                    runId = run.Id,
+                    retryCount = run.RetryCount,
+                    nextAttemptAt = run.NextAttemptAt,
+                    delayMilliseconds = (long)retryDelay.TotalMilliseconds,
+                    failureCode
+                }, finishedAt);
+                db.OutboxMessages.Add(new OutboxMessage
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = lease.TenantId,
+                    EventType = "AgentRun.Queued",
+                    PayloadJson = JsonSerializer.Serialize(new
+                    {
+                        tenantId = lease.TenantId,
+                        runId = run.Id,
+                        conversationId = run.ConversationId,
+                        turnId = run.TurnId,
+                        retry = true,
+                        retryCount = run.RetryCount,
+                        nextAttemptAt = run.NextAttemptAt
+                    }),
+                    OccurredAt = finishedAt
+                });
+            }
+            else
+            {
+                stateMachine.Transition(run, AIAgentRunStatus.Failed, finishedAt, failureCode, failureMessage);
+                AppendEvent(db, run, "RunFailed",
+                    new { runId = run.Id, errorCode = failureCode, errorMessage = failureMessage }, finishedAt);
+            }
         }
         else if (completed && newSessionState is not null)
         {
