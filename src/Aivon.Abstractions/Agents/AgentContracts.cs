@@ -57,7 +57,10 @@ public sealed record AgentRuntimeEvent(
     string? Text = null,
     string? SessionStateJson = null,
     string? ErrorCode = null,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    Guid? RunId = null,
+    Guid? ConversationId = null,
+    long? Sequence = null);
 
 public interface IAgentRuntime
 {
