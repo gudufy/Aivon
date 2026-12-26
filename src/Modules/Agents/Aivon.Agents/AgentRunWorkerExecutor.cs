@@ -122,6 +122,7 @@ public sealed class AgentRunWorkerExecutor(
         string? failureCode = null;
         string? failureMessage = null;
         var completed = false;
+        var messageCompletedReceived = false;
         var flushAt = 0;
 
         try
@@ -144,6 +145,7 @@ public sealed class AgentRunWorkerExecutor(
                         break;
 
                     case AgentRuntimeEventType.MessageCompleted when runtimeEvent.Text is not null:
+                        messageCompletedReceived = true;
                         responseText.Clear();
                         responseText.Append(runtimeEvent.Text);
                         break;
@@ -262,7 +264,7 @@ public sealed class AgentRunWorkerExecutor(
                 new { runId = run.Id, errorCode = failureCode, errorMessage = failureMessage }, finishedAt);
         }
 
-        if (responseText.Length > flushAt && run.Status == AIAgentRunStatus.Succeeded)
+        if (!messageCompletedReceived && responseText.Length > flushAt && run.Status == AIAgentRunStatus.Succeeded)
         {
             await AppendEventAsync(
                 db, run, "TextDelta",
