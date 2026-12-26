@@ -42,7 +42,7 @@ public sealed class AgentRunLeaseManagerTests
         using var factory = new InMemoryTenantDbContextFactory();
         var tenantId = Guid.CreateVersion7();
         await SeedAsync(factory, tenantId, NewRun(tenantId, AIAgentRunStatus.Queued));
-        var manager = CreateManager(factory);
+        var manager = CreateManager(factory, CreateProtector());
         var now = DateTimeOffset.UtcNow;
 
         var first = await manager.ClaimNextAsync(
@@ -60,7 +60,7 @@ public sealed class AgentRunLeaseManagerTests
         using var factory = new InMemoryTenantDbContextFactory();
         var tenantId = Guid.CreateVersion7();
         await SeedAsync(factory, tenantId, NewRun(tenantId, AIAgentRunStatus.Queued));
-        var manager = CreateManager(factory);
+        var manager = CreateManager(factory, CreateProtector());
         var now = DateTimeOffset.UtcNow;
         var lease = await manager.ClaimNextAsync(
             tenantId, "worker-a", now, TimeSpan.FromSeconds(30));
