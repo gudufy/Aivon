@@ -159,6 +159,7 @@ public sealed class AgentRunApplicationServiceTests
             TimeProvider.System);
 
         Assert.True(await service.CancelAsync(tenantId, userId, runId));
+        Assert.True(await service.CancelAsync(tenantId, userId, runId));
 
         var persisted = await (await factory.CreateAsync(tenantId, CancellationToken.None))
             .AIAgentRuns.SingleAsync(x => x.Id == runId);
