@@ -759,6 +759,56 @@ internal static class BffEndpoints
             return Results.Empty;
         });
 
+        group.MapPost("/agent-runs/{runId:guid}/input", async (
+            Guid runId,
+            AgentRunInputRequest request,
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            ITenantResolver tenantResolver,
+            AgentRunQueueService agentRuns,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await AuthEndpoints.ValidateAntiforgeryAsync(antiforgery, httpContext))
+                return Results.BadRequest(new { error = "ANTIFORGERY_VALIDATION_FAILED" });
+            if (string.IsNullOrWhiteSpace(request.Content) || request.Content.Length > 16000)
+                return Results.BadRequest(new { error = "INVALID_AGENT_INPUT" });
+
+            var resolution = await tenantResolver.ResolveAsync(httpContext.User, cancellationToken);
+            if (resolution is null)
+                return Results.Forbid();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var context = new CapabilityExecutionContext(
+                resolution.Tenant.TenantId,
+                new ActorContext(userId, null, httpContext.User.Identity?.Name, true),
+                new CallerContext(CapabilityCallerType.UI),
+                Guid.CreateVersion7())
+            {
+                OrganizationId = GetOrganizationId(httpContext.User)
+            };
+
+            try
+            {
+                var resumed = await agentRuns.ResumeWithInputAsync(
+                    resolution.Tenant.TenantId, userId, runId,
+                    request.Content, context, cancellationToken);
+                return Results.Accepted($"/api/bff/agent-runs/{runId}", resumed);
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Forbid();
+            }
+            catch (InvalidOperationException)
+            {
+                return Results.Conflict(new { error = "AGENT_RUN_NOT_WAITING_FOR_INPUT" });
+            }
+        });
+
         group.MapPost("/agent-runs/{runId:guid}/cancel", async (
             Guid runId,
             HttpContext httpContext,
@@ -944,7 +994,7 @@ internal static class BffEndpoints
             : null;
 
     private sealed record CreateAgentConversationRequest(string? Title);
-    private sealed record AgentRunMessageRequest(string Content);
+    private sealed record AgentRunMessageRequest(string Content);\n    private sealed record AgentRunInputRequest(string Content);
     private sealed record SwitchTenantRequest(Guid TenantId);
     private sealed record SwitchOrganizationRequest(Guid? OrganizationId);
     private sealed record CapabilityExecuteRequest(int ContractVersion, JsonElement Arguments);
