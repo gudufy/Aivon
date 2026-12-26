@@ -67,6 +67,9 @@ public sealed class AgentContextManager(
         }
 
         var summaryWatermark = snapshot?.LastSummarizedSequence ?? 0;
+        if (summaryWatermark > 0 && string.IsNullOrWhiteSpace(summary))
+            throw new InvalidOperationException("The context snapshot summary is missing for its persisted history watermark.");
+
         var currentTurnStartSequence = await db.AIConversationMessages.AsNoTracking()
             .Where(x => x.ConversationId == request.ConversationId &&
                         x.TurnId == request.TurnId)
