@@ -182,11 +182,31 @@ public sealed class AgentCapabilityToolFactory(
                 }
                 catch (Exception)
                 {
-                    toolCall.Status = AIAgentToolCallStatus.Failed;
-                    toolCall.ErrorCode = "agent.tool.failed";
-                    toolCall.ErrorMessage = "The capability tool invocation failed.";
-                    toolCall.CompletedAt = timeProvider.GetUtcNow();
-                    await db.SaveChangesAsync(cancellationToken);
+                    // The capability may have performed an external side effect before
+                    // cancellation or transport failure surfaced. Keep the ToolCall in
+                    // Running (unknown outcome) so recovery cannot mistake it for safe
+                    // to replay. The initial Running row was persisted with ToolStarted.
+                    toolCall.ErrorCode = "agent.tool.outcome-unknown";
+                    toolCall.ErrorMessage =
+                        "The capability invocation ended without a confirmed outcome. Reconcile before retrying.";
+                    try
+                    {
+                        await AppendEventAsync(
+                            db, "ToolOutcomeUnknown", toolCallId,
+                            new
+                            {
+                                toolCallId,
+                                capabilityId = descriptor.Id,
+                                status = "OutcomeUnknown"
+                            },
+                            timeProvider.GetUtcNow(),
+                            CancellationToken.None);
+                    }
+                    catch
+                    {
+                        // Preserve the original invocation exception. The durable
+                        // Running ToolCall row still marks this operation for review.
+                    }
                     throw;
                 }
             }
