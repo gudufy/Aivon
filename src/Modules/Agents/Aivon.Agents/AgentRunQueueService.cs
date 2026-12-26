@@ -501,6 +501,7 @@ public sealed class AgentRunQueueService(
             "ToolStarted" => AgentRuntimeEventType.ToolStarted,
             "ToolCompleted" => AgentRuntimeEventType.ToolCompleted,
             "ToolApprovalRequested" => AgentRuntimeEventType.ToolApprovalRequested,
+            "RunApprovalResolved" => AgentRuntimeEventType.RunApprovalResolved,
             "MessageCompleted" => AgentRuntimeEventType.MessageCompleted,
             "RunCompleted" => AgentRuntimeEventType.RunCompleted,
             "RunFailed" or "RunExpired" => AgentRuntimeEventType.RunFailed,
