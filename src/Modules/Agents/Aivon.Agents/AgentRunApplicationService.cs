@@ -35,6 +35,7 @@ public sealed class AgentRunApplicationService(
     IAgentRuntime agentRuntime,
     AgentDataProtector dataProtector,
     AgentRunCancellationRegistry cancellationRegistry,
+    AgentRunStateMachine stateMachine,
     TimeProvider timeProvider)
 {
     public async Task<bool> CancelAsync(
@@ -55,22 +56,23 @@ public sealed class AgentRunApplicationService(
 
         var now = timeProvider.GetUtcNow();
         run.CancellationRequestedAt ??= now;
-        run.Status = AIAgentRunStatus.CancelRequested;
+        if (run.Status == AIAgentRunStatus.Running)
+            stateMachine.Transition(run, AIAgentRunStatus.CancelRequested, now);
+        else
+            stateMachine.Transition(run, AIAgentRunStatus.Cancelled, now, "agent.run.cancelled");
+
         await db.SaveChangesAsync(cancellationToken);
+        if (run.Status == AIAgentRunStatus.Cancelled)
+            return true;
 
         if (cancellationRegistry.Cancel(runId))
             return true;
 
         await db.Entry(run).ReloadAsync(cancellationToken);
-        if (IsTerminal(run.Status))
+        if (AgentRunStateMachine.IsTerminal(run.Status))
             return true;
 
-        run.Status = AIAgentRunStatus.Cancelled;
-        run.CompletedAt = now;
-        run.LastHeartbeatAt = now;
-        run.LeaseOwner = null;
-        run.LeaseExpiresAt = null;
-        run.ErrorCode = "agent.run.cancelled";
+        stateMachine.Transition(run, AIAgentRunStatus.Cancelled, now, "agent.run.cancelled");
         AddRunEvent(db, run, "RunCancelled", new { runId }, now);
         await db.SaveChangesAsync(cancellationToken);
         return true;
@@ -182,11 +184,13 @@ public sealed class AgentRunApplicationService(
             AgentVersion = definition.Version,
             ModelKey = definition.ModelKey,
             InitiatorUserId = ownerUserId,
-            Status = AIAgentRunStatus.Running,
+            Status = AIAgentRunStatus.Pending,
             CreatedAt = now,
             StartedAt = now,
             LastHeartbeatAt = now
         };
+        stateMachine.Transition(run, AIAgentRunStatus.Queued, now);
+        stateMachine.Transition(run, AIAgentRunStatus.Running, now);
         db.AIAgentRuns.Add(run);
         db.AIConversationMessages.Add(new AIConversationMessage
         {
@@ -318,11 +322,6 @@ public sealed class AgentRunApplicationService(
         }
 
         var finishedAt = timeProvider.GetUtcNow();
-        run.CompletedAt = finishedAt;
-        run.LastHeartbeatAt = finishedAt;
-        run.LeaseOwner = null;
-        run.LeaseExpiresAt = null;
-
         if (completed && newSessionState is not null)
         {
             if (session is null)
@@ -351,7 +350,7 @@ public sealed class AgentRunApplicationService(
                 session.UpdatedAt = finishedAt;
             }
 
-            run.Status = AIAgentRunStatus.Succeeded;
+            stateMachine.Transition(run, AIAgentRunStatus.Succeeded, finishedAt);
             if (responseText.Length > 0)
             {
                 db.AIConversationMessages.Add(new AIConversationMessage
@@ -370,12 +369,12 @@ public sealed class AgentRunApplicationService(
         }
         else
         {
-            run.Status = timedOut
+            var targetStatus = timedOut
                 ? AIAgentRunStatus.Expired
                 : cancelled ? AIAgentRunStatus.Cancelled : AIAgentRunStatus.Failed;
-            run.ErrorCode = timedOut ? "agent.run.timeout" :
+            var errorCode = timedOut ? "agent.run.timeout" :
                 cancelled ? "agent.run.cancelled" : failureCode ?? "agent.run.failed";
-            run.ErrorMessage = failureMessage;
+            stateMachine.Transition(run, targetStatus, finishedAt, errorCode, failureMessage);
             AddRunEvent(db, run, timedOut ? "RunExpired" : cancelled ? "RunCancelled" : "RunFailed",
                 new { runId, errorCode = run.ErrorCode }, finishedAt);
         }
@@ -409,16 +408,13 @@ public sealed class AgentRunApplicationService(
                 try
                 {
                     await db.Entry(run).ReloadAsync(CancellationToken.None);
-                    if (!IsTerminal(run.Status))
+                    if (!AgentRunStateMachine.IsTerminal(run.Status))
                     {
                         var abandonedAt = timeProvider.GetUtcNow();
-                        run.Status = AIAgentRunStatus.Cancelled;
-                        run.CompletedAt = abandonedAt;
-                        run.LastHeartbeatAt = abandonedAt;
-                        run.LeaseOwner = null;
-                        run.LeaseExpiresAt = null;
-                        run.ErrorCode = "agent.run.abandoned";
-                        run.ErrorMessage = "The streaming client disconnected before the run completed.";
+                        stateMachine.Transition(
+                            run, AIAgentRunStatus.Cancelled, abandonedAt,
+                            "agent.run.abandoned",
+                            "The streaming client disconnected before the run completed.");
                         AddRunEvent(db, run, "RunCancelled", new { runId, reason = "client-disconnected" }, abandonedAt);
                         await db.SaveChangesAsync(CancellationToken.None);
                     }
@@ -430,13 +426,6 @@ public sealed class AgentRunApplicationService(
             }
         }
     }
-
-    private static bool IsTerminal(AIAgentRunStatus status) =>
-        status is AIAgentRunStatus.Succeeded or
-            AIAgentRunStatus.Failed or
-            AIAgentRunStatus.Cancelled or
-            AIAgentRunStatus.Expired or
-            AIAgentRunStatus.RequiresIntervention;
 
     private static AgentRunSummary ToSummary(AIAgentRun run) =>
 
