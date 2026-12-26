@@ -994,7 +994,8 @@ internal static class BffEndpoints
             : null;
 
     private sealed record CreateAgentConversationRequest(string? Title);
-    private sealed record AgentRunMessageRequest(string Content);\n    private sealed record AgentRunInputRequest(string Content);
+    private sealed record AgentRunMessageRequest(string Content);
+    private sealed record AgentRunInputRequest(string Content);
     private sealed record SwitchTenantRequest(Guid TenantId);
     private sealed record SwitchOrganizationRequest(Guid? OrganizationId);
     private sealed record CapabilityExecuteRequest(int ContractVersion, JsonElement Arguments);
