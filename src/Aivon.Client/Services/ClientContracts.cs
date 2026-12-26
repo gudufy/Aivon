@@ -41,7 +41,21 @@ public sealed record QueryDefinitionDto(
     int MaximumPageSize,
     string? RequiredPermission,
     bool IsEnabled,
-    string? SearchCapabilityId = null);
+    string? SearchCapabilityId = null)
+{
+    public IReadOnlyDictionary<string, string> SearchArgumentMappings { get; init; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    public string PageArgumentName { get; init; } = "pageNumber";
+    public string PageSizeArgumentName { get; init; } = "pageSize";
+}
+
+public sealed record QueryFilterDto(string FieldName, int Operator, JsonElement Value, JsonElement? UpperValue = null);
+public sealed record QuerySortRequestDto(string FieldName, int Direction);
+public sealed record QueryRequestDto(
+    int Page = 1,
+    int? PageSize = null,
+    IReadOnlyList<QueryFilterDto>? Filters = null,
+    IReadOnlyList<QuerySortRequestDto>? Sorting = null);
 
 public sealed record QueryColumnDto(
     string FieldName,
