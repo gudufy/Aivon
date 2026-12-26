@@ -97,6 +97,21 @@ public sealed class AgentCapabilityToolFactory(
                 var db = await tenantDbContextFactory.CreateAsync(
                     request.TenantId, cancellationToken);
                 var now = timeProvider.GetUtcNow();
+                if (request.LeaseOwner is not null)
+                {
+                    var leaseIsCurrent = await db.AIAgentRuns.AsNoTracking().AnyAsync(x =>
+                        x.Id == request.AgentRunId &&
+                        x.Status == AIAgentRunStatus.Running &&
+                        x.LeaseOwner == request.LeaseOwner &&
+                        x.LeaseGeneration == request.LeaseGeneration &&
+                        x.LeaseExpiresAt > now, cancellationToken);
+                    if (!leaseIsCurrent)
+                        return JsonSerializer.Serialize(new
+                        {
+                            status = "Rejected",
+                            errorCode = "agent.run.lease_lost"
+                        });
+                }
                 var toolCallId = Guid.CreateVersion7();
                 var inputJson = arguments.ValueKind == JsonValueKind.Undefined
                     ? "{}"
