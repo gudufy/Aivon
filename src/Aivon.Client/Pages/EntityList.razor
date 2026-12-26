@@ -147,14 +147,14 @@ else if (_entity is not null && _query is not null)
         _error = null;
         try
         {
-            var filters = string.IsNullOrWhiteSpace(_keyword) || string.IsNullOrWhiteSpace(_keywordField)
-                ? Array.Empty<QueryFilterRequestDto>()
+            QueryFilterRequestDto[] filters = string.IsNullOrWhiteSpace(_keyword) || string.IsNullOrWhiteSpace(_keywordField)
+                ? []
                 : [new QueryFilterRequestDto(
                     _keywordField,
                     2,
                     JsonSerializer.SerializeToElement(_keyword.Trim()))];
-            var sorting = string.IsNullOrWhiteSpace(_sortField)
-                ? Array.Empty<QuerySortRequestDto>()
+            QuerySortRequestDto[] sorting = string.IsNullOrWhiteSpace(_sortField)
+                ? []
                 : [new QuerySortRequestDto(_sortField, _descending ? 2 : 1)];
             var request = new QueryRequestDto(_page, _pageSize, filters, sorting);
             var response = await Api.PostAsync<JsonElement>(
