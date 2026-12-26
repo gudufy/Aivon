@@ -116,7 +116,8 @@ public sealed record AgentContextRequest(
     string? CurrentUserMessage = null,
     string? ModelKey = null,
     int MaxModelCalls = 8,
-    int MaxSteps = 24);
+    int MaxSteps = 24,
+    int MaxReductionDurationSeconds = 30);
 
 
 
