@@ -20,6 +20,7 @@ public sealed class AgentContextManagerTests
         var runId = Guid.CreateVersion7();
         var currentTurnId = Guid.CreateVersion7();
         var now = DateTimeOffset.UtcNow;
+        var snapshotId = Guid.CreateVersion7();
         var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
         var db = await factory.CreateAsync(tenantId, CancellationToken.None);
 
@@ -47,10 +48,11 @@ public sealed class AgentContextManagerTests
         });
         db.AIAgentContextSnapshots.Add(new AIAgentContextSnapshot
         {
+            Id = snapshotId,
             TenantId = tenantId,
             ConversationId = conversationId,
             ConversationSummaryProtected = protector.Protect(
-                tenantId, "context-summary", Guid.Empty, "The customer prefers email."),
+                tenantId, "context-summary", snapshotId, "The customer prefers email."),
             CurrentTaskContextProtected = protector.Protect(
                 tenantId, "context-task", Guid.Empty, "{\"caseId\":\"CASE-42\"}"),
             LastSummarizedSequence = 1,
