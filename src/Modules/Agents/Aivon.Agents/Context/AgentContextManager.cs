@@ -81,8 +81,7 @@ public sealed class AgentContextManager(
             .Where(x => x.ConversationId == request.ConversationId &&
                         x.TurnId != request.TurnId &&
                         (x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.User ||
-                         x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.Assistant ||
-                         x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.Tool))
+                         x.Role == Aivon.ControlPlane.Entities.AIConversationMessageRole.Assistant))
             .OrderByDescending(x => x.Sequence)
             .Take(MaximumRecentMessages)
             .Select(x => new { x.Role, x.Content, x.Sequence })
