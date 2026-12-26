@@ -162,10 +162,16 @@ public sealed class TenantCapabilityApprovalService(
         var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var request = await GetRequestAsync(db, approvalId, context.TenantId, cancellationToken);
         await ExpireIfNeededAsync(db, request, cancellationToken);
-        if (request.Status != CapabilityApprovalStatus.Pending)
-            throw new InvalidOperationException("Only a pending approval can be approved.");
         await AuthorizeApproverAsync(request, context, cancellationToken);
         var actorId = context.Actor.UserId!.Value;
+        if (request.Status is CapabilityApprovalStatus.Approved or CapabilityApprovalStatus.Executed)
+        {
+            if (request.ApproverId == actorId)
+                return;
+            throw new InvalidOperationException("This approval request has already been decided.");
+        }
+        if (request.Status != CapabilityApprovalStatus.Pending)
+            throw new InvalidOperationException("Only a pending approval can be approved.");
         request.Status = CapabilityApprovalStatus.Approved;
         request.ApproverId = actorId;
         request.ApprovedAt = timeProvider.GetUtcNow();
@@ -183,10 +189,12 @@ public sealed class TenantCapabilityApprovalService(
         var db = await tenantDbContextFactory.CreateAsync(context.TenantId, cancellationToken);
         var request = await GetRequestAsync(db, approvalId, context.TenantId, cancellationToken);
         await ExpireIfNeededAsync(db, request, cancellationToken);
-        if (request.Status != CapabilityApprovalStatus.Pending)
-            throw new InvalidOperationException("Only a pending approval can be rejected.");
         await AuthorizeApproverAsync(request, context, cancellationToken);
         var actorId = context.Actor.UserId!.Value;
+        if (request.Status == CapabilityApprovalStatus.Rejected && request.ApproverId == actorId)
+            return;
+        if (request.Status != CapabilityApprovalStatus.Pending)
+            throw new InvalidOperationException("Only a pending approval can be rejected.");
         request.Status = CapabilityApprovalStatus.Rejected;
         request.ApproverId = actorId;
         db.CapabilityApprovalActions.Add(NewAction(request, "Rejected", actorId, comment, timeProvider.GetUtcNow()));
