@@ -46,7 +46,8 @@ public sealed class AgentApprovalApplicationService(
     ICapabilityAuthorizer authorizer,
     CapabilityRegistry capabilityRegistry,
     ICapabilityExecutor capabilityExecutor,
-    AgentRunQueueService runQueue)
+    AgentRunQueueService runQueue,
+    TimeProvider timeProvider)
 {
     public async Task<IReadOnlyList<AgentApprovalSummary>> ListPendingAsync(
         Guid tenantId,
@@ -58,7 +59,7 @@ public sealed class AgentApprovalApplicationService(
         var requests = await db.CapabilityApprovalRequests.AsNoTracking()
             .Where(x => x.TenantId == tenantId &&
                         x.Status == CapabilityApprovalStatus.Pending &&
-                        x.ExpiresAt > DateTimeOffset.UtcNow)
+                        x.ExpiresAt > timeProvider.GetUtcNow())
             .OrderBy(x => x.CreatedAt)
             .Take(100)
             .ToListAsync(cancellationToken);
@@ -116,7 +117,7 @@ public sealed class AgentApprovalApplicationService(
         CancellationToken cancellationToken = default)
     {
         EnsureContext(tenantId, context);
-        var request = await LoadAgentApprovalAsync(tenantId, approvalId, cancellationToken);
+        var request = await LoadAgentApprovalAsync(tenantId, approvalId, context, cancellationToken);
         await approvalService.ApproveAsync(approvalId, comment, context, cancellationToken);
 
         var executionContext = context with
@@ -139,13 +140,6 @@ public sealed class AgentApprovalApplicationService(
             errors = result.Errors,
             operationId = result.OperationId,
             approvalId
-        });
-        var outcome = JsonSerializer.Serialize(new
-        {
-            status = "ApprovedAndExecuted",
-            approvalId,
-            operationId = result.OperationId,
-            data = result.Data
         });
         return await runQueue.ResumeAfterApprovalAsync(
             tenantId,
@@ -198,14 +192,23 @@ public sealed class AgentApprovalApplicationService(
     private async Task<CapabilityApprovalRequest> LoadAgentApprovalAsync(
         Guid tenantId,
         Guid approvalId,
+        CapabilityExecutionContext context,
         CancellationToken cancellationToken)
     {
         var db = await tenantDbContextFactory.CreateAsync(tenantId, cancellationToken);
         var request = await db.CapabilityApprovalRequests.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == approvalId, cancellationToken)
             ?? throw new KeyNotFoundException("Approval request was not found.");
-        if (request.AgentRunId is null)
+        if (request.AgentRunId is not Guid runId)
             throw new InvalidOperationException("This approval request is not associated with an AgentRun.");
+        var run = await db.AIAgentRuns.AsNoTracking().SingleOrDefaultAsync(
+            x => x.Id == runId && x.InitiatorUserId == request.InitiatorId,
+            cancellationToken)
+            ?? throw new KeyNotFoundException("The originating AgentRun was not found.");
+        if (run.OrganizationId != context.OrganizationId)
+            throw new UnauthorizedAccessException("Switch to the organization that owns this AgentRun.");
+        if (run.Status is not (AIAgentRunStatus.WaitingForApproval or AIAgentRunStatus.Queued))
+            throw new InvalidOperationException("The originating AgentRun is not awaiting or completing an approval.");
         return request;
     }
 
@@ -214,7 +217,7 @@ public sealed class AgentApprovalApplicationService(
         CapabilityExecutionContext context,
         CancellationToken cancellationToken)
     {
-        if (request.ExpiresAt <= DateTimeOffset.UtcNow ||
+        if (request.ExpiresAt <= timeProvider.GetUtcNow() ||
             (!request.AllowSelfApproval && request.InitiatorId == context.Actor.UserId))
             return false;
         if (!capabilityRegistry.TryGet(request.CapabilityId, out var capability) ||
