@@ -119,7 +119,7 @@ public sealed class CustomerQueryCapabilitiesSqlServerTests
 
         var updatedContact = await executor.ExecuteAsync<UpdateCustomerContactInput, CustomerContactDetail?>(
             "crm.customer-contact.update",
-            new UpdateCustomerContactInput(created.Id, contact.Id, "Director", "654321", "updated-contact@example.test", true),
+            new UpdateCustomerContactInput(created.Id, contact.Id, "Primary Contact Updated", "Director", "654321", "updated-contact@example.test", true),
             contextA);
         Assert.NotNull(updatedContact);
         Assert.Equal("Director", updatedContact.Position);
