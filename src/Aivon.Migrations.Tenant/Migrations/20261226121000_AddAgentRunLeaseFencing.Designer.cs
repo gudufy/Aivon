@@ -77,9 +77,6 @@ partial class _20261226121000_AddAgentRunLeaseFencing
                 b.Property<long>("LastEventSequence")
                     .HasColumnType("bigint");
 
-                b.Property<DateTimeOffset?>("LastHeartbeatAt")
-                    .HasColumnType("datetimeoffset");
-
                 b.Property<string>("ModelKey")
                     .IsRequired()
                     .HasMaxLength(120)
