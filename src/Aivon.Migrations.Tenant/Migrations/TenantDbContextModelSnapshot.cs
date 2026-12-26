@@ -16,7 +16,7 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226064746_AddAgentContextSnapshots";
+    public override string LastMigrationId => "20261226065203_AddAgentContextSnapshotConversationFk";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -502,8 +502,6 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("datetimeoffset");
 
                 b.HasKey("Id");
-
-                b.HasAlternateKey("TenantId", "Id");
 
                 b.HasIndex("TenantId", "AgentId", "Status");
 
@@ -1233,6 +1231,18 @@ partial class TenantDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("CRM_CustomerTagMappings");
+            });
+
+        modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentContextSnapshot", b =>
+            {
+                b.HasOne("Aivon.ControlPlane.Entities.AIConversation", "Conversation")
+                    .WithMany()
+                    .HasForeignKey("TenantId", "ConversationId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Conversation");
             });
 
         modelBuilder.Entity("Aivon.ControlPlane.Entities.AIAgentRunLock", b =>
