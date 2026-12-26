@@ -58,6 +58,37 @@ public sealed class AgentRunLeaseManagerTests
     }
 
     [Fact]
+    public async Task Claim_skips_queued_run_with_another_workers_active_lease()
+    {
+        using var factory = new InMemoryTenantDbContextFactory();
+        var tenantId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var blockedRun = NewRun(tenantId, AIAgentRunStatus.Queued);
+        blockedRun.CreatedAt = now;
+        var availableRun = NewRun(tenantId, AIAgentRunStatus.Queued);
+        availableRun.CreatedAt = now.AddSeconds(1);
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        db.AIAgentRuns.AddRange(blockedRun, availableRun);
+        db.AIAgentRunLocks.Add(new AIAgentRunLock
+        {
+            TenantId = tenantId,
+            AgentRunId = blockedRun.Id,
+            LeaseOwner = "other-worker",
+            LeaseExpiresAt = now.AddMinutes(1),
+            LastHeartbeatAt = now,
+            Generation = 4
+        });
+        await db.SaveChangesAsync();
+        var manager = CreateManager(factory, CreateProtector());
+
+        var lease = await manager.ClaimNextAsync(
+            tenantId, "worker-a", now, TimeSpan.FromSeconds(30));
+
+        Assert.NotNull(lease);
+        Assert.Equal(availableRun.Id, lease.RunId);
+    }
+
+    [Fact]
     public async Task Release_clears_owned_lease_and_invalidates_its_fencing_token()
     {
         using var factory = new InMemoryTenantDbContextFactory();
