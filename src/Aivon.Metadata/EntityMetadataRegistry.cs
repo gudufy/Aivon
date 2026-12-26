@@ -57,6 +57,8 @@ public static class EntityMetadataServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(definition);
         services.AddSingleton(definition);
         services.TryAddSingleton<IEntityMetadataRegistry, EntityMetadataRegistry>();
+        services.TryAddSingleton<IQueryDefinitionGenerator, DefaultQueryDefinitionGenerator>();
+        services.TryAddSingleton<IQueryDefinitionRegistry, QueryDefinitionRegistry>();
         services.TryAddScoped<MetadataFieldPermissionFilter>();
         services.TryAddScoped<QueryDefinitionPermissionFilter>();
         services.TryAddScoped<QueryRequestValidator>();
