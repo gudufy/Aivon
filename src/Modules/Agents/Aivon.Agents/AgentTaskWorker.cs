@@ -47,27 +47,40 @@ public sealed class AgentTaskWorker(
                 continue;
             }
 
-            var didWork = false;
-            foreach (var tenantId in tenantIds)
+            var didWork = 0;
+            try
             {
-                if (stoppingToken.IsCancellationRequested)
-                    break;
-
-                try
-                {
-                    didWork |= await ProcessTenantAsync(tenantId, stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    logger.LogError(exception, "Agent worker failed while polling tenant {TenantId}.", tenantId);
-                }
+                await Parallel.ForEachAsync(
+                    tenantIds,
+                    new ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = 4,
+                        CancellationToken = stoppingToken
+                    },
+                    async (tenantId, tenantToken) =>
+                    {
+                        try
+                        {
+                            if (await ProcessTenantAsync(tenantId, tenantToken))
+                                Interlocked.Exchange(ref didWork, 1);
+                        }
+                        catch (OperationCanceledException) when (tenantToken.IsCancellationRequested)
+                        {
+                            // Host shutdown or worker cancellation.
+                        }
+                        catch (Exception exception)
+                        {
+                            logger.LogError(exception,
+                                "Agent worker failed while polling tenant {TenantId}.", tenantId);
+                        }
+                    });
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
 
-            if (!didWork && !stoppingToken.IsCancellationRequested)
+            if (Volatile.Read(ref didWork) == 0 && !stoppingToken.IsCancellationRequested)
                 await Task.Delay(PollInterval, timeProvider, stoppingToken);
         }
 
