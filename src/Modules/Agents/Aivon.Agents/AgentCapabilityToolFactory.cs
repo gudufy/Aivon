@@ -17,7 +17,10 @@ public sealed class AgentCapabilityToolFactory(
 {
     public IReadOnlyList<AITool> CreateTools(AgentDefinition definition, AgentRunRequest request)
     {
-        var gate = new SemaphoreSlim(1, 1);
+        var maxConcurrentTools = Math.Clamp(definition.ExecutionPolicy.MaxConcurrentTools, 1, 32);
+        var maxToolCalls = Math.Clamp(definition.ExecutionPolicy.MaxToolCalls, 1, 1000);
+        var gate = new SemaphoreSlim(maxConcurrentTools, maxConcurrentTools);
+        var toolCallCount = 0;
         var tools = new List<AITool>();
         foreach (var binding in definition.CapabilityBindings)
         {
@@ -41,7 +44,9 @@ public sealed class AgentCapabilityToolFactory(
                 tenantDbContextFactory,
                 dataProtector,
                 timeProvider,
-                gate);
+                gate,
+                () => Interlocked.Increment(ref toolCallCount),
+                maxToolCalls);
             var functionName = ToToolName(descriptor.Id);
             var function = AIFunctionFactory.Create(
                 (Func<JsonElement, CancellationToken, Task<string>>)session.InvokeAsync,
@@ -72,7 +77,9 @@ public sealed class AgentCapabilityToolFactory(
         ITenantDbContextFactory tenantDbContextFactory,
         AgentDataProtector dataProtector,
         TimeProvider timeProvider,
-        SemaphoreSlim gate)
+        SemaphoreSlim gate,
+        Func<int> incrementToolCallCount,
+        int maxToolCalls)
     {
         [Description("Arguments for the capability, encoded as a JSON object.")]
         public async Task<string> InvokeAsync(
@@ -82,6 +89,15 @@ public sealed class AgentCapabilityToolFactory(
             await gate.WaitAsync(cancellationToken);
             try
             {
+                if (incrementToolCallCount() > maxToolCalls)
+                {
+                    return JsonSerializer.Serialize(new
+                    {
+                        status = "Rejected",
+                        errorCode = "AGENT_TOOL_CALL_LIMIT_REACHED"
+                    });
+                }
+
                 var db = await tenantDbContextFactory.CreateAsync(
                     request.TenantId, cancellationToken);
                 var now = timeProvider.GetUtcNow();
