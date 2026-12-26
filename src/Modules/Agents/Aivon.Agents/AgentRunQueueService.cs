@@ -284,21 +284,33 @@ public sealed class AgentRunQueueService(
             x => x.Id == runId && x.InitiatorUserId == runOwnerUserId,
             cancellationToken)
             ?? throw new KeyNotFoundException("The AgentRun was not found.");
-        if (run.Status != AIAgentRunStatus.WaitingForApproval)
-            throw new InvalidOperationException("The AgentRun is not waiting for approval.");
-        if (run.OrganizationId != executionContext.OrganizationId)
-            throw new UnauthorizedAccessException("Switch to the organization that owns this AgentRun.");
-
+        var expectedStatus = approved
+            ? CapabilityApprovalStatus.Executed
+            : CapabilityApprovalStatus.Rejected;
         var approval = await db.CapabilityApprovalRequests.AsNoTracking().SingleOrDefaultAsync(
             x => x.Id == approvalId && x.TenantId == tenantId &&
                  x.AgentRunId == runId && x.InitiatorId == runOwnerUserId,
             cancellationToken)
             ?? throw new KeyNotFoundException("The approval request does not belong to this AgentRun.");
-        var expectedStatus = approved
-            ? CapabilityApprovalStatus.Executed
-            : CapabilityApprovalStatus.Rejected;
         if (approval.Status != expectedStatus)
             throw new InvalidOperationException("The approval outcome has not been durably completed.");
+        if (run.Status == AIAgentRunStatus.Queued)
+        {
+            var alreadyResolved = await db.AIAgentToolCalls.AsNoTracking().AnyAsync(
+                x => x.AgentRunId == runId && x.OperationId == approval.OperationId &&
+                     x.Status == (approved ? AIAgentToolCallStatus.Succeeded : AIAgentToolCallStatus.Failed),
+                cancellationToken);
+            if (alreadyResolved)
+                return new AgentRunSummary(
+                    run.Id, run.ConversationId, run.TurnId, run.AgentId, run.AgentVersion,
+                    run.Status, run.CurrentStep, run.CreatedAt, run.StartedAt, run.CompletedAt,
+                    run.ErrorCode, run.ErrorMessage);
+        }
+        if (run.Status != AIAgentRunStatus.WaitingForApproval)
+            throw new InvalidOperationException("The AgentRun is not waiting for approval.");
+        if (run.OrganizationId != executionContext.OrganizationId)
+            throw new UnauthorizedAccessException("Switch to the organization that owns this AgentRun.");
+
 
         var toolCall = await db.AIAgentToolCalls.SingleOrDefaultAsync(
             x => x.AgentRunId == runId && x.OperationId == approval.OperationId &&
