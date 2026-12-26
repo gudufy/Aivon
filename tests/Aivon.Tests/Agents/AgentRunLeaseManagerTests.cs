@@ -16,7 +16,8 @@ public sealed class AgentRunLeaseManagerTests
         var tenantId = Guid.CreateVersion7();
         var run = NewRun(tenantId, AIAgentRunStatus.Queued);
         await SeedAsync(factory, tenantId, run);
-        var manager = CreateManager(factory);
+        var protector = CreateProtector();
+        var manager = CreateManager(factory, protector);
         var now = DateTimeOffset.UtcNow;
 
         var lease = await manager.ClaimNextAsync(
@@ -88,7 +89,8 @@ public sealed class AgentRunLeaseManagerTests
         run.LastHeartbeatAt = now.AddMinutes(-1);
         run.StartedAt = now.AddMinutes(-2);
         await SeedAsync(factory, tenantId, run);
-        var manager = CreateManager(factory);
+        var protector = CreateProtector();
+        var manager = CreateManager(factory, protector);
 
         var recovered = await manager.RecoverExpiredLeasesAsync(tenantId, now);
 
@@ -103,14 +105,16 @@ public sealed class AgentRunLeaseManagerTests
         var eventRecord = await db.AIAgentRunEvents.SingleAsync(x => x.AgentRunId == run.Id);
         Assert.Equal("RunRequiresIntervention", eventRecord.EventType);
         Assert.Contains("lease-expired",
-            CreateProtector().Unprotect(tenantId, "run-event", eventRecord.Id, eventRecord.PayloadJson));
+            protector.Unprotect(tenantId, "run-event", eventRecord.Id, eventRecord.PayloadJson));
     }
 
-    private static AgentRunLeaseManager CreateManager(ITenantDbContextFactory factory) =>
-        new(factory, new AgentRunStateMachine(), new AgentDataProtector(CreateProtector()));
+    private static AgentRunLeaseManager CreateManager(
+        ITenantDbContextFactory factory,
+        AgentDataProtector protector) =>
+        new(factory, new AgentRunStateMachine(), protector);
 
-    private static IDataProtectionProvider CreateProtector() =>
-        new EphemeralDataProtectionProvider();
+    private static AgentDataProtector CreateProtector() =>
+        new(new EphemeralDataProtectionProvider());
 
     private static async Task SeedAsync(
         ITenantDbContextFactory factory,
