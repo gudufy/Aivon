@@ -275,11 +275,21 @@ public sealed class AIAgentRun : ITenantRowVersionedEntity, IAuditExcludedEntity
     public DateTimeOffset? CancellationRequestedAt { get; set; }
     public string? ErrorCode { get; set; }
     public string? ErrorMessage { get; set; }
-    public string? LeaseOwner { get; set; }
-    public DateTimeOffset? LeaseExpiresAt { get; set; }
-    public long LeaseGeneration { get; set; }
     public long LastEventSequence { get; set; }
     public int Version { get; set; } = 1;
+    public byte[] RowVersion { get; set; } = [];
+}
+
+/// <summary>Worker lease metadata kept separate from AgentRun state to avoid heartbeat rowversion conflicts.</summary>
+public sealed class AIAgentRunLock : ITenantRowVersionedEntity, IAuditExcludedEntity
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public Guid AgentRunId { get; set; }
+    public string? LeaseOwner { get; set; }
+    public DateTimeOffset? LeaseExpiresAt { get; set; }
+    public DateTimeOffset? LastHeartbeatAt { get; set; }
+    public long Generation { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
 
