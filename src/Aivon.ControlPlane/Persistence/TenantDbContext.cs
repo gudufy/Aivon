@@ -52,6 +52,7 @@ public sealed class TenantDbContext(
     public DbSet<AIAgentRun> AIAgentRuns => Set<AIAgentRun>();
     public DbSet<AIAgentRunLock> AIAgentRunLocks => Set<AIAgentRunLock>();
     public DbSet<AIAgentRunEvent> AIAgentRunEvents => Set<AIAgentRunEvent>();
+    public DbSet<AIAgentRunUsage> AIAgentRunUsages => Set<AIAgentRunUsage>();
     public DbSet<AIAgentToolCall> AIAgentToolCalls => Set<AIAgentToolCall>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -221,6 +222,18 @@ public sealed class TenantDbContext(
             e.HasIndex(x => new { x.TenantId, x.EventSource, x.DeduplicationKey })
                 .IsUnique()
                 .HasFilter("[EventSource] IS NOT NULL AND [DeduplicationKey] IS NOT NULL");
+        });
+
+        modelBuilder.Entity<AIAgentRunUsage>(e =>
+        {
+            e.ToTable("AIAgentRunUsages");
+            e.HasKey(x => x.Id);
+            e.HasAlternateKey(x => new { x.TenantId, x.Id });
+            e.Property(x => x.ModelKey).HasMaxLength(120).IsRequired();
+            e.Property(x => x.ProviderModelId).HasMaxLength(200);
+            e.Property(x => x.AdditionalCountsJson).HasColumnType("nvarchar(max)");
+            e.HasIndex(x => new { x.TenantId, x.AgentRunId, x.Sequence }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.ModelKey, x.CreatedAt });
         });
 
         modelBuilder.Entity<AIAgentToolCall>(e =>
