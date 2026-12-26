@@ -71,9 +71,9 @@ public sealed class AgentContextManagerTests
 
         Assert.Equal("The customer prefers email.", context.ConversationSummary);
         Assert.Equal("{\"caseId\":\"CASE-42\"}", context.CurrentTaskContextJson);
-        Assert.Equal(["Earlier question", "Earlier answer"],
+        Assert.Equal(["Earlier answer"],
             context.RecentMessages.Select(x => x.Content));
-        Assert.Equal([1L, 2L], context.RecentMessages.Select(x => x.Sequence));
+        Assert.Equal([2L], context.RecentMessages.Select(x => x.Sequence));
         Assert.True(context.EstimatedTokenCount > 0);
     }
 
