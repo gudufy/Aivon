@@ -436,6 +436,8 @@ internal static class BffEndpoints
             ITenantResolver tenantResolver,
             IEntityMetadataRegistry metadataRegistry,
             IQueryDefinitionRegistry queryRegistry,
+            MetadataFieldPermissionFilter fieldPermissionFilter,
+            QueryDefinitionPermissionFilter queryPermissionFilter,
             QueryRequestValidator queryValidator,
             CapabilityRegistry capabilityRegistry,
             ICapabilityAuthorizer authorizer,
@@ -455,9 +457,18 @@ internal static class BffEndpoints
                 !query.IsEnabled ||
                 !string.Equals(query.EntityId, entity.Name, StringComparison.OrdinalIgnoreCase))
                 return Results.NotFound();
+            if (!Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
 
             var context = CreateUiContext(httpContext.User, resolution.Tenant.TenantId);
             if (!await AuthorizeEntityMetadataAsync(entity, authorizer, context, cancellationToken))
+                return Results.Forbid();
+
+            var permissionFilteredEntity = await fieldPermissionFilter.FilterAsync(
+                resolution.Tenant.TenantId, userId, GetOrganizationId(httpContext.User),
+                entity, cancellationToken);
+            var permissionFilteredQuery = queryPermissionFilter.Filter(query, permissionFilteredEntity);
+            if (permissionFilteredQuery is null)
                 return Results.Forbid();
 
             var queryPermission = new CapabilityDescriptor(
@@ -481,20 +492,20 @@ internal static class BffEndpoints
                 !await authorizer.AuthorizeAsync(searchCapability.Descriptor, context, cancellationToken))
                 return Results.Forbid();
 
-            var validation = queryValidator.Validate(query, request);
+            var validation = queryValidator.Validate(permissionFilteredQuery, request);
             if (!validation.IsValid)
                 return Results.BadRequest(new { errors = validation.Errors });
 
             var validated = validation.Request!;
             var arguments = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
-                [query.PageArgumentName] = validated.Page,
-                [query.PageSizeArgumentName] = validated.PageSize
+                [permissionFilteredQuery.PageArgumentName] = validated.Page,
+                [permissionFilteredQuery.PageSizeArgumentName] = validated.PageSize
             };
             var entityFields = entity.Fields.ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
             foreach (var filter in validated.Filters)
             {
-                if (!query.SearchArgumentMappings.TryGetValue(filter.FieldName, out var argumentName) ||
+                if (!permissionFilteredQuery.SearchArgumentMappings.TryGetValue(filter.FieldName, out var argumentName) ||
                     !entityFields.TryGetValue(filter.FieldName, out var field))
                     return Results.BadRequest(new { error = "QUERY_FILTER_NOT_MAPPED", field = filter.FieldName });
 
