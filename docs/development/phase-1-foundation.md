@@ -115,5 +115,6 @@ The following are not to be treated as implemented until code and tests exist:
 ## Latest verification note
 
 - Commit `2a9305500e` passed both Push and Pull Request CI runs: Restore, Release Build, automated tests, and Shared/Dedicated tenant migration runner.
-- Commit `52c51e4303` further hardened transaction cleanup so rollback/dispose failures during initialization do not mask the original failure, and transaction-scope cleanup always reaches transaction disposal. This commit is pending CI validation.
+- Commit `52c51e4303` further hardened transaction cleanup so rollback/dispose failures during initialization do not mask the original failure, and transaction-scope cleanup always reaches transaction disposal.
+- Commit `459aaa7a6e` adds SQL Server regression coverage for cancellation during command commit; both Push and Pull Request CI runs passed Restore, Release Build, automated tests, and Shared/Dedicated migration runner.
 - The approved 21 architecture Markdown documents are the source of truth; implementation status here is not a replacement for those documents.
