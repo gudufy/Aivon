@@ -195,7 +195,8 @@ public sealed class AgentRunWorkerExecutor(
                         userMessage,
                         run.ModelKey,
                         definition.ExecutionPolicy.MaxModelCalls,
-                        definition.ExecutionPolicy.MaxSteps),
+                        definition.ExecutionPolicy.MaxSteps,
+                        Math.Clamp(definition.ExecutionPolicy.MaxDurationSeconds / 4, 1, 30)),
                     cancellationToken);
             }
             catch (Exception exception) when (exception is InvalidOperationException or
