@@ -62,7 +62,7 @@ internal sealed class UpdateCustomerContactHandler(
                 existing.Update(existing.Position, existing.Phone, existing.Email, false, now);
         }
 
-        contact.Update(input.Position, input.Phone, input.Email, input.IsPrimary, now);
+        contact.Update(input.Position, input.Phone, input.Email, input.IsPrimary, now, input.Name);
         var detail = new CustomerContactDetail(
             contact.Id, contact.Name, contact.Position, contact.Phone,
             contact.Email, contact.IsPrimary, contact.Status);
