@@ -156,9 +156,11 @@ public sealed class AgentContextManagerTests
             CreatedAt = now,
             Status = AIAgentRunStatus.Running
         });
-        db.AIConversationMessages.Add(Message(
-            tenantId, conversationId, turnId, 1,
-            AIConversationMessageRole.User, "Current request", now));
+        db.AIConversationMessages.AddRange(
+            Message(tenantId, conversationId, Guid.CreateVersion7(), 1,
+                AIConversationMessageRole.User, "Earlier request", now),
+            Message(tenantId, conversationId, turnId, 2,
+                AIConversationMessageRole.User, "Current request", now));
         await db.SaveChangesAsync();
 
         var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
