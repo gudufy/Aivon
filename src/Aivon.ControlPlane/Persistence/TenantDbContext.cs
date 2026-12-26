@@ -188,10 +188,6 @@ public sealed class TenantDbContext(
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasIndex(x => new { x.TenantId, x.ConversationId }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.UpdatedAt });
-            e.HasOne(x => x.Conversation).WithOne()
-                .HasForeignKey<AIAgentContextSnapshot>(x => new { x.TenantId, x.ConversationId })
-                .HasPrincipalKey<AIConversation>(x => new { x.TenantId, x.Id })
-                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<AIAgentRun>(e =>
