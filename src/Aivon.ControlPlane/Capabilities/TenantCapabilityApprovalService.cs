@@ -84,7 +84,18 @@ public sealed class TenantCapabilityApprovalService(
         }
         catch (DbUpdateException)
         {
-            await transaction.RollbackAsync(CancellationToken.None);
+            // A competing request may have reserved the operation or idempotency key.
+            // Roll back best-effort without allowing cleanup errors to hide the original
+            // persistence failure; the await-using declaration still disposes the handle.
+            try
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+            }
+            catch
+            {
+                // Preserve the DbUpdateException that led to this recovery path.
+            }
+
             db.Entry(request).State = EntityState.Detached;
             db.Entry(createdAction).State = EntityState.Detached;
             var raced = await db.CapabilityApprovalRequests.AsNoTracking()
@@ -92,9 +103,20 @@ public sealed class TenantCapabilityApprovalService(
                     (x.OperationId == operationId ||
                      (x.CapabilityId == capability.Id && x.IdempotencyKey == idempotencyKey)),
                     CancellationToken.None);
-            if (raced is not null)
+            if (raced is null)
+                throw;
+
+            var racedSnapshot = JsonSerializer.Serialize(input, input.GetType(), JsonOptions);
+            if (!string.Equals(
+                    raced.ParametersHash, Hash(racedSnapshot), StringComparison.Ordinal))
+                throw new CapabilityIdempotencyConflictException(
+                    "The approval idempotency key was already used with different parameters.");
+
+            if (raced.Status is CapabilityApprovalStatus.Pending or CapabilityApprovalStatus.Approved)
                 return new CapabilityApprovalRequestResult(raced.Id, raced.ExpiresAt);
-            throw;
+
+            throw new InvalidOperationException(
+                "The approval request associated with this idempotency key is no longer active.");
         }
     }
 
