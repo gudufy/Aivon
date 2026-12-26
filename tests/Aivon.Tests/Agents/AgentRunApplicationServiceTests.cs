@@ -1,0 +1,127 @@
+using System.Runtime.CompilerServices;
+using Aivon.Agents;
+using Aivon.Agents.Runtime;
+using Aivon.Capabilities;
+using Aivon.ControlPlane.Entities;
+using Aivon.ControlPlane.Persistence;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Aivon.Tests.Agents;
+
+public sealed class AgentRunApplicationServiceTests
+{
+    [Fact]
+    public async Task Run_persists_user_and_assistant_turn_session_and_ordered_events()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var factory = new InMemoryTenantDbContextFactory();
+        var registry = new AgentDefinitionRegistry([Definition("crm-assistant")]);
+        var protector = new AgentDataProtector(new EphemeralDataProtectionProvider());
+        var runtime = new SuccessfulAgentRuntime();
+        var conversations = new AgentConversationService(factory, registry, TimeProvider.System);
+        var conversation = await conversations.CreateAsync(tenantId, userId, "crm-assistant", "CRM");
+
+        var service = new AgentRunApplicationService(
+            factory, registry, runtime, protector, TimeProvider.System);
+        var context = new CapabilityExecutionContext(
+            tenantId,
+            new ActorContext(userId, null, "Test User", true),
+            new CallerContext(CapabilityCallerType.UI),
+            Guid.CreateVersion7());
+
+        var events = new List<AgentRuntimeEvent>();
+        await foreach (var item in service.RunStreamingAsync(
+                           tenantId, userId, conversation.Id, "Find customer A", context))
+            events.Add(item);
+
+        Assert.Equal(
+            [AgentRuntimeEventType.RunStarted, AgentRuntimeEventType.TextDelta,
+             AgentRuntimeEventType.MessageCompleted, AgentRuntimeEventType.RunCompleted],
+            events.Select(x => x.Type));
+
+        var db = await factory.CreateAsync(tenantId, CancellationToken.None);
+        var messages = await db.AIConversationMessages
+            .Where(x => x.ConversationId == conversation.Id)
+            .OrderBy(x => x.Sequence)
+            .ToListAsync();
+        Assert.Equal(2, messages.Count);
+        Assert.Equal(AIConversationMessageRole.User, messages[0].Role);
+        Assert.Equal("Find customer A", messages[0].Content);
+        Assert.Equal(AIConversationMessageRole.Assistant, messages[1].Role);
+        Assert.Equal("Customer A was found.", messages[1].Content);
+
+        var run = await db.AIAgentRuns.SingleAsync(x => x.ConversationId == conversation.Id);
+        Assert.Equal(AIAgentRunStatus.Succeeded, run.Status);
+        Assert.NotNull(run.CompletedAt);
+        Assert.Equal(2, run.LastEventSequence);
+
+        var session = await db.AIAgentSessions.SingleAsync(x => x.ConversationId == conversation.Id);
+        Assert.NotEqual("{\"secret\":\"session-state\"}", session.SessionStateJson);
+        Assert.Equal(
+            "{\"secret\":\"session-state\"}",
+            protector.Unprotect(tenantId, "session-state", session.Id, session.SessionStateJson));
+
+        var persistedEvents = await db.AIAgentRunEvents
+            .Where(x => x.AgentRunId == run.Id)
+            .OrderBy(x => x.Sequence)
+            .ToListAsync();
+        Assert.Equal(2, persistedEvents.Count);
+        Assert.Equal(1, persistedEvents[0].Sequence);
+        Assert.Equal("RunStarted", persistedEvents[0].EventType);
+        Assert.Equal(2, persistedEvents[1].Sequence);
+        Assert.Equal("RunCompleted", persistedEvents[1].EventType);
+        Assert.DoesNotContain("session-state", persistedEvents[1].PayloadJson);
+    }
+
+    private static AgentDefinition Definition(string id) =>
+        new(
+            id, id, "Test agent", "1.0", "default", "You are a test agent.",
+            Array.Empty<AgentCapabilityBinding>(), new AgentExecutionPolicy());
+
+    private sealed class SuccessfulAgentRuntime : IAgentRuntime
+    {
+        public async IAsyncEnumerable<AgentRuntimeEvent> RunStreamingAsync(
+            AgentRunRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return new AgentRuntimeEvent(AgentRuntimeEventType.RunStarted);
+            yield return new AgentRuntimeEvent(AgentRuntimeEventType.TextDelta, "Customer A ");
+            yield return new AgentRuntimeEvent(
+                AgentRuntimeEventType.MessageCompleted, "Customer A was found.");
+            yield return new AgentRuntimeEvent(
+                AgentRuntimeEventType.RunCompleted,
+                SessionStateJson: "{\"secret\":\"session-state\"}");
+        }
+    }
+
+    private sealed class InMemoryTenantDbContextFactory : ITenantDbContextFactory, IDisposable
+    {
+        private readonly string _databaseName = Guid.CreateVersion7().ToString("N");
+        private readonly Dictionary<Guid, TenantDbContext> _contexts = [];
+
+        public Task<TenantDbContext> CreateAsync(Guid tenantId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!_contexts.TryGetValue(tenantId, out var db))
+            {
+                var options = new DbContextOptionsBuilder<TenantDbContext>()
+                    .UseInMemoryDatabase(_databaseName)
+                    .Options;
+                db = new TenantDbContext(options, tenantId, Array.Empty<ITenantModelContributor>());
+                _contexts.Add(tenantId, db);
+            }
+            return Task.FromResult(db);
+        }
+
+        public void Dispose()
+        {
+            foreach (var context in _contexts.Values)
+                context.Dispose();
+        }
+    }
+}
