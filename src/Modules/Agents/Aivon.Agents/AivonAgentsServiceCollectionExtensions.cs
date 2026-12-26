@@ -17,6 +17,7 @@ public static class AivonAgentsServiceCollectionExtensions
         services.TryAddScoped<AgentRunLeaseManager>();
         services.TryAddScoped<IAgentModelClientResolver, KeyedAgentModelClientResolver>();
         services.TryAddSingleton<AgentDataProtector>();
+        services.TryAddScoped<AgentRunExecutionSignals>();
         services.TryAddScoped<AgentCapabilityToolFactory>();
         services.TryAddScoped<AgentConversationService>();
         services.TryAddScoped<AgentRunApplicationService>();
